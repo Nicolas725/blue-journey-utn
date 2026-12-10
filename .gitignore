@@ -1,6 +1,7 @@
 # Environment & secrets
 .env
 .env.*
+Credenciales/
 !.env.example
 
 # Scratch & agent working files

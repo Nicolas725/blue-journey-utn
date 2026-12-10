@@ -1,0 +1,31 @@
+# Blue Journey
+
+Webapp exploratoria donde un **Oyente** principiante o intermedio investiga, descubre y colecciona álbumes de jazz y blues, con la IA como centro de razonamiento y control (Co-Work Real).
+
+## Personas y colecciones
+
+**Oyente**:
+La persona que usa Blue Journey para explorar el catálogo y armar su **Biblioteca personal**.
+_Avoid_: Usuario, operador, cliente
+
+**Biblioteca personal**:
+La colección privada de álbumes de un **Oyente**. Solo cambia mediante una **Propuesta** aprobada por ese **Oyente**.
+_Avoid_: Colección, favoritos, mi lista
+
+**Catálogo semilla**:
+El conjunto acotado de álbumes reales que se carga una única vez al instalar el prototipo, y sobre el que trabajan las **Recomendaciones**.
+_Avoid_: Dataset, catálogo completo
+
+## Interacción Co-Work
+
+**Recomendación**:
+Un álbum del **Catálogo semilla** que la IA sugiere al **Oyente** a partir de los álbumes que seleccionó, siempre con la explicación de por qué. Pedirla no modifica ningún dato.
+_Avoid_: Sugerencia, resultado
+
+**Propuesta**:
+Un cambio que la IA preparó y que todavía no se aplicó. Muestra el valor actual y el propuesto y espera a que el **Oyente** lo apruebe o lo cancele.
+_Avoid_: Borrador, pedido de cambio, staging
+
+**Botón ciego**:
+Un control de la interfaz que modifica datos o dispara una acción sin pasar por el agente. Blue Journey no tiene ninguno.
+_Avoid_: Botón CRUD, acción directa
