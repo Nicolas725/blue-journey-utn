@@ -3,7 +3,7 @@
 > **Documento de alineación para el equipo:** Lucas Vallejos · Juan Manuel Alvares · Nicolás Collovati  
 > **Fecha de elaboración:** 02/12/2026 (actualizado 09/12/2026 con `Resumen_Clase_8.md`)  
 > **Ventana oficial de entrega en campus SCEU:** Apertura **sábado 05/12/2026 (00:00)** · Cierre **domingo 20/12/2026 (23:59)** *(en Clase 8 se confirmó además una 9.ª clase de consultas antes del cierre)*  
-> **Fuentes base revisadas:** `AGEDEINTART-2026-10-01_ Entrega final _ SCEU.pdf`, `ENTREGA_2_SOLUCIONES_FILTRO_GANDALF_2027.docx`, `GUIA_SOTA_2027_RAG_CAG_KAG_CACHE_CPU_Y_PROMPTS.docx`, `Resumen_Clase_8.md`, material de Clases 5 a 8 y nuestra `Entrega_1_N3_Blue_Journey_v2`.
+> **Fuentes base revisadas:** [`Entrega_final_SCEU.md`](../../consignas_y_referencias/Entrega_final_SCEU.md), [`ENTREGA_2_SOLUCIONES_FILTRO_GANDALF_2027.md`](../../consignas_y_referencias/ENTREGA_2_SOLUCIONES_FILTRO_GANDALF_2027.md), [`GUIA_SOTA_2027_RAG_CAG_KAG_CACHE_CPU_Y_PROMPTS.md`](../../consignas_y_referencias/GUIA_SOTA_2027_RAG_CAG_KAG_CACHE_CPU_Y_PROMPTS.md), [`Resumen_Clase_8.md`](../../consignas_y_referencias/Resumen_Clase_8.md), material de Clases 5 a 8 y nuestra [`Entrega_1_N3_Blue_Journey_v2`](../entrega_1/Entrega_1_N3_Blue_Journey_v2.md).
 
 ---
 
