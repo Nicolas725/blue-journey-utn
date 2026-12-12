@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aparato Multicanal HITL | Canvas & Silicio en Tiempo Real</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Orbitron:wght@500;700;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #07090e;
+            --panel: #0d121d;
+            --panel-border: #1c2638;
+            --accent: #10b981;
+            --text-main: #f1f5f9;
+            --text-dim: #64748b;
+            --wa-color: #25d366;
+            --tg-color: #0088cc;
+            --mail-color: #f59e0b;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-main);
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* LAYOUT PRINCIPAL */
+        .cockpit-container {
+            display: grid;
+            grid-template-columns: 500px 1fr;
+            grid-template-rows: auto 1fr;
+            gap: 20px;
+            padding: 20px 24px;
+            max-width: 1700px;
+            margin: 0 auto;
+            width: 100%;
+            height: 100vh;
+        }
+
+        /* TOP BANNER */
+        .top-banner {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(90deg, #0d121d 0%, #111827 100%);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 12px 20px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+
+        .title-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .pulse-beacon {
+            width: 12px; height: 12px;
+            background-color: var(--accent);
+            border-radius: 50%;
+            box-shadow: 0 0 12px var(--accent);
+            animation: pulse-glow 1.5s infinite;
+        }
+
+        @keyframes pulse-glow {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { transform: scale(1.1); box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: #fff;
+        }
+
+        .top-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn-top {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            background: #1e293b;
+            color: #cbd5e1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+        .btn-top:hover {
+            border-color: #64748b;
+            color: #fff;
+            transform: translateY(-1px);
+        }
+
+        .btn-wa-act {
+            border-color: rgba(37, 211, 102, 0.4);
+            background: rgba(37, 211, 102, 0.1);
+            color: #4ade80;
+        }
+        .btn-wa-act:hover {
+            background: rgba(37, 211, 102, 0.25);
+            border-color: #25d366;
+        }
+
+        .btn-tg-act {
+            border-color: rgba(0, 136, 204, 0.4);
+            background: rgba(0, 136, 204, 0.1);
+            color: #38bdf8;
+        }
+        .btn-tg-act:hover {
+            background: rgba(0, 136, 204, 0.25);
+            border-color: #0088cc;
+        }
+
+        .btn-mail-sync {
+            border-color: rgba(245, 158, 11, 0.4);
+            background: rgba(245, 158, 11, 0.1);
+            color: #fbbf24;
+        }
+        .btn-mail-sync:hover {
+            background: rgba(245, 158, 11, 0.25);
+            border-color: #f59e0b;
+        }
+
+        /* MODO SWITCH */
+        .mode-box {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #090e17;
+            padding: 6px 12px;
+            border-radius: 8px;
+            border: 1px solid #1e293b;
+        }
+
+        .mode-text {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            color: #94a3b8;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 46px;
+            height: 24px;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #334155;
+            transition: .3s;
+            border-radius: 24px;
+        }
+        .slider:before {
+            position: absolute; content: "";
+            height: 18px; width: 18px;
+            left: 3px; bottom: 3px;
+            background-color: white;
+            transition: .3s;
+            border-radius: 50%;
+        }
+        input:checked + .slider { background-color: #8b5cf6; }
+        input:checked + .slider:before { transform: translateX(22px); }
+
+        /* RADAR PANEL */
+        .apparatus-panel {
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            border-radius: 14px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .apparatus-header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            border-bottom: 1px solid #1e293b;
+            padding-bottom: 10px;
+        }
+
+        .apparatus-header span {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 13px;
+            letter-spacing: 1px;
+            color: #94a3b8;
+        }
+
+        .canvas-frame {
+            position: relative;
+            width: 460px; height: 460px;
+            border-radius: 50%;
+            padding: 6px;
+            background: radial-gradient(circle, #0b1329 0%, #060911 100%);
+            border: 2px solid #1e293b;
+            box-shadow: 0 0 40px rgba(16, 185, 129, 0.08), inset 0 0 30px rgba(0,0,0,0.8);
+        }
+
+        canvas { width: 100%; height: 100%; display: block; border-radius: 50%; }
+
+        .simulator-bar {
+            width: 100%;
+            margin-top: 18px;
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+        }
+
+        .btn-sim {
+            padding: 10px 12px;
+            border: none;
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+        .btn-sim-wa { background: rgba(37, 211, 102, 0.15); color: #4ade80; border: 1px solid rgba(37, 211, 102, 0.4); }
+        .btn-sim-wa:hover { background: var(--wa-color); color: #000; box-shadow: 0 0 15px rgba(37, 211, 102, 0.5); }
+        .btn-sim-tg { background: rgba(0, 136, 204, 0.15); color: #38bdf8; border: 1px solid rgba(0, 136, 204, 0.4); }
+        .btn-sim-tg:hover { background: var(--tg-color); color: #fff; box-shadow: 0 0 15px rgba(0, 136, 204, 0.5); }
+        .btn-sim-mail { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+        .btn-sim-mail:hover { background: var(--mail-color); color: #000; box-shadow: 0 0 15px rgba(245, 158, 11, 0.5); }
+
+        /* HITL QUEUE */
+        .queue-panel {
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            border-radius: 14px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 120px);
+            overflow: hidden;
+        }
+
+        .queue-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            border-bottom: 1px solid #1e293b;
+            padding-bottom: 12px;
+        }
+
+        .queue-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 14px;
+            letter-spacing: 1px;
+            color: #94a3b8;
+        }
+
+        .channel-counters {
+            display: flex;
+            gap: 8px;
+        }
+
+        .badge-counter {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 6px;
+        }
+        .bc-wa { background: rgba(37, 211, 102, 0.2); color: #4ade80; border: 1px solid rgba(37, 211, 102, 0.4); }
+        .bc-tg { background: rgba(0, 136, 204, 0.2); color: #38bdf8; border: 1px solid rgba(0, 136, 204, 0.4); }
+        .bc-mail { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+
+        .cards-list {
+            flex: 1;
+            overflow-y: auto;
+            padding-right: 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .cards-list::-webkit-scrollbar { width: 6px; }
+        .cards-list::-webkit-scrollbar-track { background: #07090e; border-radius: 4px; }
+        .cards-list::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+
+        .card-hitl {
+            background: #090e1a;
+            border: 1px solid #1e293b;
+            border-radius: 10px;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            position: relative;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .card-hitl:hover {
+            border-color: #334155;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+        }
+
+        .card-hitl.channel-WHATSAPP { border-left: 4px solid var(--wa-color); }
+        .card-hitl.channel-TELEGRAM { border-left: 4px solid var(--tg-color); }
+        .card-hitl.channel-EMAIL { border-left: 4px solid var(--mail-color); }
+
+        .card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .card-channel-tag {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 4px;
+            letter-spacing: 0.5px;
+        }
+        .tag-WHATSAPP { background: rgba(37, 211, 102, 0.15); color: #4ade80; }
+        .tag-TELEGRAM { background: rgba(0, 136, 204, 0.15); color: #38bdf8; }
+        .tag-EMAIL { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+
+        .card-time {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: var(--text-dim);
+        }
+
+        .card-sender {
+            font-size: 13px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .card-subject {
+            font-size: 12px;
+            font-weight: 600;
+            color: #cbd5e1;
+            background: #111827;
+            padding: 4px 8px;
+            border-radius: 4px;
+            border: 1px solid #1e293b;
+        }
+
+        .card-text-in {
+            font-size: 12px;
+            color: #94a3b8;
+            line-height: 1.4;
+            background: #0d1322;
+            padding: 8px 10px;
+            border-radius: 6px;
+            border-left: 2px solid #334155;
+        }
+
+        .card-resp-area {
+            width: 100%;
+            background: #060911;
+            border: 1px solid #1e293b;
+            border-radius: 6px;
+            padding: 8px 10px;
+            color: #f1f5f9;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            line-height: 1.4;
+            resize: vertical;
+            min-height: 60px;
+        }
+        .card-resp-area:focus {
+            outline: none;
+            border-color: #8b5cf6;
+        }
+
+        .card-actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 4px;
+        }
+
+        .status-pill {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 4px;
+        }
+        .sp-pending { background: #3b200b; color: #f59e0b; border: 1px solid #78350f; }
+        .sp-sent { background: #062819; color: #10b981; border: 1px solid #065f46; }
+        .sp-auto { background: #28103d; color: #c084fc; border: 1px solid #581c87; }
+        .sp-canceled { background: #301014; color: #f87171; border: 1px solid #7f1d1d; }
+
+        .btn-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-act {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-ok { background: #10b981; color: #000; }
+        .btn-ok:hover { background: #34d399; box-shadow: 0 0 10px rgba(16, 185, 129, 0.4); }
+        .btn-cancel { background: #ef4444; color: #fff; }
+        .btn-cancel:hover { background: #f87171; box-shadow: 0 0 10px rgba(239, 68, 68, 0.4); }
+
+        /* MODAL OVERLAYS */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0, 0, 0, 0.85);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            backdrop-filter: blur(4px);
+        }
+
+        .modal-card {
+            background: #0d121d;
+            border: 1px solid #334155;
+            border-radius: 14px;
+            padding: 24px;
+            max-width: 440px;
+            width: 90%;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+        }
+
+        .modal-card h2 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 16px;
+            color: #fff;
+            margin-bottom: 12px;
+        }
+
+        .btn-close-modal {
+            background: #1e293b;
+            color: #94a3b8;
+            border: 1px solid #334155;
+            padding: 8px 20px;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-close-modal:hover { background: #334155; color: #fff; }
+    </style>
+</head>
+<body>
+    <div class="cockpit-container">
+        <!-- TOP BANNER -->
+        <div class="top-banner">
+            <div class="title-group">
+                <div class="pulse-beacon"></div>
+                <h1>Aparato Telemetría Multicanal</h1>
+                <span style="font-size: 12px; color: var(--text-dim); margin-left: 10px;">SILICIO FISICO & HITL</span>
+            </div>
+
+            <div class="top-controls">
+                <button class="btn-top btn-wa-act" id="btn-wa-status" onclick="openQrModal()">
+                    <span>📱</span> WhatsApp
+                </button>
+                <button class="btn-top btn-tg-act" id="btn-tg-status" onclick="openTgModal()">
+                    <span>✈️</span> Telegram
+                </button>
+                <button class="btn-top btn-mail-sync" onclick="syncRealEmails()">
+                    <span>📬</span> Sync Emails Reales
+                </button>
+                <div class="mode-box">
+                    <span class="mode-text" id="mode-label">🛡️ MODO MANUAL (Requiere OK)</span>
+                    <label class="switch">
+                        <input type="checkbox" id="mode-checkbox" onchange="toggleAuto(this.checked)">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- RADAR CANVAS -->
+        <div class="apparatus-panel">
+            <div class="apparatus-header">
+                <span>VECTOR SONAR & OSCILLOSCOPE</span>
+                <span id="pps-counter" style="color: #38bdf8; font-family: 'JetBrains Mono';">RADAR ACTIVO (60 FPS)</span>
+            </div>
+
+            <div class="canvas-frame">
+                <canvas id="radarCanvas" width="460" height="460"></canvas>
+            </div>
+
+            <div class="simulator-bar">
+                <button class="btn-sim btn-sim-wa" onclick="triggerSimulate('WHATSAPP')">
+                    <span>💬</span> + WhatsApp
+                </button>
+                <button class="btn-sim btn-sim-tg" onclick="triggerSimulate('TELEGRAM')">
+                    <span>✈️</span> + Telegram
+                </button>
+                <button class="btn-sim btn-sim-mail" onclick="triggerSimulate('EMAIL')">
+                    <span>✉️</span> + Email
+                </button>
+            </div>
+        </div>
+
+        <!-- COCKPIT HITL -->
+        <div class="queue-panel">
+            <div class="queue-header">
+                <div class="queue-title">COCKPIT DE VERIFICACIÓN HUMANA</div>
+                <div class="channel-counters">
+                    <span class="badge-counter bc-wa" id="cnt-wa">WA: 0</span>
+                    <span class="badge-counter bc-tg" id="cnt-tg">TG: 0</span>
+                    <span class="badge-counter bc-mail" id="cnt-mail">MAIL: 0</span>
+                </div>
+            </div>
+
+            <div class="cards-list" id="cards-container">
+                <div style="text-align:center; padding: 40px; color: var(--text-dim); font-size: 13px;">
+                    Iniciando telemetría... Esperando mensajes entrantes.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL PAIRING CODE WHATSAPP -->
+    <div class="modal-overlay" id="qr-modal">
+        <div class="modal-card" style="border-color: #25d366;">
+            <h2>📱 Estado de WhatsApp (Baileys)</h2>
+            <div id="wa-connection-info" style="margin-bottom: 14px; font-size: 13px; color: #94a3b8;">
+                Consultando gateway...
+            </div>
+
+            <div id="wa-pairing-section" style="display: none; margin-bottom: 14px; text-align: left;">
+                <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; display: block; margin-bottom: 4px;">TU NÚMERO DE WHATSAPP (Con código de país, ej: 54911...):</label>
+                <div style="display: flex; gap: 8px;">
+                    <input type="text" id="phone-input" placeholder="Ej: 5491112345678" style="flex: 1; background: #090e1a; border: 1px solid #233152; border-radius: 6px; padding: 10px; color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 13px;">
+                    <button onclick="solicitarPairingCode()" id="btn-request-code" style="background: #25d366; color: #000; border: none; border-radius: 6px; padding: 0 14px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 11px; cursor: pointer;">
+                        Obtener Código
+                    </button>
+                </div>
+            </div>
+
+            <div id="pairing-code-container" style="display: none; background: #090e1a; border: 2px solid #25d366; border-radius: 10px; padding: 14px; margin-bottom: 14px;">
+                <span style="font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px;">TU CÓDIGO DE 8 DÍGITOS:</span>
+                <div id="pairing-code-val" style="font-family: 'Orbitron', monospace; font-size: 32px; font-weight: 900; color: #25d366; letter-spacing: 4px; margin: 8px 0; text-shadow: 0 0 15px rgba(37, 211, 102, 0.6);">
+                    ---- ----
+                </div>
+                <p style="font-size: 12px; color: #f1f5f9; text-align: left; margin: 0; line-height: 1.4;">
+                    👉 <b>En tu celular:</b> Abre WhatsApp &rarr; <b>Dispositivos vinculados</b> &rarr; <b>Vincular un dispositivo</b> &rarr; Toca abajo: <b>"Vincular con número de teléfono"</b> y tipea este código.
+                </p>
+            </div>
+
+            <div>
+                <button class="btn-close-modal" onclick="closeQrModal()">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL TELEGRAM -->
+    <div class="modal-overlay" id="tg-modal">
+        <div class="modal-card" style="border-color: #0088cc;">
+            <h2>✈️ Conectar Telegram Bot API</h2>
+            <p style="color: #94a3b8; margin-bottom: 14px; font-size: 13px;">
+                Ingresa el Token de tu Bot de <b>@BotFather</b> para conectar el canal:
+            </p>
+
+            <div style="margin-bottom: 14px; text-align: left;">
+                <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; display: block; margin-bottom: 4px;">TELEGRAM BOT TOKEN:</label>
+                <input type="text" id="tg-token-input" placeholder="Ej: 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ" style="width: 100%; box-sizing: border-box; background: #090e1a; border: 1px solid #233152; border-radius: 6px; padding: 10px; color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 12px; margin-bottom: 10px;">
+                <button onclick="guardarTelegramToken()" id="btn-save-tg" style="width: 100%; background: #0088cc; color: #fff; border: none; border-radius: 6px; padding: 10px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 12px; cursor: pointer;">
+                    Guardar y Conectar Telegram
+                </button>
+            </div>
+
+            <div id="tg-status-box" style="font-size: 12px; margin-bottom: 14px; min-height: 20px;"></div>
+
+            <div>
+                <button class="btn-close-modal" onclick="closeTgModal()">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Web Audio Acoustic Pings
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playChirp(freq = 880, duration = 0.12) {
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(freq * 1.5, audioCtx.currentTime + duration);
+                gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {}
+        }
+
+        // Radar Canvas Setup
+        const canvas = document.getElementById('radarCanvas');
+        const ctx = canvas.getContext('2d');
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        const radius = cx - 15;
+
+        let sweepAngle = 0;
+        let particles = [];
+        let shockwaves = [];
+
+        const nodes = {
+            'WHATSAPP': { angle: Math.PI * 0.75, r: radius * 0.72, color: '#25d366', icon: '💬', name: 'WhatsApp', glow: 0 },
+            'TELEGRAM': { angle: Math.PI * 1.5,  r: radius * 0.72, color: '#0088cc', icon: '✈️', name: 'Telegram', glow: 0 },
+            'EMAIL':    { angle: Math.PI * 0.2,  r: radius * 0.72, color: '#f59e0b', icon: '✉️', name: 'Email', glow: 0 }
+        };
+
+        function triggerShockwave(channel) {
+            const n = nodes[channel] || nodes['WHATSAPP'];
+            const nx = cx + Math.cos(n.angle) * n.r;
+            const ny = cy + Math.sin(n.angle) * n.r;
+
+            shockwaves.push({ x: nx, y: ny, r: 5, maxR: 75, color: n.color, alpha: 1.0 });
+
+            for (let i = 0; i < 22; i++) {
+                particles.push({
+                    x: nx, y: ny,
+                    vx: (cx - nx) * 0.03 + (Math.random() - 0.5) * 2,
+                    vy: (cy - ny) * 0.03 + (Math.random() - 0.5) * 2,
+                    color: n.color,
+                    life: 1.0,
+                    size: Math.random() * 3 + 2
+                });
+            }
+
+            playChirp(channel === 'WHATSAPP' ? 740 : channel === 'TELEGRAM' ? 920 : 580);
+        }
+
+        function drawRadar() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Anillos concéntricos del sonar
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            for (let i = 1; i <= 4; i++) {
+                ctx.beginPath();
+                ctx.arc(cx, cy, (radius / 4) * i, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Retícula cardinal
+            ctx.strokeStyle = 'rgba(30, 41, 59, 0.6)';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - radius); ctx.lineTo(cx, cy + radius);
+            ctx.moveTo(cx - radius, cy); ctx.lineTo(cx + radius, cy);
+            ctx.stroke();
+
+            // Rotación del barrido
+            sweepAngle += 0.025;
+            if (sweepAngle >= Math.PI * 2) sweepAngle = 0;
+
+            // Haz de barrido luminoso
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.arc(cx, cy, radius, sweepAngle - 0.35, sweepAngle, false);
+            ctx.closePath();
+            const sweepGradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+            sweepGradient.addColorStop(0, 'rgba(56, 189, 248, 0.25)');
+            sweepGradient.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = sweepGradient;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(sweepAngle) * radius, cy + Math.sin(sweepAngle) * radius);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+
+            // Ondas de choque (Shockwaves)
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const s = shockwaves[i];
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.strokeStyle = s.color;
+                ctx.lineWidth = 2;
+                ctx.globalAlpha = s.alpha;
+                ctx.stroke();
+                ctx.restore();
+
+                s.r += 2.5;
+                s.alpha -= 0.03;
+                if (s.alpha <= 0) shockwaves.splice(i, 1);
+            }
+
+            // Partículas
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = p.color;
+                ctx.fill();
+                ctx.restore();
+
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // Nodos satelitales (WhatsApp, Telegram, Email)
+            for (const [k, n] of Object.entries(nodes)) {
+                let diff = Math.abs(sweepAngle - n.angle);
+                if (diff > Math.PI) diff = Math.PI * 2 - diff;
+                if (diff < 0.06) {
+                    n.glow = 1.0;
+                }
+
+                const nx = cx + Math.cos(n.angle) * n.r;
+                const ny = cy + Math.sin(n.angle) * n.r;
+
+                // Anillo de brillo al paso del barrido
+                if (n.glow > 0) {
+                    n.glow -= 0.02;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(nx, ny, 16 + (1 - n.glow) * 14, 0, Math.PI * 2);
+                    ctx.strokeStyle = n.color;
+                    ctx.lineWidth = 1.5;
+                    ctx.globalAlpha = n.glow * 0.7;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(nx, ny, 16, 0, Math.PI * 2);
+                ctx.strokeStyle = n.color;
+                ctx.lineWidth = 1.5;
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = n.color;
+                ctx.stroke();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.fill();
+
+                ctx.font = '13px Inter';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(n.icon, nx, ny);
+
+                ctx.font = '9px Orbitron';
+                ctx.fillStyle = n.color;
+                ctx.fillText(n.name, nx, ny + 24);
+                ctx.restore();
+            }
+
+            // Núcleo central SLM
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+            ctx.fillStyle = '#1e1b4b';
+            ctx.strokeStyle = '#8b5cf6';
+            ctx.lineWidth = 2;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#8b5cf6';
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.font = '10px Orbitron';
+            ctx.fillStyle = '#c4b5fd';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('SLM', cx, cy);
+            ctx.restore();
+
+            requestAnimationFrame(drawRadar);
+        }
+
+        // Iniciar animación radar continua
+        drawRadar();
+
+        // TELEMETRÍA REACTIVA Y POLLING
+        let waCount = 0, tgCount = 0, mailCount = 0;
+        let seenMessageIds = new Set();
+        let isInitialLoad = true;
+
+        async function pollTelemetry() {
+            try {
+                // 1. Estado y Modo
+                const statusRes = await fetch('/api/status');
+                const statusData = await statusRes.json();
+                updateAutoSwitch(statusData.auto_mode);
+
+                // 2. Mensajes en tiempo real
+                const msgRes = await fetch('/api/messages');
+                const messages = await msgRes.json();
+
+                if (!messages || messages.length === 0) {
+                    if (isInitialLoad) {
+                        document.getElementById('cards-container').innerHTML = 
+                            `<div style="text-align:center; padding: 40px; color: var(--text-dim); font-size: 13px;">No hay mensajes registrados aún en la cola temporal.</div>`;
+                    }
+                    isInitialLoad = false;
+                    return;
+                }
+
+                if (isInitialLoad) {
+                    const container = document.getElementById('cards-container');
+                    container.innerHTML = '';
+                    waCount = 0; tgCount = 0; mailCount = 0;
+
+                    const chronOrder = [...messages].reverse();
+                    chronOrder.forEach(m => {
+                        seenMessageIds.add(m.id);
+                        incrementCounter(m.channel);
+                        prependMessageCard(m, false);
+                    });
+                    isInitialLoad = false;
+                    return;
+                }
+
+                messages.forEach(m => {
+                    if (!seenMessageIds.has(m.id)) {
+                        seenMessageIds.add(m.id);
+                        triggerShockwave(m.channel);
+                        incrementCounter(m.channel);
+                        prependMessageCard(m, true);
+                    } else {
+                        updateCardStatus(m.id, m.status, m.ai_response);
+                    }
+                });
+            } catch (err) {
+                console.warn("Polling telemetría:", err);
+            }
+        }
+
+        setInterval(pollTelemetry, 1500);
+        pollTelemetry();
+
+        function incrementCounter(channel) {
+            if (channel === 'WHATSAPP') waCount++;
+            else if (channel === 'TELEGRAM') tgCount++;
+            else if (channel === 'EMAIL') mailCount++;
+
+            document.getElementById('cnt-wa').textContent = `WA: ${waCount}`;
+            document.getElementById('cnt-tg').textContent = `TG: ${tgCount}`;
+            document.getElementById('cnt-mail').textContent = `MAIL: ${mailCount}`;
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function prependMessageCard(item, flash = false) {
+            const container = document.getElementById('cards-container');
+            if (container.children.length === 1 && container.children[0].innerText.includes('Iniciando')) {
+                container.innerHTML = '';
+            }
+
+            const timeStr = new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const isPending = item.status === 'PENDIENTE';
+
+            let statusBadge = '';
+            if (item.status === 'PENDIENTE') statusBadge = '<span class="status-pill sp-pending">PENDIENTE OK</span>';
+            else if (item.status === 'ENVIADO') statusBadge = '<span class="status-pill sp-sent">ENVIADO</span>';
+            else if (item.status === 'AUTO_ENVIADO') statusBadge = '<span class="status-pill sp-auto">⚡ AUTO-ENVIADO</span>';
+            else if (item.status === 'ANULADO') statusBadge = '<span class="status-pill sp-canceled">ANULADO</span>';
+
+            const card = document.createElement('div');
+            card.id = `card-${item.id}`;
+            card.className = `card-hitl channel-${item.channel} ${flash ? 'flash-new' : ''}`;
+
+            card.innerHTML = `
+                <div class="card-top">
+                    <span class="card-channel-tag tag-${item.channel}">${item.channel}</span>
+                    <span class="card-time">${timeStr}</span>
+                </div>
+                <div class="card-sender">${escapeHtml(item.sender_name || item.sender)}</div>
+                ${item.subject ? `<div class="card-subject">Asunto: ${escapeHtml(item.subject)}</div>` : ''}
+                <div class="card-text-in">"${escapeHtml(item.incoming_text)}"</div>
+                <textarea id="resp-${item.id}" class="card-resp-area" ${!isPending ? 'disabled' : ''}>${escapeHtml(item.ai_response)}</textarea>
+                <div class="card-actions">
+                    <div id="status-box-${item.id}">${statusBadge}</div>
+                    <div class="btn-group" id="btn-group-${item.id}">
+                        ${isPending ? `
+                            <button class="btn-act btn-ok" onclick="approveMessage(${item.id})">✓ Responder</button>
+                            <button class="btn-act btn-cancel" onclick="cancelMessage(${item.id})">✕ Anular</button>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+
+            container.insertBefore(card, container.firstChild);
+        }
+
+        function updateCardStatus(id, newStatus, approvedText) {
+            const statusBox = document.getElementById(`status-box-${id}`);
+            const btnGroup = document.getElementById(`btn-group-${id}`);
+            const textarea = document.getElementById(`resp-${id}`);
+
+            if (textarea && approvedText) textarea.value = approvedText;
+            if (textarea) textarea.disabled = true;
+            if (btnGroup) btnGroup.innerHTML = '';
+
+            if (statusBox) {
+                if (newStatus === 'ENVIADO') statusBox.innerHTML = '<span class="status-pill sp-sent">ENVIADO</span>';
+                else if (newStatus === 'AUTO_ENVIADO') statusBox.innerHTML = '<span class="status-pill sp-auto">⚡ AUTO-ENVIADO</span>';
+                else if (newStatus === 'ANULADO') statusBox.innerHTML = '<span class="status-pill sp-canceled">ANULADO</span>';
+            }
+        }
+
+        async function approveMessage(id) {
+            const textarea = document.getElementById(`resp-${id}`);
+            const text = textarea ? textarea.value : '';
+            try {
+                const res = await fetch('/api/action/approve', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: id, approved_text: text })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    updateCardStatus(id, 'ENVIADO', text);
+                }
+            } catch (e) {
+                alert("Error al aprobar: " + e);
+            }
+        }
+
+        async function cancelMessage(id) {
+            try {
+                const res = await fetch('/api/action/cancel', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: id })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    updateCardStatus(id, 'ANULADO');
+                }
+            } catch (e) {
+                alert("Error al anular: " + e);
+            }
+        }
+
+        async function toggleAuto(isAuto) {
+            try {
+                await fetch('/api/mode', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ auto: isAuto })
+                });
+            } catch (e) {
+                alert("Error al cambiar modo: " + e);
+            }
+        }
+
+        function updateAutoSwitch(isAuto) {
+            document.getElementById('mode-checkbox').checked = isAuto;
+            document.getElementById('mode-label').textContent = isAuto 
+                ? '⚡ MODO AUTO (Responde la IA sin verificación)' 
+                : '🛡️ MODO MANUAL (Requiere OK)';
+        }
+
+        // SIMULACIÓN SOTA
+        async function triggerSimulate(channel) {
+            try {
+                const res = await fetch('/api/simulate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ channel: channel })
+                });
+                const data = await res.json();
+                if (data.success && data.item) {
+                    seenMessageIds.add(data.item.id);
+                    triggerShockwave(channel);
+                    incrementCounter(channel);
+                    prependMessageCard(data.item, true);
+                }
+            } catch (e) {
+                alert("Error en simulación: " + e);
+            }
+        }
+
+        // GMAIL REAL SYNC
+        async function syncRealEmails() {
+            const btn = document.querySelector('.btn-mail-sync');
+            btn.innerHTML = '<span>⏳</span> Leyendo Gmail...';
+            try {
+                const res = await fetch('/api/sync-real-emails', { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    alert(`¡Sincronización exitosa! Se ingirieron ${data.count} correos no leídos reales de Gmail.`);
+                    pollTelemetry();
+                } else {
+                    alert("Error sincronizando emails: " + (data.error || 'Desconocido'));
+                }
+            } catch (e) {
+                alert("Error de conexión: " + e);
+            } finally {
+                btn.innerHTML = '<span>📬</span> Sync Emails Reales';
+            }
+        }
+
+        // ESTADO DE CANALES (WHATSAPP & TELEGRAM)
+        async function updateChannelBadges() {
+            // WhatsApp
+            try {
+                const resWa = await fetch('/api/whatsapp-status');
+                const dataWa = await resWa.json();
+                const btnWa = document.getElementById('btn-wa-status');
+                if (dataWa.connected) {
+                    btnWa.innerHTML = '<span>🟢</span> WhatsApp Conectado (+54 9 11 4475-4637)';
+                    btnWa.style.borderColor = '#25d366';
+                    btnWa.style.color = '#4ade80';
+                    btnWa.style.background = 'rgba(37, 211, 102, 0.15)';
+                } else {
+                    btnWa.innerHTML = '<span>📱</span> WhatsApp (Desconectado)';
+                    btnWa.style.borderColor = 'rgba(239, 68, 68, 0.5)';
+                    btnWa.style.color = '#f87171';
+                }
+            } catch (e) {}
+
+            // Telegram
+            try {
+                const resTg = await fetch('/api/telegram-status');
+                const dataTg = await resTg.json();
+                const btnTg = document.getElementById('btn-tg-status');
+                if (dataTg.connected) {
+                    btnTg.innerHTML = `<span>🟢</span> Telegram (@${dataTg.bot_username || 'Bot'})`;
+                    btnTg.style.borderColor = '#0088cc';
+                    btnTg.style.color = '#38bdf8';
+                    btnTg.style.background = 'rgba(0, 136, 204, 0.15)';
+                } else {
+                    btnTg.innerHTML = '<span>✈️</span> Telegram (Configurar)';
+                    btnTg.style.borderColor = 'rgba(0, 136, 204, 0.4)';
+                    btnTg.style.color = '#38bdf8';
+                }
+            } catch (e) {}
+        }
+
+        setInterval(updateChannelBadges, 4000);
+        updateChannelBadges();
+
+        // MODAL WHATSAPP
+        function openQrModal() {
+            const modal = document.getElementById('qr-modal');
+            const info = document.getElementById('wa-connection-info');
+            const pairSec = document.getElementById('wa-pairing-section');
+            modal.style.display = 'flex';
+
+            fetch('/api/whatsapp-status').then(r => r.json()).then(data => {
+                if (data.connected) {
+                    info.innerHTML = '<b style="color: #4ade80; font-size: 15px;">✅ ¡WhatsApp ya está VINCULADO y conectado exitosamente con el teléfono real!</b>';
+                    pairSec.style.display = 'none';
+                    document.getElementById('pairing-code-container').style.display = 'none';
+                } else {
+                    info.innerHTML = 'WhatsApp no está conectado actualmente. Ingresa tu número para solicitar un código de emparejamiento:';
+                    pairSec.style.display = 'block';
+                }
+            }).catch(e => {
+                info.innerText = 'Error consultando gateway de WhatsApp.';
+            });
+        }
+
+        function closeQrModal() {
+            document.getElementById('qr-modal').style.display = 'none';
+        }
+
+        async function solicitarPairingCode() {
+            const phoneInput = document.getElementById('phone-input');
+            const phone = phoneInput ? phoneInput.value.trim() : '';
+            if (!phone) {
+                alert("Por favor ingresa tu número con código de país (ej: 5491144754637).");
+                return;
+            }
+
+            const btn = document.getElementById('btn-request-code');
+            btn.innerText = 'Generando...';
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('/api/whatsapp-request-code', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phoneNumber: phone })
+                });
+                const data = await res.json();
+                if (data.success && data.pairingCode) {
+                    const code = data.pairingCode;
+                    const formatted = code.length === 8 ? `${code.slice(0,4)} - ${code.slice(4)}` : code;
+                    document.getElementById('pairing-code-val').innerText = formatted;
+                    document.getElementById('pairing-code-container').style.display = 'block';
+                } else {
+                    alert("Error: " + (data.error || 'No se pudo generar el código'));
+                }
+            } catch (e) {
+                alert("Error de red: " + e);
+            } finally {
+                btn.innerText = 'Obtener Código';
+                btn.disabled = false;
+            }
+        }
+
+        // MODAL TELEGRAM
+        function openTgModal() {
+            const modal = document.getElementById('tg-modal');
+            const statusBox = document.getElementById('tg-status-box');
+            modal.style.display = 'flex';
+
+            fetch('/api/telegram-status').then(r => r.json()).then(data => {
+                if (data.connected) {
+                    statusBox.innerHTML = `<span style="color:#38bdf8;">✅ Conectado a Telegram como <b>@${data.bot_username}</b> (${data.first_name || ''})</span>`;
+                } else if (data.configured) {
+                    statusBox.innerHTML = `<span style="color:#f87171;">⚠️ Token configurado pero no conecta: ${data.error || 'Error'}</span>`;
+                } else {
+                    statusBox.innerHTML = `<span style="color:#94a3b8;">Ingresa el Token provisto por @BotFather.</span>`;
+                }
+            }).catch(() => {
+                statusBox.innerText = 'Error verificando estado de Telegram.';
+            });
+        }
+
+        function closeTgModal() {
+            document.getElementById('tg-modal').style.display = 'none';
+        }
+
+        async function guardarTelegramToken() {
+            const tokenInput = document.getElementById('tg-token-input');
+            const token = tokenInput ? tokenInput.value.trim() : '';
+            if (!token) {
+                alert("Por favor ingresa un token válido.");
+                return;
+            }
+
+            const statusBox = document.getElementById('tg-status-box');
+            statusBox.innerHTML = 'Verificando token con Telegram...';
+
+            try {
+                const res = await fetch('/api/telegram-config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token: token })
+                });
+                const data = await res.json();
+                if (data.connected) {
+                    statusBox.innerHTML = `<b style="color:#38bdf8;">✅ ¡Conectado exitosamente con @${data.bot_username}!</b>`;
+                    updateChannelBadges();
+                    setTimeout(closeTgModal, 2000);
+                } else {
+                    statusBox.innerHTML = `<b style="color:#ef4444;">❌ Token inválido: ${data.error || 'No se pudo conectar'}</b>`;
+                }
+            } catch (e) {
+                statusBox.innerHTML = `<b style="color:#ef4444;">❌ Error de red: ${e}</b>`;
+            }
+        }
+    </script>
+</body>
+</html>
