@@ -1,7 +1,7 @@
 # Blue Journey — Hoja de Ruta y Pendientes para la Entrega 2
 
 > **Documento de alineación para el equipo:** Lucas Vallejos · Juan Manuel Alvares · Nicolás Collovati  
-> **Fecha de elaboración:** 02/12/2026 · actualizado 09/12/2026 con `Resumen_Clase_8.md` · **replanteado 10/12/2026 tras la auditoría y las decisiones del equipo (sección 4)**  
+> **Fecha de elaboración:** 02/12/2026 · actualizado 09/12/2026 con `Resumen_Clase_8.md` · **replanteado 10/12/2026 tras la auditoría y las decisiones del equipo (sección 4)** · actualizado 12/12/2026 con la estructura del informe ([#8](https://github.com/Nicolas725/blue-journey-utn/issues/8))  
 > **Ventana oficial de entrega en campus SCEU:** Apertura **sábado 05/12/2026 (00:00)** · Cierre **domingo 20/12/2026 (23:59)** *(en Clase 8 se confirmó además una 9.ª clase de consultas antes del cierre)*  
 > **Fuentes base revisadas:** [`Entrega_final_SCEU.md`](../../consignas_y_referencias/Entrega_final_SCEU.md), [`ENTREGA_2_SOLUCIONES_FILTRO_GANDALF_2027.md`](../../consignas_y_referencias/ENTREGA_2_SOLUCIONES_FILTRO_GANDALF_2027.md), [`GUIA_SOTA_2027_RAG_CAG_KAG_CACHE_CPU_Y_PROMPTS.md`](../../consignas_y_referencias/GUIA_SOTA_2027_RAG_CAG_KAG_CACHE_CPU_Y_PROMPTS.md), [`Resumen_Clase_8.md`](../../consignas_y_referencias/Resumen_Clase_8.md), material de Clases 5 a 8 y nuestra [`Entrega_1_N3_Blue_Journey_v2`](../entrega_1/Entrega_1_N3_Blue_Journey_v2.md).  
 > **Vocabulario:** los términos del dominio (Oyente, Biblioteca personal, Catálogo semilla, Recomendación, Propuesta, Botón ciego) están definidos en [`GLOSSARY.md`](../../../GLOSSARY.md). Usarlos igual en el informe y en el código.
@@ -86,7 +86,7 @@ Se aprueba con un **mínimo de 70/100 puntos**, siendo **eliminatorio aprobar la
 
 | # | Tema | Decisión | Por qué |
 | :---: | :--- | :--- | :--- |
-| 1 | Objetivo inmediato | Cerrar **todas las definiciones al 12/12** y repartir la implementación. | Deja 13–17/12 para construir y probar y 18–20/12 para el informe. |
+| 1 | Objetivo inmediato | Cerrar **todas las definiciones al 12/12** y repartir la implementación. | Deja 13–17/12 para construir y probar. El informe se redacta en paralelo, sin fechas intermedias ([#8](https://github.com/Nicolas725/blue-journey-utn/issues/8)). |
 | 2 | Prototipo | **Mínimo funcional**: una historia de **dos vueltas** (pedir Recomendaciones → agregar a la Biblioteca personal con aprobación) que recorre las 4 pruebas. | Clase 8: alcanza con uno funcional y el resto especificado. Las dos vueltas cargan **dos skills distintas**, que es el mínimo de la Prueba 2. |
 | 3 | MCP apagado | Con `MCP_ENABLED=false`, **todo** `POST /cowork/intent` responde **503**, incluidas las Recomendaciones. La webapp solo permite mirar fichas. | Lectura estricta de "generación central". **Lo confirmamos con el docente en la clase 9**; si no hace falta, aflojarlo es un cambio de una línea. |
 | 4 | Ingesta | **Fuera de alcance.** El catálogo se carga **una sola vez con un script de seed** al instalar. Sin staging de ingesta. | Proyecto local, solo entorno dev. Cierra el hueco de la Prueba 1 sin construir el pipeline. |
@@ -163,8 +163,9 @@ El detalle fino sale de las definiciones de la sección 5; esta es la forma gene
 - [ ] **`prueba_4`:** fragmento real de `audit_trace.jsonl` de punta a punta + failover de `FALLBACK_CHAIN` ante error simulado + verificación anti-leak. Genera `PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md`.
 - [ ] Capturas de la webapp real para el informe.
 
-### Informe y entrega (18/12 – 20/12)
-- [ ] Redactar el **Informe Técnico (15–20 carillas)** según la estructura definida en el punto E: Ficha Técnica, evolución Entrega 1 → Entrega 2, diagramas, contratos Pydantic, `AGENT_BOOTSTRAP.md`, las `SKILL.md`, arquitectura multi-IA, diseño en papel de las escrituras no construidas y evidencia de las 4 pruebas.
+### Informe y entrega (hasta el 20/12, sin fechas intermedias)
+- [ ] Redactar el **Informe Técnico (15–20 carillas)** según la estructura definida en el punto E ([#8](https://github.com/Nicolas725/blue-journey-utn/issues/8)): Markdown en `docs/entregas/entrega_2/informe/`, un archivo por sección con su responsable, armado con `build.py` (Pandoc → DOCX → PDF). Cada sección entra por PR y la aprueba otro integrante.
+- [ ] Lucas avisa con un día de anticipación cuándo congela el Markdown para armar el PDF. Lo que no esté mergeado para ese momento no entra.
 - [ ] Auditoría final del Filtro Gandalf: ningún botón ciego, ninguna escritura sin aprobación, ningún prompt monolítico, ninguna clave expuesta.
 - [ ] Entrega: **PDF/DOCX del informe** + **repositorio GitHub reproducible**. **Cada integrante sube la entrega en el campus.**
 
@@ -199,5 +200,5 @@ Tomando como base los roles de la **Entrega 1 v2** (*Lucas: Negocio · Nicolás:
 | **10/12 – 12/12** | Cerrar las definiciones A–L de la sección 5. |
 | **13/12 – 16/12** | Construir el prototipo (sección 6). |
 | **16/12 – 17/12** | Correr las 4 pruebas con los scripts, capturar evidencia y auditar anti-leak. |
-| **18/12 – 20/12** | Redactar y revisar el informe; cada integrante sube la entrega antes del **20/12 23:59**. |
-| **Clase 9 (fecha a confirmar)** | Preguntar al docente el alcance de "generación central" (decisión 3). |
+| **Hasta el 20/12** | Redactar y revisar el informe en paralelo, cada uno a su ritmo, sin fechas intermedias. Lucas avisa el congelamiento del Markdown con un día de anticipación. Cada integrante sube la entrega antes del **20/12 23:59**. |
+| **Clase 9 (fecha a confirmar)** | Preguntar al docente el alcance de "generación central" (decisión 3) y si los anexos cuentan dentro de las 20 carillas del informe. |
