@@ -22,6 +22,10 @@ _Avoid_: Dataset, catálogo completo
 Un álbum del **Catálogo semilla** que la IA sugiere al **Oyente** a partir de los álbumes que seleccionó, siempre con la explicación de por qué. Pedirla no modifica ningún dato.
 _Avoid_: Sugerencia, resultado
 
+**Abstención**:
+La respuesta en la que la IA declara que no puede dar una **Recomendación** o preparar una **Propuesta** fundamentada con la evidencia del **Catálogo semilla**, y dice por qué. Nunca inventa datos ni modifica nada.
+_Avoid_: Error, sin resultados, fallo
+
 **Propuesta**:
 Un cambio que la IA preparó y que todavía no se aplicó. Muestra el valor actual y el propuesto y espera a que el **Oyente** lo apruebe o lo cancele.
 _Avoid_: Borrador, pedido de cambio, staging
