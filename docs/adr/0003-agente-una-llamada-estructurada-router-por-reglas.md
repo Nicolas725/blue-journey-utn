@@ -2,7 +2,7 @@
 
 La Entrega 1 diseñó un Router SLM local, un Coordinador en bucle ReAct de hasta 4 pasos y un Critic LLM con T=0. El prototipo de la Entrega 2 **no construye ninguno de los tres**:
 
-- **Router:** la skill se elige con **reglas deterministas**: primero `current_view`, después palabras clave de `human_intent`. Si no coincide ninguna regla, o coinciden dos, no se carga ninguna skill ni se llama al LLM, y la respuesta es `sin_skill`. El caso de dos coincidencias se registra además en el log del servidor.
+- **Router:** la skill se elige con **reglas deterministas**: primero `current_view`, después palabras clave de `human_intent`. Si no coincide ninguna regla, o coinciden dos, no se carga ninguna skill ni se llama al LLM, y la respuesta es `no_skill`. El caso de dos coincidencias se registra además en el log del servidor. Los [contratos](../contratos.md) (§10) cambiaron esto: también va a `audit_log` como `ROUTER_NO_SKILL` con `cause: ambiguous`.
 - **Agente:** **un grafo fijo por skill** en el que el código lee los MCP Resources de los `selected_ids` y hace **una sola llamada al LLM con salida Pydantic**. El código valida que la Tool elegida esté en `allowed_mcp_tools` de la skill y que los ids estén dentro de los `selected_ids`, y recién ahí la ejecuta.
 - **Critic:** se reemplaza por un **validador determinístico**. Admite una sola corrección; si falla de nuevo, el sistema se abstiene.
 
@@ -12,13 +12,13 @@ El motivo principal es la `FALLBACK_CHAIN` (`groq,openrouter,huggingface,ollama`
 
 - **ReAct con tool calling nativo** (el LLM elige Tools en hasta N pasos): es el patrón de la Entrega 1 y muestra más autonomía. Lo descartamos porque depende del proveedor, puede repetir llamadas o no terminar, y gasta de 3 a 5 llamadas por vuelta (OpenRouter da 50 pedidos por día).
 - **Router SLM** (`qwen3:4b` en Ollama sobre CPU, o un modelo chico en la nube): es lento en nuestras CPU, y Groq ya no ofrece gratis un modelo chico. Con dos skills, las reglas alcanzan, cuestan $0, suman 0 s de latencia y hacen que la Prueba 2 sea reproducible. La consigna acepta las dos variantes.
-- **Critic LLM con T=0:** duplica las llamadas, y su veredicto puede cambiar según el proveedor. Como la evidencia ya viene acotada por el KAG (hasta 8 candidatos de `album_relaciones`), validarla en código alcanza.
+- **Critic LLM con T=0:** duplica las llamadas, y su veredicto puede cambiar según el proveedor. Como la evidencia ya viene acotada por el KAG (hasta 8 candidatos de `album_relations`), validarla en código alcanza.
 
 ## Consequences
 
-- **Hard Stops** (en el código, configurables por `.env` y registrados en la auditoría cuando se activan): 2 llamadas LLM por vuelta (1 + 1 corrección), 20 s por proveedor (se rota al siguiente), 60 s por vuelta (`503` con motivo `limite_tiempo`), 1.500 tokens de salida y 8 candidatos. `max_coordinator_steps` y el cap de 30.000 tokens de la Entrega 1 ya no aplican.
-- **Abstención** (`200`, `estado: "abstencion"`, nunca crea una Propuesta) en tres casos: el álbum no tiene candidatos (compuerta antes del LLM), el LLM declara que la evidencia no le alcanza, o el validador falla dos veces.
-- Si se agota la `FALLBACK_CHAIN`, la respuesta es `503` con motivo `llm_no_disponible`.
-- **Temperatura por skill**, declarada en el frontmatter de cada `SKILL.md`: 0.3 en `recomendar_albumes` y 0 en `agregar_a_biblioteca`.
-- FastAPI no puede escribir en `auditoria` ([ADR 0002](0002-mcp-proceso-aparte-unico-escritor.md)), así que registra sus eventos (router, LLM, validación, Hard Stops) con una Tool MCP `registrar_evento`, y además en el log del servidor con `trace_id`.
+- **Hard Stops** (en el código, configurables por `.env` y registrados en la auditoría cuando se activan): 2 llamadas LLM por vuelta (1 + 1 corrección), 20 s por proveedor (se rota al siguiente), 60 s por vuelta (`503` con motivo `time_limit`), 1.500 tokens de salida y 8 candidatos. `max_coordinator_steps` y el cap de 30.000 tokens de la Entrega 1 ya no aplican.
+- **Abstención** (`200`, `response_type: "abstention"`, nunca crea una Propuesta) en tres casos: el álbum no tiene candidatos (compuerta antes del LLM), el LLM declara que la evidencia no le alcanza, o el validador falla dos veces.
+- Si se agota la `FALLBACK_CHAIN`, la respuesta es `503` con motivo `llm_unavailable`.
+- **Temperatura por skill**, declarada en el frontmatter de cada `SKILL.md`: 0.3 en `recommend_albums` y 0 en `add_to_library`.
+- FastAPI no puede escribir en `audit_log` ([ADR 0002](0002-mcp-proceso-aparte-unico-escritor.md)), así que registra sus eventos (router, LLM, validación, Hard Stops) con una Tool MCP `log_event`, y además en el log del servidor con `trace_id`.
 - **El informe debe incluir:** la comparación entre ReAct con tool calling y una llamada estructurada, con la justificación de la elección; el recorte del Router SLM local, con el SLM y LoRA como líneas futuras; el reemplazo del Critic LLM por el validador; y el Worst-Case Tokens recalculado para el prototipo (2 llamadas × (prompt + 1.500 de salida)). El ReAct de 4 pasos y el Critic se mantienen como diseño del sistema completo.
