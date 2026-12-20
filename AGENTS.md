@@ -13,3 +13,9 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See `docs/agents/domain.md`.
+
+## Delivery dates
+
+Decide on merit: weigh scope, options and priorities by quality, the rubric and the design, as if no delivery date existed. Answers carry no talk of urgency, margin or time left.
+
+Dates are facts to state only when the team asks about dates or the schedule (for example, [the schedule ticket](https://github.com/Nicolas725/blue-journey-utn/issues/15)). Even then, a date never justifies cutting scope or changing a design decision. Decisions already taken stay as they are unless the team reopens one.
