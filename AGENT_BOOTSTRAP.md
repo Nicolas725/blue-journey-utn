@@ -24,7 +24,7 @@ If you are an AI assistant (Claude Code, Cursor, Copilot, ChatGPT, Antigravity o
 | Shared Pydantic contracts | `app/contracts/` | imported by `api`, `mcp` and `scripts/` |
 | Skills (`SKILL.md` with YAML frontmatter, loaded on demand by the router) | `skills/<name>/SKILL.md` | read by `api` |
 | React + TypeScript webapp | `frontend/` | native Vite, `:5173`, proxies `/api` and `/cowork` to `:8000` |
-| Test scripts (`prueba_1` … `prueba_4`) and audit export | `scripts/` | native, with `uv run` |
+| Proof scripts (`proof_1` … `proof_4`), `run_all_proofs.py` and audit export | `scripts/` | native, with `uv run` |
 
 Specs: [`docs/contratos.md`](docs/contratos.md) (contracts, endpoints, audit) and [`docs/adr/`](docs/adr/) (architecture decisions). Domain vocabulary: [`GLOSSARY.md`](GLOSSARY.md).
 
@@ -51,12 +51,13 @@ On Windows, keep `WATCHFILES_FORCE_POLLING=true` in `.env` for `--reload`. Do no
 
 ## Tests and evidence
 
-Each test is one script that sets up its scenario, calls the API as the listener, checks the database and writes its evidence to `docs/pruebas/`:
+Each proof is a self-contained script that resets listener `ariel`'s state, calls the API, verifies PostgreSQL via `docker compose exec -T db psql` (no native PostgreSQL driver) and writes its Markdown evidence to `docs/pruebas/` (full spec in [`docs/contratos.md`](docs/contratos.md#13-escenarios-de-prueba-y-evidencia)):
 
-- `uv run python scripts/prueba_1.py`: no blind buttons and MCP off answers `503`.
-- `uv run python scripts/prueba_2.py`: contextual selection and on-demand skill loading.
-- `uv run python scripts/prueba_3.py`: two-phase HITL with exact diff and JSON Patch.
-- `uv run python scripts/prueba_4.py`: end-to-end traceability and LLM provider fallback.
+- `uv run python scripts/proof_1_zero_blind_buttons.py`: no blind buttons, `docker compose stop mcp` and `MCP_ENABLED=false` answer `503 mcp_disabled`.
+- `uv run python scripts/proof_2_contextual_skills.py`: contextual selection, all 3 skills on demand, filtered MCP Resources and `no_skill` (`none` / `ambiguous`).
+- `uv run python scripts/proof_3_hitl_diff_patch.py`: two-phase HITL (add approved, add cancelled, remove approved) with exact diff, JSON Patch and `403`/`409` guardrails.
+- `uv run python scripts/proof_4_traceability_fallback.py`: `mock429` failover, `503 llm_unavailable`, `503 time_limit`, end-to-end `audit_trace.jsonl` and anti-leak check.
 - `uv run python scripts/export_audit_trace.py`: exports `audit_log` to `docs/pruebas/audit_trace.jsonl`.
+- `uv run python scripts/run_all_proofs.py`: runs all 4 proof scripts in order.
 
-The test scripts turn the MCP off with `docker compose stop mcp`. Never add a webapp button for that.
+The proof scripts stop the MCP with `docker compose stop mcp` and pass temporary overrides (`MCP_ENABLED=false`, `DEMO_MODE=1`, `FALLBACK_CHAIN`) via subprocess environment on `docker compose up -d --force-recreate --no-deps`, restoring services in `finally` without editing `.env`. Never add a webapp button for that.
