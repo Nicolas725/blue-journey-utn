@@ -94,6 +94,14 @@
   .a-diff h4 { margin: 0 0 4px; }
   .a-rec { display: flex; gap: 14px; background: #fff; border-radius: 10px; padding: 12px; margin-top: 12px; border: 2px solid transparent; box-shadow: 0 1px 3px #0001; }
   .a-rec.sel { border-color: #1f4fd1; background: #f4f7ff; }
+  .a-card.new { border-color: #188a45; background: #effaf3; box-shadow: 0 0 0 4px #188a4522; }
+  .a-basis { margin-top: 10px; background: #fff; border: 1px dashed #b7c2da; border-radius: 10px; padding: 10px 12px; }
+  .a-basis-item { display: flex; gap: 8px; align-items: center; cursor: pointer; padding: 2px 8px 2px 2px; border-radius: 8px; }
+  .a-basis-item:hover { background: #f4f7ff; }
+  .a-act { text-align: left; }
+  .btn.danger { background: #fff; border-color: #c43b3b; color: #a11b1b; font-weight: 600; }
+  .a-modal-bg { position: fixed; inset: 0; background: #0a0f1a99; z-index: 80; display: grid; place-items: center; }
+  .a-modal { width: min(620px, 92vw); background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 20px 60px #0006; border-top: 5px solid #1f4fd1; }
   .a-detail { display: flex; gap: 24px; background: #fff; border-radius: 12px; padding: 20px; margin-top: 12px; }
   .a-detail table { border-collapse: collapse; margin-top: 8px; }
   .a-detail td { padding: 3px 12px 3px 0; font-size: 13px; }
@@ -322,7 +330,7 @@ const S = {
   mcp: true, showState: false,
   listener: 'ariel', libs: {}, view: 'catalog', backView: 'catalog', detailId: null,
   selection: [], intent: '', maxRecs: 3, busy: false,
-  recs: [], proposal: null, notice: null, turns: [], expanded: null,
+  recs: [], recsFor: null, proposal: null, notice: null, turns: [], expanded: null, highlight: [], pendingAction: null,
   lastReq: null, lastRes: null,
 };
 // La "base" (lo que en la app real vive en PostgreSQL) y la copia del front son lo mismo en el stub.
@@ -343,12 +351,12 @@ function toggleSel(id, viewHint) {
   else S.selection.push(id);
   if (viewHint) S.view = viewHint;
 }
-function setView(v) { S.view = v; S.detailId = null; S.expanded = null; }
+function setView(v) { S.view = v; S.detailId = null; S.expanded = null; S.highlight = []; }
 function openDetail(id) { if (S.view !== 'album_detail') S.backView = S.view; S.view = 'album_detail'; S.detailId = id; }
 function setListener(id) {
   if (id === S.listener) return;
   const hadCard = !!S.proposal;
-  S.listener = id; S.selection = []; S.recs = []; S.proposal = null;
+  S.listener = id; S.selection = []; S.recs = []; S.recsFor = null; S.proposal = null; S.highlight = [];
   S.notice = hadCard ? { kind:'info', text:`Cambiaste a ${listenerName(id)}. Se descartó la tarjeta de la Propuesta pendiente: sigue esperando a su dueño.` } : null;
   if (S.view === 'recommendations') S.view = 'catalog';
 }
@@ -359,20 +367,20 @@ function suggestions(view) {
   if (KEYWORDS.remove_from_library.views.includes(view)) s.push('Quitalos de mi biblioteca');
   return s;
 }
-async function send(textOverride) {
+async function send(textOverride, source = 'send') {
   const human_intent = (textOverride ?? S.intent).trim();
   if (!S.selection.length || !human_intent || S.busy) return;
   const req = { selected_ids:[...S.selection], current_view:S.view, human_intent, constraints:{ max_recommendations:S.maxRecs } };
   const turn = { n:S.turns.length + 1, listener:S.listener, req, res:null, outcome:null };
   S.turns.push(turn);
-  S.busy = true; S.notice = null; S.lastReq = { 'POST /cowork/intent': req, 'X-Listener-Id': S.listener }; render();
+  S.busy = true; S.pendingAction = source; S.notice = null; S.highlight = []; S.lastReq = { 'POST /cowork/intent': req, 'X-Listener-Id': S.listener }; render();
   const res = await api.intent(S.listener, req);
   S.busy = false; S.lastRes = res; turn.res = res;
   if (res.status !== 200) S.notice = { kind:'error', reason:res.body.detail.reason, text: res.body.detail.reason === 'mcp_disabled'
       ? 'El agente está apagado: no puede recomendar ni cambiar tu biblioteca. Podés seguir mirando el catálogo y tu biblioteca.' : res.body.detail.message };
   else {
     const b = res.body;
-    if (b.response_type === 'recommendations') { S.recs = b.recommendations; S.selection = []; S.view = 'recommendations'; S.detailId = null; S.intent = ''; }
+    if (b.response_type === 'recommendations') { S.recs = b.recommendations; S.recsFor = { selected_ids:req.selected_ids, human_intent, view:req.current_view }; S.selection = []; S.view = 'recommendations'; S.detailId = null; S.intent = ''; }
     else if (b.response_type === 'proposal') { S.proposal = { ...b.proposal, skill:b.skill, trace_id:b.trace_id }; S.intent = ''; }
     else if (b.response_type === 'abstention') S.notice = { kind:'abst', text:b.message, reason:b.reason };
     else S.notice = { kind:'noskill', text:b.message, reason:b.cause };
@@ -390,7 +398,12 @@ async function decide(approved) {
       ? 'El agente está apagado: la Propuesta sigue pendiente y tu biblioteca no cambió.' : res.body.detail.message }; render(); return; }
   const summary = S.proposal.human_summary;
   if (turn) turn.outcome = { ...res.body, reviewed_by:S.listener };
-  if (res.body.status === 'COMMITTED') S.notice = { kind:'ok', text:'Listo: ' + summary.replace(/^Agregar/, 'Agregué').replace(/^Quitar/, 'Quité').replace(/ \(.*\)$/, ''), patch:res.body.json_patch };
+  if (res.body.status === 'COMMITTED') {
+    S.notice = { kind:'ok', text:'Listo: ' + summary.replace(/^Agregar/, 'Agregué').replace(/^Quitar/, 'Quité').replace(/ \(.*\)$/, ''), patch:res.body.json_patch };
+    // (4) Ir a Mi Biblioteca y resaltar lo que dice el JSON Patch (no lo que había seleccionado el front).
+    S.view = 'personal_library'; S.detailId = null; S.expanded = null;
+    S.highlight = res.body.json_patch.filter(op => op.op === 'add').map(op => op.path.split('/')[2]); S.scrollToNew = true;
+  }
   else S.notice = { kind:'info', text:'Cancelaste la Propuesta. Tu biblioteca no cambió.' };
   S.proposal = null; S.selection = [];
   render();
@@ -434,7 +447,18 @@ function listenerSelect() {
 }
 const albumsFor = view => view === 'personal_library' ? Object.keys(lib()).map(id => BY_ID[id]) : ALBUMS;
 
-// ======================= Variante A: panel de Co-Work lateral =======================
+// ======================= Variante A: panel de Co-Work lateral (ajustada) =======================
+// Cambios pedidos: (1) Recomendaciones muestran sobre qué selección y pedido se basaron;
+// (2/5) botones "Agregar a mi biblioteca" / "Quitar de mi biblioteca" que mandan un human_intent fijo a /cowork/intent;
+// (3) la Propuesta se muestra en un modal que solo se cierra con Aprobar o Cancelar;
+// (4) tras COMMITTED se va a Mi Biblioteca y se resaltan los discos del JSON Patch.
+function actionCounts() {
+  const toAdd = S.selection.filter(id => !inLib(id)).length, toRemove = S.selection.filter(id => inLib(id)).length;
+  return {
+    add: KEYWORDS.add_to_library.views.includes(S.view) && toAdd ? toAdd : 0,
+    remove: KEYWORDS.remove_from_library.views.includes(S.view) && toRemove ? toRemove : 0,
+  };
+}
 function renderA() {
   const tabs = [['catalog','Catálogo'],['personal_library',`Mi Biblioteca (${Object.keys(lib()).length})`],['recommendations',`Recomendaciones${S.recs.length ? ` (${S.recs.length})` : ''}`]];
   const cur = S.view === 'album_detail' ? S.backView : S.view;
@@ -450,9 +474,15 @@ function renderA() {
         <label style="display:inline-flex;gap:8px;margin-top:14px;align-items:center"><input type="checkbox" data-act="sel" data-id="${a.id}" ${sel ? 'checked' : ''}> Seleccionar este álbum</label>
       </div></div>`;
   } else if (S.view === 'recommendations') {
-    main = `<h2>Recomendaciones</h2><div class="muted">Tildá las que te interesen y pedile al agente que las agregue.</div>
-      ${S.recs.length ? S.recs.map(r => { const a = BY_ID[r.album_id], sel = S.selection.includes(a.id);
-        return `<div class="a-rec ${sel ? 'sel' : ''}"><input type="checkbox" data-act="sel" data-id="${a.id}" ${sel ? 'checked' : ''} style="width:20px;height:20px;accent-color:#1f4fd1">
+    const f = S.recsFor;
+    const basis = f ? `<div class="a-basis"><div class="muted" style="font-size:12px;margin-bottom:6px">Pediste «${esc(f.human_intent)}» sobre lo que tenías seleccionado en ${VIEW_LABEL[f.view]}:</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">${f.selected_ids.map(id => { const a = BY_ID[id];
+          return `<div class="a-basis-item" data-act="open" data-id="${id}">${cover(a, 40)}<div><b>${esc(a.title)}</b><div class="muted" style="font-size:12px">${esc(a.artist)}</div></div></div>`; }).join('')}</div></div>` : '';
+    main = `<h2>Recomendaciones</h2>${basis}
+      <div class="muted" style="margin-top:12px">Tildá las que te interesen y agregalas a tu biblioteca desde el panel.</div>
+      ${S.recs.length ? S.recs.map(r => { const a = BY_ID[r.album_id], sel = S.selection.includes(a.id), owned = inLib(a.id);
+        return `<div class="a-rec ${sel ? 'sel' : ''}">${owned ? '<span class="badge" style="background:#e3f6ea;color:#17663a;height:fit-content">Ya en tu biblioteca</span>'
+            : `<input type="checkbox" data-act="sel" data-id="${a.id}" ${sel ? 'checked' : ''} style="width:20px;height:20px;accent-color:#1f4fd1">`}
           ${cover(a, 84)}<div style="flex:1"><div style="font-weight:600;cursor:pointer" data-act="open" data-id="${a.id}">${esc(r.title)} <span class="muted" style="font-weight:400">· ${esc(r.artist)}</span></div>
           <p style="margin:4px 0 6px">${esc(r.explanation)}</p>${evidenceHtml(r)}</div></div>`; }).join('')
         : '<p class="muted" style="margin-top:20px">Todavía no pediste Recomendaciones. Tildá álbumes del catálogo y pedíselas al agente.</p>'}`;
@@ -460,31 +490,45 @@ function renderA() {
     const list = albumsFor(S.view);
     main = `<h2>${S.view === 'catalog' ? 'Catálogo semilla' : 'Mi Biblioteca personal'}</h2>
       <div class="muted">${S.view === 'catalog' ? '20 álbumes de jazz y blues. Tocá un disco para ver su ficha; tildalo para trabajar con el agente.' : 'Solo cambia con una Propuesta que vos aprobás.'}</div>
-      <div class="a-grid">${list.map(a => { const sel = S.selection.includes(a.id);
-        return `<div class="a-card ${sel ? 'sel' : ''}" data-act="open" data-id="${a.id}">
+      <div class="a-grid">${list.map(a => { const sel = S.selection.includes(a.id), isNew = S.view === 'personal_library' && S.highlight.includes(a.id);
+        return `<div class="a-card ${sel ? 'sel' : ''} ${isNew ? 'new' : ''}" data-act="open" data-id="${a.id}">
           <input class="chk" type="checkbox" data-act="sel" data-id="${a.id}" ${sel ? 'checked' : ''}>
           ${inLib(a.id) && S.view === 'catalog' ? '<span class="badge inlib" style="background:#e3f6ea;color:#17663a">En tu biblioteca</span>' : ''}
+          ${isNew ? '<span class="badge inlib" style="background:#188a45;color:#fff">Nuevo</span>' : ''}
           <div style="display:flex;justify-content:center">${cover(a, 150)}</div>
           <div class="t">${esc(a.title)}</div><div class="muted">${esc(a.artist)}</div><div class="muted" style="font-size:12px">${a.year} · ${esc(a.label)}</div></div>`; }).join('')}</div>`;
   }
+  const n = actionCounts(), working = S.busy && !S.proposal;
+  const actBtn = (kind, label, count, cls) => `<button class="btn ${cls} a-act" data-act="${kind}" ${S.busy ? 'disabled' : ''}>
+      ${working && S.pendingAction === kind ? '<span class="spinner"></span> El agente prepara la Propuesta…' : `${label} (${count})`}</button>`;
   const side = `<h3>Co-Work</h3><div class="muted" style="font-size:12px">Vista actual: ${VIEW_LABEL[S.view]} <code>${S.view}</code></div>
     <div style="margin-top:12px;font-weight:600">Selección (${S.selection.length}/5)</div>
     ${S.selection.length ? `<div class="a-chips">${S.selection.map(id => `<span class="a-chip">${esc(BY_ID[id].title)}<button data-act="sel" data-id="${id}" title="Quitar de la selección">×</button></span>`).join('')}
       <button class="btn ghost" data-act="clear" style="font-size:12px;padding:2px 6px">Limpiar</button></div>`
       : '<p class="muted" style="font-size:13px">Tildá hasta 5 álbumes para pedirle algo al agente.</p>'}
-    <textarea id="intent" placeholder="¿Qué querés hacer con la selección?" ${S.busy ? 'disabled' : ''}>${esc(S.intent)}</textarea>
-    <div class="a-sugg">${suggestions(S.view).map(t => `<button data-act="fill" data-text="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    ${n.add || n.remove ? `<div style="display:grid;gap:6px;margin-bottom:14px">
+      ${n.add ? actBtn('act-add', 'Agregar a mi biblioteca', n.add, 'ok') : ''}
+      ${n.remove ? actBtn('act-remove', 'Quitar de mi biblioteca', n.remove, 'danger') : ''}
+      <div class="muted" style="font-size:11px">El agente prepara la Propuesta y vos la aprobás antes de que cambie nada.</div></div>` : ''}
+    <div style="font-weight:600;margin-bottom:4px">Pedile algo al agente</div>
+    <textarea id="intent" placeholder="Ej.: recomendame discos parecidos" ${S.busy ? 'disabled' : ''}>${esc(S.intent)}</textarea>
+    <div class="a-sugg"><button data-act="fill" data-text="Recomendame discos parecidos">Recomendame discos parecidos</button></div>
     <div style="display:flex;gap:8px;align-items:center"><button class="btn primary" data-act="send" ${!S.selection.length || !S.intent.trim() || S.busy ? 'disabled' : ''}>Pedir al agente</button>
-      <label class="muted" style="font-size:12px">máx. <select data-act="max">${[1,2,3,4,5].map(n => `<option ${n === S.maxRecs ? 'selected' : ''}>${n}</option>`).join('')}</select> recomendaciones</label></div>
+      <label class="muted" style="font-size:12px">máx. <select data-act="max">${[1,2,3,4,5].map(k => `<option ${k === S.maxRecs ? 'selected' : ''}>${k}</option>`).join('')}</select> recomendaciones</label></div>
     <div class="a-resp">
-      ${S.busy && !S.proposal ? '<div class="notice info"><span class="spinner"></span> El agente está trabajando…</div>' : ''}
-      ${S.proposal ? `<div class="a-diff"><h4>Propuesta · esperando tu aprobación</h4>${diffBody(S.proposal)}<div style="display:flex;gap:8px;align-items:center">${decideButtons()}</div></div>` : ''}
-      ${noticeHtml(S.notice)}
+      ${working && S.pendingAction === 'send' ? '<div class="notice info"><span class="spinner"></span> El agente está trabajando…</div>' : ''}
+      ${S.proposal ? '' : noticeHtml(S.notice)}
     </div>`;
+  const modal = S.proposal ? `<div class="a-modal-bg"><div class="a-modal" role="dialog" aria-modal="true">
+      <div class="muted" style="font-size:12px;letter-spacing:.4px">PROPUESTA DEL AGENTE · ESPERA TU APROBACIÓN</div>
+      <h3 style="margin:2px 0 0">${S.proposal.skill === 'add_to_library' ? 'Agregar a tu Biblioteca personal' : 'Quitar de tu Biblioteca personal'}</h3>
+      ${diffBody(S.proposal)}
+      ${S.notice?.kind === 'error' ? noticeHtml(S.notice, false) : ''}
+      <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px">${decideButtons()}</div></div></div>` : '';
   return `<div class="a"><header class="a-top"><div class="a-brand">Blue Journey</div>
       <nav class="a-tabs">${tabs.map(([v, l]) => `<button class="${cur === v ? 'cur' : ''}" data-act="view" data-view="${v}">${esc(l)}</button>`).join('')}</nav>
       ${mcpPill()}<label style="font-size:13px">Oyente ${listenerSelect()}</label></header>
-    <div class="a-body"><main class="a-main">${main}</main><aside class="a-side">${side}</aside></div></div>`;
+    <div class="a-body"><main class="a-main">${main}</main><aside class="a-side">${side}</aside></div>${modal}</div>`;
 }
 
 // ======================= Variante B: tabla + barra inferior + modal =======================
@@ -602,6 +646,7 @@ function render() {
   const scroller = document.getElementById('c-turns'), stick = scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40 : true;
   document.getElementById('app').innerHTML = RENDER[S.variant]();
   const t = document.getElementById('c-turns'); if (t && stick) t.scrollTop = t.scrollHeight;
+  if (S.scrollToNew) { S.scrollToNew = false; document.querySelector('.a-card.new')?.scrollIntoView({ block:'center' }); }
   if (focusIntent) { const el = document.getElementById('intent'); if (el && !el.disabled) { el.focus(); el.setSelectionRange(caret, caret); } }
   const state = { 'Oyente (X-Listener-Id)': S.listener, current_view: S.view, selected_ids: S.selection, 'último pedido': S.lastReq,
     'última respuesta': S.lastRes, 'GET /api/library': api.library(S.listener) };
@@ -637,6 +682,8 @@ document.addEventListener('click', e => {
     case 'listener-pick': setListener(id); break;
     case 'fill': S.intent = el.dataset.text; render(); document.getElementById('intent')?.focus(); return;
     case 'quick': S.intent = el.dataset.text; return send();
+    case 'act-add': return send('agregá los discos seleccionados a mi biblioteca', 'act-add');
+    case 'act-remove': return send('quitá los discos seleccionados de mi biblioteca', 'act-remove');
     case 'send': return send();
     case 'approve': return decide(true);
     case 'cancel': return decide(false);
