@@ -6,7 +6,7 @@ Repositorio de trabajo del equipo **Blue Journey** para la **Entrega 2 ("Co-Work
   - **Lucas Gabriel Vallejos:** Negocio
   - **Nicolás Collovati:** Datos
   - **Juan Manuel Alvares:** Arquitectura y Lógica
-- **Ventana oficial en SCEU:** sábado `05/12/2026 00:00` → domingo `20/12/2026 23:59` *(recordar según Clase 8: cada integrante debe subir la entrega individualmente al formulario del campus para cargar la nota)*.
+- **Ventana oficial en SCEU:** sábado `05/12/2026 00:00` → sábado `26/12/2026 23:59` *(extendida el 20/12; el cierre original era el domingo `20/12/2026 23:59`)* *(recordar según Clase 8: cada integrante debe subir la entrega individualmente al formulario del campus para cargar la nota)*.
 
 ---
 
