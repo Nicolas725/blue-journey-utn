@@ -83,11 +83,14 @@ Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_
 |---|---|---|
 | `GET /api/listeners` | no | funciona |
 | `GET /api/library` | `X-Listener-Id` | funciona |
-| `GET /api/albums`, `GET /api/albums/{album_id}` | `X-Listener-Id` | funciona (la forma de la respuesta se define en [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-journey-utn/issues/13)) |
+| `GET /api/albums`, `GET /api/albums/{album_id}` | `X-Listener-Id` | funciona |
+| `GET /api/agent-status` | no | funciona (responde `mcp_enabled: false`) |
 | `POST /cowork/intent` | `X-Listener-Id` | `503 mcp_disabled` |
 | `POST /cowork/approve` | `X-Listener-Id` | `503 mcp_disabled` |
 
 No hay `GET /cowork/state`. El estado compartido es `GET /api/library`.
+
+Las tres lecturas nuevas (`albums`, `albums/{album_id}` y `agent-status`) las define [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-journey-utn/issues/13). Son de solo lectura: no pasan por el agente ni modifican nada, así que no son Botones ciegos.
 
 ### `GET /api/listeners`
 
@@ -110,6 +113,51 @@ Es un mapa indexado por `album_id`, para que los `path` del patch sean estables.
 
 - `artist` sale de los `album_musicians` con `role = 'leader'`, unidos con " & ".
 - `proposal_id` es `null` solo para los discos que precarga el seed.
+
+### `GET /api/albums`: el Catálogo semilla para las vistas
+
+Devuelve los 20 álbumes en una lista, ordenada por `family` (`jazz`, `bridge`, `blues`) y después por `year`. `in_personal_library` depende del Oyente del header.
+
+```json
+{
+  "albums": [
+    { "id": "kind-of-blue-1959", "title": "Kind of Blue", "artist": "Miles Davis", "year": 1959, "label": "Columbia",
+      "family": "jazz", "styles": ["Jazz modal"], "in_personal_library": true }
+  ]
+}
+```
+
+- `artist` se arma igual que en `GET /api/library`.
+- `family` es la `family` del estilo con `is_main = true`.
+- `styles` son los `name` de `album_styles`, con el principal primero.
+- No se expone `cover_url`. La webapp dibuja la tapa: un degradé según `family`, con las iniciales del título. Así no hay llamadas externas en tiempo de ejecución ni tapas con derechos de autor en el repo.
+
+### `GET /api/albums/{album_id}`: la ficha
+
+Tiene los mismos campos que un elemento de la lista, más el resumen y los músicos. Si el álbum no existe: `404 unknown_album`.
+
+```json
+{
+  "id": "kind-of-blue-1959", "title": "Kind of Blue", "artist": "Miles Davis", "year": 1959, "label": "Columbia",
+  "family": "jazz", "styles": ["Jazz modal"], "in_personal_library": true,
+  "summary": "Sesiones de 1959 que llevaron el jazz modal al gran público.",
+  "musicians": [ { "name": "Miles Davis", "role": "leader", "instrument": "trompeta" },
+                 { "name": "John Coltrane", "role": "sideman", "instrument": "saxo tenor" } ],
+  "source_url": "https://musicbrainz.org/release-group/…"
+}
+```
+
+`summary` es `albums.documentary_summary`. Los valores que lee el Oyente (`styles`, `summary`, `instrument`) van en español, como sale del seed. Los que son identificadores (`family`, `role`) van en inglés.
+
+### `GET /api/agent-status`: el indicador del agente
+
+```json
+{ "mcp_enabled": true }
+```
+
+- FastAPI consulta el `/health` del MCP, con el mismo chequeo que hace antes de `/cowork/*`.
+- La webapp lo pide al cargar, cada 10 s y después de cada `503 mcp_disabled`. Con esa respuesta muestra "Agente encendido" o "Agente apagado · solo lectura".
+- Es solo un indicador. Los botones de la webapp **no** se deshabilitan con el MCP apagado: se pueden tocar, `/cowork/*` responde `503 mcp_disabled` y la webapp muestra el mensaje. Así la Prueba 1 también se ve en pantalla.
 
 ## 4. `POST /cowork/intent`
 
@@ -336,6 +384,7 @@ Todos los errores siguen la forma de `HTTPException` de FastAPI:
 | Código | `reason` | Cuándo |
 |---|---|---|
 | `400` | `unknown_listener` | Falta `X-Listener-Id` o el Oyente no existe. |
+| `404` | `unknown_album` | `GET /api/albums/{album_id}` con un id que no está en el Catálogo semilla. |
 | `403` | `forbidden_listener` | `reviewed_by` no coincide con el header o con el dueño de la Propuesta. |
 | `409` | `proposal_already_resolved` | La Propuesta ya no estaba pendiente. |
 | `409` | `patch_conflict` | El patch no aplica sobre el estado actual, o toca álbumes fuera de `selected_ids`. |
@@ -435,3 +484,30 @@ Ejemplos (con candidatos ilustrativos):
 
 - **Kind of Blue + Blue Train:** A Love Supreme y Somethin' Else conectan con los dos (`matches: 2`) y quedan primeros. Su `evidence` trae los dos caminos, así el LLM puede explicar que conectan con los dos discos elegidos.
 - **Kind of Blue + Folk Singer, con 6 candidatos cada uno y ninguno en común:** quedan 4 de jazz y 4 de blues, no 6 y 2.
+
+## 12. Webapp: qué pedido emite cada control
+
+Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-journey-utn/issues/13). El prototipo de referencia (descartable, nunca se mergea) está en la rama [`prototype/webapp`](https://github.com/Nicolas725/blue-journey-utn/tree/prototype/webapp/frontend/prototype).
+
+**Disposición.** Arriba están las pestañas (Catálogo, Mi Biblioteca y Recomendaciones), el indicador del agente y el Selector de Oyente. En el centro va la vista. A la derecha hay un **panel de Co-Work fijo** con la selección (hasta 5), los botones de acción, la barra de intención y los avisos.
+
+| Control | Dónde aparece | Qué manda |
+|---|---|---|
+| **Agregar a mi biblioteca (n)** | `catalog`, `recommendations`, `album_detail`, si algún seleccionado no está en la Biblioteca personal | `POST /cowork/intent` con `human_intent: "agregá los discos seleccionados a mi biblioteca"` |
+| **Quitar de mi biblioteca (n)** | `personal_library`, `album_detail`, si algún seleccionado está en la Biblioteca personal | `POST /cowork/intent` con `human_intent: "quitá los discos seleccionados de mi biblioteca"` |
+| **Barra de intención** + **Pedir al agente** | siempre | `POST /cowork/intent` con el texto del Oyente. Es la vía de las Recomendaciones; la sugerencia «Recomendame discos parecidos» solo completa el texto. |
+| **máx. recomendaciones** (1–5, 3 por defecto) | panel de Co-Work | `constraints.max_recommendations` |
+| **Aprobar** / **Cancelar** | modal de la Propuesta | `POST /cowork/approve` con `approved: true` / `false` |
+
+- **Los botones no son Botones ciegos.** Mandan el mismo `IntentRequest` que la barra, con un `human_intent` fijo. El router elige la skill por las palabras clave del §11 y el agente arma la Propuesta. `n` cuenta los seleccionados que cambiarían: es una ayuda visual, y la compuerta de verdad sigue siendo la del agente (`already_in_library` / `not_in_library`).
+- **`current_view`** es la vista en la que está el Oyente al tocar el control. La ficha abierta cuenta como `album_detail`.
+- **Selección.** Se mantiene al cambiar de pestaña. Se vacía al recibir Recomendaciones y al resolver una Propuesta. Cambiar de Oyente también la vacía (§2).
+- **Recomendaciones.** La vista muestra arriba sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`. Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
+- **Propuesta (`HITL_DIFF_CARD`) en un modal.** Mientras el agente trabaja, el botón dice «El agente prepara la Propuesta…». Después se abre un modal con `human_summary`, la tabla de `diffs` y el `json_patch` plegado como "detalle técnico".
+  - El modal **solo se cierra con Aprobar o Cancelar**: no tiene ✕, y Esc o un clic afuera no hacen nada.
+  - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y la Propuesta sigue pendiente.
+- **Después de `COMMITTED`** la webapp aplica el `json_patch` sobre la Biblioteca personal que tiene en memoria (§7) y pasa a **Mi Biblioteca**.
+  - Al agregar, resalta como «Nuevo» los álbumes de los `path` de las operaciones `add` del patch (no los que tenía seleccionados) y la página baja hasta ellos.
+  - Al quitar, muestra un aviso con lo que se quitó.
+- **Abstención, `no_skill` y errores** se muestran como avisos en el panel, nunca en el modal (salvo el error de una aprobación).
+
