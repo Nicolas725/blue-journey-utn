@@ -131,7 +131,7 @@ Cada punto se trabaja en una sesión aparte y en paralelo entre los tres. El ord
 | **G.** Modelos y controles del agente: proveedor principal y `FALLBACK_CHAIN`, router por reglas o con SLM, y si entran Critic, Hard Stops y abstención | Juan Manuel + Lucas | B |
 | **H.** Contratos Pydantic y evento de auditoría: pedido, Propuesta y diff, aprobación, JSON Patch, línea de `audit_trace`. *Resuelto en [contratos](../../contratos.md).* | Juan Manuel | D, F |
 | **I.** Las 2 `SKILL.md` y el `AGENT_BOOTSTRAP.md`: frontmatter, disparadores, tools y resources permitidos, criterio de validación, y si se suma una tercera skill | Lucas | C, F |
-| **J.** Cómo se ve la webapp: vistas, selección múltiple, lista de Recomendaciones y tarjeta del diff | Lucas | H |
+| **J.** Cómo se ve la webapp: vistas, selección múltiple, lista de Recomendaciones y tarjeta del diff. *Resuelto en [contratos §12](../../contratos.md#12-webapp-qué-pedido-emite-cada-control).* | Lucas | H |
 | **K.** Escenarios de prueba: qué hace cada script, cómo se apaga el MCP, cómo se simula el `429` y formato de la evidencia | Juan Manuel + Nicolás | F, G |
 | **L.** Reparto de la implementación y cronograma hasta el 26/12 | los tres | D, E, H, I, J, K |
 
