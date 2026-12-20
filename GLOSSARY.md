@@ -5,8 +5,12 @@ Webapp exploratoria donde un **Oyente** principiante o intermedio investiga, des
 ## Personas y colecciones
 
 **Oyente**:
-La persona que usa Blue Journey para explorar el catálogo y armar su **Biblioteca personal**.
+La persona que usa Blue Journey para explorar el catálogo y armar su **Biblioteca personal**. Hay varios, cada uno con su propia **Biblioteca personal**, y se eligen con el **Selector de Oyente**.
 _Avoid_: Usuario, operador, cliente
+
+**Selector de Oyente**:
+La lista fija de **Oyentes** de la que se elige quién está usando Blue Journey. No pide contraseña ni autentica: solo indica a nombre de quién se pide, se aprueba y se guarda cada cambio. Elegir otro **Oyente** no modifica datos.
+_Avoid_: Login, inicio de sesión, usuario
 
 **Biblioteca personal**:
 La colección privada de álbumes de un **Oyente**. Solo cambia mediante una **Propuesta** aprobada por ese **Oyente**.

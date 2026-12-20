@@ -129,7 +129,7 @@ Cada punto se trabaja en una sesión aparte y en paralelo entre los tres. El ord
 | **E.** Estructura del informe técnico: índice de 15–20 carillas, herramienta de redacción y responsable por sección | Lucas | — |
 | **F.** Arquitectura de procesos: backend FastAPI, servidor MCP aparte o embebido, dónde vive el agente, cómo se implementa la pausa y cómo se apaga el MCP | Juan Manuel | A |
 | **G.** Modelos y controles del agente: proveedor principal y `FALLBACK_CHAIN`, router por reglas o con SLM, y si entran Critic, Hard Stops y abstención | Juan Manuel + Lucas | B |
-| **H.** Contratos Pydantic y evento de auditoría: pedido, Propuesta y diff, aprobación, JSON Patch, línea de `audit_trace` | Juan Manuel | D, F |
+| **H.** Contratos Pydantic y evento de auditoría: pedido, Propuesta y diff, aprobación, JSON Patch, línea de `audit_trace`. *Resuelto en [contratos](../../contratos.md).* | Juan Manuel | D, F |
 | **I.** Las 2 `SKILL.md` y el `AGENT_BOOTSTRAP.md`: frontmatter, disparadores, tools y resources permitidos, criterio de validación, y si se suma una tercera skill | Lucas | C, F |
 | **J.** Cómo se ve la webapp: vistas, selección múltiple, lista de Recomendaciones y tarjeta del diff | Lucas | H |
 | **K.** Escenarios de prueba: qué hace cada script, cómo se apaga el MCP, cómo se simula el `429` y formato de la evidencia | Juan Manuel + Nicolás | F, G |
@@ -154,7 +154,7 @@ El detalle fino sale de las definiciones de la sección 5; esta es la forma gene
   - **MCP Resources** de solo lectura (catálogo y relaciones del álbum, Biblioteca personal), filtrados por `selected_ids`.
   - **MCP Tools** tipadas con Pydantic: lecturas para recomendar, y el par **proponer / confirmar agregar a biblioteca**.
   - Chequeo de `MCP_ENABLED` que rechaza todo con `HTTP 503`.
-- [ ] **Backend Co-Work (FastAPI):** `GET /cowork/state` (solo lectura), `POST /cowork/intent`, `POST /cowork/approve`; router que carga **una sola** `SKILL.md` por pedido; registro de cada paso en `audit_trace.jsonl` y/o tabla SQL.
+- [ ] **Backend Co-Work (FastAPI):** `GET /api/library` (solo lectura; es el estado compartido), `POST /cowork/intent`, `POST /cowork/approve`; router que carga **una sola** `SKILL.md` por pedido; registro de cada paso en `audit_trace.jsonl` y/o tabla SQL.
 - [ ] **Artefactos agénticos:** las 2 `SKILL.md`, `AGENT_BOOTSTRAP.md` y `.env.example` limpio (`.gitignore` ya excluye `Credenciales/`).
 - [ ] **Webapp (React + TypeScript):** vistas mínimas (catálogo/fichas, Recomendaciones, Biblioteca personal), selección múltiple que arma `{selected_ids, current_view, human_intent, constraints}`, barra de intención y tarjeta **`HITL_DIFF_CARD`** con `[Aprobar]` / `[Cancelar]` que aplica el **JSON Patch** devuelto.
 

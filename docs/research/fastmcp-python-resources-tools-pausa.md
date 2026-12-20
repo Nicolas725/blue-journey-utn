@@ -1,5 +1,7 @@
 # Investigación: FastMCP en Python — Resources por id, Tools tipadas y pausa de aprobación
 
+> Identificadores actualizados al inglés según [contratos](../contratos.md).
+
 > Responde el punto **A** de la Hoja de Ruta (sección 5) y sirve de insumo para el punto **F** (arquitectura de procesos).
 > Fecha de consulta: 10/12/2026. Fuentes primarias al final, con la versión consultada.
 
@@ -51,7 +53,7 @@ Detalles verificados en la doc de FastMCP:
 
 **Para filtrar por `selected_ids`** tenemos dos opciones:
 
-1. **Una lectura por id.** El agente hace `read_resource("bluejourney://album/ALB-001")` por cada id. Es lo más simple y cada lectura queda trazable.
+1. **Una lectura por id.** El agente hace `read_resource("bluejourney://album/kind-of-blue-1959")` por cada id. Es lo más simple y cada lectura queda trazable.
 2. **Un template de lote** con query repetible:
 
    ```python
@@ -60,14 +62,14 @@ Detalles verificados en la doc de FastMCP:
        return await repo.get_albums(ids or [])     # WHERE id = ANY(%s)
    ```
 
-   Se consulta con `bluejourney://albums?ids=ALB-001&ids=ALB-002`.
+   Se consulta con `bluejourney://albums?ids=kind-of-blue-1959&ids=folk-singer-1964`.
 
-Hay que respetar `constraints.max_registros_lote` en los dos casos. Para la Biblioteca personal se usa el mismo patrón: `bluejourney://biblioteca/{usuario_id}`.
+Hay que respetar `constraints.max_registros_lote` en los dos casos. Para la Biblioteca personal se usa el mismo patrón: `bluejourney://library/{listener_id}`.
 
 Del lado cliente (el agente):
 
 ```python
-contenido = await client.read_resource("bluejourney://album/ALB-001")
+contenido = await client.read_resource("bluejourney://album/kind-of-blue-1959")
 datos = json.loads(contenido[0].text)
 ```
 
@@ -84,21 +86,21 @@ from pydantic import BaseModel, Field
 from fastmcp.exceptions import ToolError
 
 class CambioCampo(BaseModel):
-    registro: str
-    campo: str
-    actual: object | None
-    propuesto: object
+    id: str
+    field: str
+    current_value: object | None
+    proposed_value: object
 
 class PropuestaOut(BaseModel):
     proposal_id: str = Field(pattern=r"^HITL-[0-9A-F]{8}$")
-    estado: Literal["AWAITING_HUMAN_APPROVAL"]
-    diff: list[CambioCampo]
+    status: Literal["AWAITING_HUMAN_APPROVAL"]
+    diffs: list[CambioCampo]
     json_patch: list[dict]          # el mismo patch que se aplicará si se aprueba
 
-@mcp.tool(annotations={"readOnlyHint": True}, tags={"hitl"})
-async def proponer_agregar_a_biblioteca(
+@mcp.tool(annotations={"readOnlyHint": False}, tags={"hitl"})
+async def propose_add_to_library(
     proposal_id: str,
-    usuario_id: str,
+    listener_id: str,
     selected_ids: Annotated[list[str], Field(min_length=1, max_length=5)],
 ) -> PropuestaOut:
     """Calcula el diff de agregar álbumes a la Biblioteca. NO modifica la Biblioteca."""
@@ -109,7 +111,7 @@ class ConfirmacionOut(BaseModel):
     json_patch: list[dict]
 
 @mcp.tool(annotations={"destructiveHint": False, "idempotentHint": True}, tags={"hitl"})
-async def confirmar_agregar_a_biblioteca(proposal_id: str, reviewed_by: str) -> ConfirmacionOut:
+async def confirm_add_to_library(proposal_id: str, reviewed_by: str) -> ConfirmacionOut:
     """Aplica una Propuesta APROBADA. Falla si no está en estado APPROVED."""
     ...
 ```
@@ -140,7 +142,7 @@ También se puede levantar con `fastmcp run mcp_server/server.py --transport htt
 ```python
 from fastmcp import Client
 async with Client("http://127.0.0.1:8001/mcp", timeout=10.0) as client:
-    r = await client.call_tool("proponer_agregar_a_biblioteca", {...})
+    r = await client.call_tool("propose_add_to_library", {...})
 ```
 
 **Opción B — montado en FastAPI:** `mcp_app = mcp.http_app(path="/")`, después `app = FastAPI(lifespan=mcp_app.lifespan)` y `app.mount("/mcp", mcp_app)`. Pasarle el lifespan es obligatorio; si ya hay uno, se combinan con `combine_lifespans`. Esta opción funciona, pero para nosotros tiene dos contras:
@@ -169,9 +171,9 @@ async def require_mcp() -> None:
         raise HTTPException(503, DETALLE)
 
 @router.post("/cowork/intent", dependencies=[Depends(require_mcp)])
-async def intent(body: IntentIn): ...
+async def intent(body: IntentRequest): ...
 @router.post("/cowork/approve", dependencies=[Depends(require_mcp)])
-async def approve(body: ApproveIn): ...
+async def approve(body: ApprovalRequest): ...
 ```
 
 - `/health` en el servidor MCP se define con `@mcp.custom_route("/health", methods=["GET"])`. **No hay que usar `client.ping()`**: en la era 2026-07-28 falla con `Method not found`.
@@ -195,12 +197,12 @@ Hechos verificados en la doc de LangGraph:
 
 ```python
 # backend/agente/grafo.py
-def proponer(state):          # llama a la Tool MCP de propuesta (no muta la Biblioteca)
-    return {"propuesta": ...}
+def propose(state):          # llama a la Tool MCP de propuesta (no muta la Biblioteca)
+    return {"proposal": ...}
 
-def freno_humano(state):      # nodo SOLO con el interrupt
-    decision = interrupt({"ui_component": "HITL_DIFF_CARD", "proposal": state["propuesta"]})
-    return Command(goto="confirmar" if decision["approved"] else "cancelar",
+def human_gate(state):      # nodo SOLO con el interrupt
+    decision = interrupt({"ui_component": "HITL_DIFF_CARD", "proposal": state["proposal"]})
+    return Command(goto="confirm" if decision["approved"] else "cancel",
                    update={"reviewed_by": decision["reviewed_by"]})
 
 # backend/main.py
@@ -222,17 +224,17 @@ out = await grafo.ainvoke(Command(resume={"approved": b.approved, "reviewed_by":
 
 ### 5.2 Sin LangGraph: Propuesta guardada en la BD (máquina de estados)
 
-Una tabla `propuestas(id, estado, usuario_id, selected_ids, skill, json_patch jsonb, reviewed_by, creada, decidida)` con estos estados: `AWAITING_HUMAN_APPROVAL → APPROVED → COMMITTED`, o `AWAITING_HUMAN_APPROVAL → CANCELLED_BY_HUMAN`.
+Una tabla `proposals(id, status, listener_id, selected_ids, skill, json_patch jsonb, reviewed_by, created_at, resolved_at)` con estos estados: `AWAITING_HUMAN_APPROVAL → APPROVED → COMMITTED`, o `AWAITING_HUMAN_APPROVAL → CANCELLED_BY_HUMAN`.
 
-- **Fase 1:** la Tool `proponer_*` lee, calcula el patch e inserta la fila en `AWAITING_HUMAN_APPROVAL`. Escribe solo en `propuestas`, nunca en la Biblioteca.
+- **Fase 1:** la Tool `propose_*` lee, calcula el patch e inserta la fila en `AWAITING_HUMAN_APPROVAL`. Escribe solo en `proposals`, nunca en la Biblioteca.
 - **Fase 2:** la transición se hace de forma atómica, así un doble click no aplica el cambio dos veces:
 
   ```sql
-  UPDATE propuestas SET estado = 'APPROVED', reviewed_by = %s, decidida = now()
-  WHERE id = %s AND estado = 'AWAITING_HUMAN_APPROVAL' RETURNING id;
+  UPDATE proposals SET status = 'APPROVED', reviewed_by = %s, resolved_at = now()
+  WHERE id = %s AND status = 'AWAITING_HUMAN_APPROVAL' RETURNING id;
   ```
 
-  Si no devuelve filas, la respuesta es 409. Con `approved=false` se pasa a `CANCELLED_BY_HUMAN` sin llamar a ninguna Tool. Con `approved=true` se llama a `confirmar_*`, que aplica el patch y marca `COMMITTED` **en la misma transacción**.
+  Si no devuelve filas, la respuesta es 409. Con `approved=false` se pasa a `CANCELLED_BY_HUMAN` sin llamar a ninguna Tool. Con `approved=true` se llama a `confirm_*`, que aplica el patch y marca `COMMITTED` **en la misma transacción**.
 
 ### 5.3 Comparación
 
@@ -242,7 +244,7 @@ Una tabla `propuestas(id, estado, usuario_id, selected_ids, skill, json_patch js
 | Dependencias extra | `langgraph`, `langgraph-checkpoint-postgres`, `psycopg[pool]` | Ninguna |
 | Estado legible para auditoría | Checkpoints serializados (opacos) | Fila SQL legible, ideal para la Prueba 4 |
 | Sobrevive reinicios | Sí, con `PostgresSaver` | Sí |
-| Riesgos | Re-ejecución del nodo, `thread_id` mal propagado, lifespan del saver | Pocos; doble aprobación resuelta con el `UPDATE ... WHERE estado` |
+| Riesgos | Re-ejecución del nodo, `thread_id` mal propagado, lifespan del saver | Pocos; doble aprobación resuelta con el `UPDATE ... WHERE status` |
 
 Las dos opciones necesitan la Tool de propuesta y la de confirmación en el MCP. LangGraph **solo orquesta la pausa**: no reemplaza a la tabla como fuente de verdad del estado.
 
@@ -254,14 +256,14 @@ Las dos opciones necesitan la Tool de propuesta y la de confirmación en el MCP.
 
 ```python
 import jsonpatch
-antes   = {"biblioteca": {"ALB-001": {"agregado": True}}}
-despues = {"biblioteca": {"ALB-001": {"agregado": True}, "ALB-007": {"agregado": True}}}
+antes   = {"library": {"kind-of-blue-1959": {"agregado": True}}}
+despues = {"library": {"kind-of-blue-1959": {"agregado": True}, "a-love-supreme-1965": {"agregado": True}}}
 patch = jsonpatch.make_patch(antes, despues)
-patch.patch   # [{'op': 'add', 'path': '/biblioteca/ALB-007', 'value': {'agregado': True}}]
+patch.patch   # [{'op': 'add', 'path': '/library/a-love-supreme-1965', 'value': {'agregado': True}}]
 ```
 
 - Se calcula **una sola vez en la fase 1**, se guarda en la Propuesta y es el mismo patch que se muestra en el diff y que se devuelve en `COMMITTED`.
-- Antes de commitear, `confirmar_*` vuelve a leer el estado actual y verifica que el patch todavía aplique (`patch.apply(estado_actual)` lanza `JsonPatchConflict` si no aplica). Si la base cambió, la Tool hace `ToolError` y no escribe.
+- Antes de commitear, `confirm_*` vuelve a leer el estado actual y verifica que el patch todavía aplique (`patch.apply(estado_actual)` lanza `JsonPatchConflict` si no aplica). Si la base cambió, la Tool hace `ToolError` y no escribe.
 - `generate_test_ops=True` antepone operaciones `test` con el valor viejo, útil como verificación optimista.
 - Los ids que contengan `/` o `~` se escapan como `~1` y `~0`. `make_patch` lo hace solo; si armamos paths a mano, hay que escaparlos nosotros.
 - En el front, el patch se aplica con `fast-json-patch` o similar. Esa parte no se investigó acá.
@@ -270,9 +272,9 @@ patch.patch   # [{'op': 'add', 'path': '/biblioteca/ALB-007', 'value': {'agregad
 
 1. **`fastmcp` 4.2.x** (paquete independiente), Python 3.11 o superior, `pydantic>=2.12`. No usar `mcp.server.fastmcp`.
 2. **Servidor MCP en un proceso aparte** con Streamable HTTP en `127.0.0.1:8001/mcp` y `/health` como custom route. Es el **único** proceso que escribe en la Biblioteca. FastAPI es cliente (`fastmcp.Client`) y en los tests se usa `Client(mcp)` en memoria.
-3. **Resources:** `bluejourney://album/{album_id}`, `bluejourney://biblioteca/{usuario_id}` y opcionalmente `bluejourney://albums{?ids*}`, todos con `mime_type="application/json"` y de solo lectura.
-4. **Tools tipadas:** lecturas para recomendar, más el par `proponer_agregar_a_biblioteca` / `confirmar_agregar_a_biblioteca`, con modelos Pydantic de entrada y salida.
-5. **Pausa:** tabla `propuestas` como **fuente de verdad** (estados y patch), con `UPDATE ... WHERE estado=...` atómico, **más** un grafo LangGraph mínimo con un nodo `freno_humano` que llama a `interrupt()`, `AsyncPostgresSaver` sobre la misma base y `thread_id = proposal_id`. Así cumplimos la letra de la consigna y la auditoría sigue siendo SQL legible. Si LangGraph trae problemas antes del 16/12, se saca el grafo y el contrato HTTP queda igual (plan B = 5.2).
+3. **Resources:** `bluejourney://album/{album_id}`, `bluejourney://library/{listener_id}` y opcionalmente `bluejourney://albums{?ids*}`, todos con `mime_type="application/json"` y de solo lectura.
+4. **Tools tipadas:** lecturas para recomendar, más el par `propose_add_to_library` / `confirm_add_to_library`, con modelos Pydantic de entrada y salida.
+5. **Pausa:** tabla `proposals` como **fuente de verdad** (estados y patch), con `UPDATE ... WHERE status=...` atómico, **más** un grafo LangGraph mínimo con un nodo `human_gate` que llama a `interrupt()`, `AsyncPostgresSaver` sobre la misma base y `thread_id = proposal_id`. Así cumplimos la letra de la consigna y la auditoría sigue siendo SQL legible. Si LangGraph trae problemas antes del 16/12, se saca el grafo y el contrato HTTP queda igual (plan B = 5.2).
 6. **503:** dependencia `require_mcp` en `/cowork/intent` y `/cowork/approve` (flag + `/health`), `try/except` → 503 en cada llamada MCP, y middleware de guarda en el servidor MCP.
 7. **JSON Patch** con `jsonpatch.make_patch`, calculado en la fase 1 y verificado de nuevo en la fase 2.
 

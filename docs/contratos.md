@@ -1,0 +1,352 @@
+# Contratos de Blue Journey (Entrega 2)
+
+Especificación de los contratos Pydantic, del JSON Patch y de la línea de `audit_trace`. Resuelve el punto **H** de la hoja de ruta ([Definir los contratos Pydantic y el evento de auditoría](https://github.com/Nicolas725/blue-journey-utn/issues/11)).
+
+- **Idioma:** todo el código va en inglés: identificadores, claves y valores del JSON, tablas y columnas de la base, nombres de skills y de Tools. Los textos para humanos van en español: el glosario, el informe, los tickets y los `message` que lee el Oyente.
+- **Dónde va el código:** los modelos Pydantic viven en `app/contracts/` y los comparten FastAPI, el MCP y los scripts de prueba, sin copias.
+- **Validación:** todos los modelos de entrada usan `extra="forbid"`. Un pedido mal formado responde `422` (la validación estándar de FastAPI) sin llamar al LLM.
+
+## 1. Mapeo dominio → código
+
+El glosario usa los términos del dominio en español. Este es el nombre de cada uno en el código.
+
+| Dominio (`GLOSSARY.md`) | Código |
+|---|---|
+| Oyente | `listener` |
+| Selector de Oyente | `ListenerSelector` (componente React) + `GET /api/listeners` |
+| Biblioteca personal | `personal_library` (tabla); `library` en JSON |
+| Catálogo semilla | `seed_catalog` (`db/seed/seed_catalog.json`) |
+| Recomendación | `recommendation` |
+| Propuesta | `proposal` |
+| Abstención | `abstention` |
+| Botón ciego | `blind_button` (solo en pruebas y documentación) |
+
+### Skills, Tools MCP y nodos del grafo
+
+| Antes | Ahora |
+|---|---|
+| skill `recomendar_albumes` | `recommend_albums` |
+| skill `agregar_a_biblioteca` | `add_to_library` |
+| Tool `proponer_agregar_a_biblioteca` | `propose_add_to_library` |
+| Tool `confirmar_agregar_a_biblioteca` | `confirm_add_to_library` |
+| Tool `cancelar_propuesta` | `cancel_proposal` |
+| Tool `registrar_evento` | `log_event` |
+| patrón `proponer_X` / `confirmar_X` | `propose_X` / `confirm_X` |
+| nodo `freno_humano` | `human_gate` |
+| Resource `bluejourney://biblioteca/{usuario_id}` | `bluejourney://library/{listener_id}` |
+| Resource `bluejourney://album/{album_id}` | sin cambios |
+| `sin_skill` | `no_skill` |
+| `llm_no_disponible` / `limite_tiempo` | `llm_unavailable` / `time_limit` |
+| `app/contratos/` | `app/contracts/` |
+| `db/seed/catalogo_semilla.json` | `db/seed/seed_catalog.json` |
+
+### Tablas y columnas
+
+Renombra el modelo de [Definir el modelo de datos y el Catálogo semilla](https://github.com/Nicolas725/blue-journey-utn/issues/7). Las columnas marcadas como **(nueva)** las agrega este ticket. Los roles `bj_admin`, `bj_mcp` y `bj_api`, los permisos y los slugs `TEXT` quedan igual.
+
+| Antes | Ahora |
+|---|---|
+| `albumes` (`id`, `titulo`, `anio`, `sello`, `estudio_o_sesion`, `resumen_documental`, `pistas`, `portada_url`, `mbid`, `fuente_url`, `fuente_licencia`) | `albums` (`id`, `title`, `year`, `label`, `studio_or_session`, `documentary_summary`, `tracks`, `cover_url`, `mbid`, `source_url`, `source_license`) |
+| `musicos` (`id`, `nombre`, `instrumento_principal`, `pais`, `mbid`) | `musicians` (`id`, `name`, `main_instrument`, `country`, `mbid`) |
+| `album_musicos` (`album_id`, `musico_id`, `rol` [`lider`\|`sideman`\|`productor`], `instrumento`, `sesion_fecha`) | `album_musicians` (`album_id`, `musician_id`, `role` [`leader`\|`sideman`\|`producer`], `instrument`, `session_date`) |
+| `estilos` (`id`, `nombre`, `familia` [`jazz`\|`blues`\|`puente`], `descripcion`) | `styles` (`id`, `name`, `family` [`jazz`\|`blues`\|`bridge`], `description`) |
+| `album_estilos` (`album_id`, `estilo_id`, `es_principal`) | `album_styles` (`album_id`, `style_id`, `is_main`) |
+| `album_relaciones` (`id`, `album_origen_id`, `album_destino_id`, `tipo` [`influencia`\|`puente_estilistico`\|`misma_escena`\|`respuesta_musical`], `explicacion_documental`, `fuente_url`) | `album_relations` (`id`, `source_album_id`, `target_album_id`, `type` [`influence`\|`stylistic_bridge`\|`same_scene`\|`musical_response`], `documentary_explanation`, `source_url`) |
+| `oyentes` (`id`, `nombre`, `nivel` [`principiante`\|`intermedio`], `creado_en`) | `listeners` (`id`, `display_name`, `level` [`beginner`\|`intermediate`], `created_at`) |
+| `biblioteca_personal` (`oyente_id`, `album_id`, `propuesta_id`, `nota_oyente`, `agregado_en`) | `personal_library` (`listener_id`, `album_id`, `proposal_id`, `listener_note`, `added_at`) |
+| `propuestas` (`id`, `oyente_id`, `tipo_operacion`, `estado`, `payload_propuesto`, `valor_actual`, `valor_propuesto`, `json_patch`, `resumen_humano`, `creado_en`, `resuelto_en`, `revisado_por`) | `proposals` (`id`, `listener_id`, `operation_type`, `status`, `proposed_payload`, `current_value`, `proposed_value`, `json_patch`, `human_summary`, `created_at`, `resolved_at`, `reviewed_by`, **(nueva)** `trace_id UUID`, **(nueva)** `skill`, **(nueva)** `skill_version`, **(nueva)** `selected_ids TEXT[]`) |
+| `auditoria` (`id`, `trace_id`, `timestamp`, `oyente_id`, `evento`, `skill_cargada`, `mcp_tool`, `propuesta_id`, `revisado_por`, `detalle`) | `audit_log` (`id`, `trace_id`, `ts`, `listener_id`, `stage`, `skill`, `mcp_tool`, `proposal_id`, `reviewed_by`, `detail`) |
+
+Los estados de la Propuesta ya estaban en inglés y no cambian: `AWAITING_HUMAN_APPROVAL`, `APPROVED`, `COMMITTED`, `CANCELLED_BY_HUMAN`.
+
+Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_id, hop, connection_type, evidence_path, source_url}`.
+
+## 2. Oyentes y Selector de Oyente
+
+- **Oyentes del seed.** El seed carga 4 Oyentes fijos en `listeners`: `juan-manuel`, `lucas`, `nicolas` y `ariel`, cada uno con su `display_name`. Reemplazan a `oyente-demo`.
+- **Biblioteca inicial.** Los 4 arrancan con la misma Biblioteca personal: `kind-of-blue-1959` y `folk-singer-1964`.
+- **No es autenticación.** No hay contraseña. El Selector de Oyente solo dice a nombre de quién se pide, se aprueba y se guarda cada cambio. Cambiar de Oyente no modifica datos, así que no es un Botón ciego.
+- **Header en cada pedido.** El front manda el Oyente elegido en el header `X-Listener-Id` en **todos** los pedidos a `/api/*` y `/cowork/*`. La única excepción es `GET /api/listeners`, que se pide antes de elegir.
+  - Si el header falta o el Oyente no existe: `400`.
+  - El día que haya un login de verdad, solo cambia de dónde sale el header.
+- **Aislamiento.** Cada Oyente ve y modifica solo su propia Biblioteca personal.
+- **Propuestas pendientes.** Si se cambia de Oyente con una Propuesta pendiente, la UI descarta la tarjeta y la Propuesta queda en `AWAITING_HUMAN_APPROVAL`. Solo su dueño puede resolverla.
+
+## 3. Endpoints
+
+| Método y ruta | Header | Con el MCP apagado |
+|---|---|---|
+| `GET /api/listeners` | no | funciona |
+| `GET /api/library` | `X-Listener-Id` | funciona |
+| `GET /api/albums`, `GET /api/albums/{album_id}` | `X-Listener-Id` | funciona (la forma de la respuesta se define en [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-journey-utn/issues/13)) |
+| `POST /cowork/intent` | `X-Listener-Id` | `503 mcp_disabled` |
+| `POST /cowork/approve` | `X-Listener-Id` | `503 mcp_disabled` |
+
+No hay `GET /cowork/state`. El estado compartido es `GET /api/library`.
+
+### `GET /api/listeners`
+
+```json
+{ "listeners": [ { "id": "ariel", "display_name": "Ariel" }, { "id": "juan-manuel", "display_name": "Juan Manuel" } ] }
+```
+
+### `GET /api/library`: el documento sobre el que se calcula el JSON Patch
+
+Es un mapa indexado por `album_id`, para que los `path` del patch sean estables. Con una lista, los índices se corren al agregar o quitar.
+
+```json
+{
+  "library": {
+    "kind-of-blue-1959": { "title": "Kind of Blue", "artist": "Miles Davis", "added_at": "2026-12-20T10:00:00Z", "proposal_id": null },
+    "folk-singer-1964":  { "title": "Folk Singer", "artist": "Muddy Waters", "added_at": "2026-12-20T10:00:00Z", "proposal_id": null }
+  }
+}
+```
+
+- `artist` sale de los `album_musicians` con `role = 'leader'`, unidos con " & ".
+- `proposal_id` es `null` solo para los discos que precarga el seed.
+
+## 4. `POST /cowork/intent`
+
+### Pedido: `IntentRequest`
+
+Son los 4 campos que fija la consigna. La identidad del Oyente viaja en el header, no en el cuerpo.
+
+```json
+{
+  "selected_ids": ["kind-of-blue-1959"],
+  "current_view": "album_detail",
+  "human_intent": "recomendame discos parecidos a este",
+  "constraints": { "max_recommendations": 3 }
+}
+```
+
+| Campo | Tipo y regla |
+|---|---|
+| `selected_ids` | `list[str]`: entre 1 y 5 slugs de `albums.id` |
+| `current_view` | `Literal["catalog", "album_detail", "personal_library", "recommendations"]` |
+| `human_intent` | `str`: obligatorio, entre 1 y 500 caracteres, con espacios recortados. Es el pedido del Oyente en sus palabras: el router lo usa para elegir la skill, el LLM para redactar y la auditoría lo guarda. |
+| `constraints` | `Constraints`: `{ "max_recommendations": int 1..5 = 5 }` |
+
+`selected_ids` dice **sobre qué** se actúa y `human_intent` dice **qué** se quiere hacer. Una Propuesta nunca toca álbumes que no estén en `selected_ids`, diga lo que diga el texto.
+
+### Respuesta: `IntentResponse`
+
+Es una unión discriminada por `response_type`, siempre con `200`. Todas las variantes llevan `trace_id`.
+
+#### `response_type: "recommendations"`
+
+```json
+{
+  "response_type": "recommendations",
+  "trace_id": "6f1c…",
+  "skill": "recommend_albums",
+  "recommendations": [
+    {
+      "album_id": "a-love-supreme-1965",
+      "title": "A Love Supreme",
+      "artist": "John Coltrane",
+      "explanation": "Coltrane tocó el saxo tenor en Kind of Blue; …",
+      "evidence": [
+        { "connection_type": "shared_musician", "evidence_path": ["kind-of-blue-1959", "john-coltrane", "a-love-supreme-1965"], "source_url": "https://musicbrainz.org/…" }
+      ]
+    }
+  ]
+}
+```
+
+Una Recomendación no modifica datos, así que se responde con una lista y no con un JSON Patch.
+
+#### `response_type: "proposal"`
+
+Usa la forma del docente, `ui_component` + `proposal`, dentro del mismo sobre.
+
+```json
+{
+  "response_type": "proposal",
+  "trace_id": "6f1c…",
+  "skill": "add_to_library",
+  "ui_component": "HITL_DIFF_CARD",
+  "proposal": {
+    "proposal_id": "HITL-8F3A19C2",
+    "status": "AWAITING_HUMAN_APPROVAL",
+    "human_summary": "Agregar A Love Supreme a tu Biblioteca personal.",
+    "diffs": [
+      {
+        "id": "a-love-supreme-1965",
+        "field": "in_personal_library",
+        "current_value": false,
+        "proposed_value": true,
+        "album": { "title": "A Love Supreme", "artist": "John Coltrane" }
+      }
+    ],
+    "json_patch": [
+      { "op": "add", "path": "/library/a-love-supreme-1965", "value": { "title": "A Love Supreme", "artist": "John Coltrane", "added_at": null, "proposal_id": "HITL-8F3A19C2" } }
+    ]
+  }
+}
+```
+
+- **`diffs`** tiene una fila por cada álbum que se agrega, y es lo que lee el Oyente.
+- **`json_patch`** es lo que se aplica. La tarjeta lo muestra plegado como "detalle técnico", para que se vea que el patch aprobado y el aplicado son el mismo.
+- **`added_at`** va en `null` en la Propuesta. Lo completa el `confirm`, y el patch de `COMMITTED` lo trae con el valor real (ver §6).
+- **En la base:**
+  - `proposals.current_value` y `proposals.proposed_value` guardan la lista de `album_id` de la Biblioteca personal antes y después.
+  - `proposals.proposed_payload` guarda los `album_id` que se agregan.
+
+#### `response_type: "abstention"`
+
+```json
+{ "response_type": "abstention", "trace_id": "6f1c…", "skill": "recommend_albums", "reason": "no_candidates", "message": "No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección." }
+```
+
+Valores de `reason`:
+
+| `reason` | Cuándo |
+|---|---|
+| `no_candidates` | La consulta KAG no devolvió candidatos. Es una compuerta antes del LLM. |
+| `already_in_library` | Todos los `selected_ids` ya están en la Biblioteca personal. Es una compuerta antes del LLM. |
+| `llm_abstained` | El LLM declaró `abstention` con un motivo. |
+| `validation_failed` | El validador falló dos veces. |
+
+Una Abstención nunca crea una Propuesta ni modifica nada. El `message` va en español, porque lo lee el Oyente.
+
+#### `response_type: "no_skill"`
+
+```json
+{ "response_type": "no_skill", "trace_id": "6f1c…", "cause": "ambiguous", "message": "No me queda claro si querés recomendaciones o agregar a tu biblioteca. Probá con «recomendame…» o «agregá…»." }
+```
+
+`cause` vale `"none"` si no coincidió ninguna regla del router, o `"ambiguous"` si coincidieron dos. En los dos casos no se carga ninguna skill ni se llama al LLM.
+
+## 5. Salida estructurada del LLM
+
+Hay una llamada por vuelta, con salida Pydantic. El LLM **nunca escribe evidencia, `source_url` ni ids nuevos**: el código los agrega a partir de los candidatos de la consulta KAG o de `selected_ids`.
+
+```python
+class Abstention(BaseModel):
+    reason: str                      # motivo en español, para el Oyente
+
+class RecommendationPick(BaseModel):
+    album_id: str                    # debe estar entre los candidatos KAG
+    explanation: str
+
+class RecommendOutput(BaseModel):    # skill recommend_albums, T=0.3
+    abstention: Abstention | None
+    recommendations: list[RecommendationPick]   # entre 1 y max_recommendations
+
+class AddToLibraryOutput(BaseModel): # skill add_to_library, T=0
+    abstention: Abstention | None
+    album_ids: list[str]             # subconjunto de selected_ids que no está en la Biblioteca
+    human_summary: str
+```
+
+El validador determinístico ([ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md)) controla que los `album_id` estén entre los candidatos o en `selected_ids`, según la skill. Si falla, pide una corrección, y si vuelve a fallar responde con una Abstención `validation_failed`.
+
+## 6. `POST /cowork/approve`
+
+### Pedido: `ApprovalRequest`
+
+```json
+{ "proposal_id": "HITL-8F3A19C2", "approved": true, "reviewed_by": "ariel" }
+```
+
+`reviewed_by` tiene que coincidir con el header `X-Listener-Id` y con el `listener_id` de la Propuesta. Si no coincide: `403 forbidden_listener`.
+
+### Respuesta: `ApprovalResponse`
+
+```json
+{ "status": "COMMITTED", "proposal_id": "HITL-8F3A19C2", "trace_id": "6f1c…",
+  "json_patch": [ { "op": "add", "path": "/library/a-love-supreme-1965", "value": { "title": "A Love Supreme", "artist": "John Coltrane", "added_at": "2026-12-21T15:02:11Z", "proposal_id": "HITL-8F3A19C2" } } ] }
+```
+
+```json
+{ "status": "CANCELLED_BY_HUMAN", "proposal_id": "HITL-8F3A19C2", "trace_id": "6f1c…" }
+```
+
+El `trace_id` es el de la Propuesta, así que las dos vueltas quedan unidas en una sola traza.
+
+### Transiciones
+
+Todas las hace el MCP, que es el único escritor ([ADR 0002](adr/0002-mcp-proceso-aparte-unico-escritor.md)).
+
+- **Aprobar.** `confirm_add_to_library` hace, en **una sola transacción**: `AWAITING_HUMAN_APPROVAL → APPROVED`, el `INSERT` en `personal_library` y `→ COMMITTED`. `APPROVED` queda como evento de auditoría (`HITL_APPROVED`), nunca como estado final.
+  - Antes de escribir, verifica que el patch solo toque álbumes de `proposals.selected_ids`. Si no, rollback y `409 patch_conflict`.
+  - Si el patch choca con el estado actual (`JsonPatchConflict`), hace rollback, la Propuesta sigue en `AWAITING_HUMAN_APPROVAL` y responde `409 patch_conflict`.
+  - Si la Propuesta ya no estaba en `AWAITING_HUMAN_APPROVAL` (el `UPDATE … WHERE status = …` no cambió ninguna fila): `409 proposal_already_resolved`.
+- **Cancelar.** `cancel_proposal` pasa la Propuesta a `CANCELLED_BY_HUMAN` sin tocar la Biblioteca personal.
+
+## 7. JSON Patch
+
+JSON Patch es el estándar [RFC 6902](https://datatracker.ietf.org/doc/html/rfc6902): describe un cambio sobre un documento JSON como una lista de operaciones (`add`, `remove`, `replace`, `move`, `copy`, `test`) con un `path` dentro del documento.
+
+En Blue Journey se usa así:
+
+1. **Lo exige la consigna**: la UI recibe deltas (JSON Patch) y la respuesta `COMMITTED` trae `json_patch`.
+2. **Se calcula una sola vez**, en la fase 1, con `jsonpatch.make_patch` sobre el documento `{"library": …}` de `GET /api/library`, y se guarda en `proposals.json_patch`. Es el mismo patch que se muestra en la tarjeta, el que se aplica en `confirm` y el que vuelve en `COMMITTED`. La única diferencia es `added_at`, que pasa de `null` al momento real de la escritura.
+3. **React lo aplica** sobre la Biblioteca personal que tiene en memoria, con `fast-json-patch` o similar, sin recargar.
+4. **Queda en la auditoría**, en `detail.json_patch` de la línea `MCP_TOOL_COMMITTED`.
+
+En los `path`, los slugs con `~` o `/` se escapan como `~0` y `~1`. Los slugs actuales no los usan.
+
+## 8. Ids y propagación
+
+| Id | Quién lo genera | Dónde viaja |
+|---|---|---|
+| `trace_id` (UUID v4) | FastAPI, uno por pedido a `/cowork/intent` | En todas las respuestas, en todo `log_event` y en `proposals.trace_id`. En `/cowork/approve` se reutiliza el de la Propuesta. |
+| `proposal_id` (`^HITL-[0-9A-F]{8}$`) | FastAPI, antes de invocar el grafo | Es el `thread_id` de LangGraph; se pasa a `propose_add_to_library`. |
+
+La Propuesta guarda `trace_id`, `skill`, `skill_version` y `selected_ids`. Así, la aprobación, que llega en otro pedido HTTP, puede reconstruir la cadena **Selección Humana → Skill cargada → MCP Tool → Aprobación HITL → Estado persistido** que pide la consigna, y puede verificar que el cambio no se salga de lo que el Oyente seleccionó.
+
+## 9. Errores
+
+Todos los errores siguen la forma de `HTTPException` de FastAPI:
+
+```json
+{ "detail": { "reason": "mcp_disabled", "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.", "trace_id": "6f1c…" } }
+```
+
+| Código | `reason` | Cuándo |
+|---|---|---|
+| `400` | `unknown_listener` | Falta `X-Listener-Id` o el Oyente no existe. |
+| `403` | `forbidden_listener` | `reviewed_by` no coincide con el header o con el dueño de la Propuesta. |
+| `409` | `proposal_already_resolved` | La Propuesta ya no estaba pendiente. |
+| `409` | `patch_conflict` | El patch no aplica sobre el estado actual, o toca álbumes fuera de `selected_ids`. |
+| `422` | (de FastAPI) | El pedido no cumple el contrato. |
+| `503` | `mcp_disabled` | `/health` del MCP no responde o el MCP está apagado. Se chequea antes del LLM y de la base. |
+| `503` | `llm_unavailable` | Se agotó la `FALLBACK_CHAIN`. |
+| `503` | `time_limit` | La vuelta pasó los 60 s. |
+
+`trace_id` puede ser `null` si el error ocurre antes de generarlo, por ejemplo en un `400`.
+
+## 10. Auditoría: `log_event`, `audit_log` y `audit_trace.jsonl`
+
+- **Fuente de verdad:** la tabla `audit_log`. FastAPI registra sus eventos con la Tool MCP `log_event` y además en el log del servidor, con `trace_id`.
+- **Entrada de `log_event`:** `{trace_id, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail}`. `id` y `ts` los pone la base.
+- **Qué va en `detail`:** lo que no tiene columna propia, como `selected_ids`, `json_patch`, `skill_version`, `human_intent`, `cause`, `reason`, el proveedor LLM y el Hard Stop activado.
+- **Exportación:** el script `export_audit_trace.py` vuelca `docs/pruebas/audit_trace.jsonl`, una línea por fila, con los campos que no tienen dato en `null`:
+
+```json
+{"ts": "2026-12-21T15:02:11Z", "trace_id": "6f1c…", "stage": "MCP_TOOL_COMMITTED", "listener_id": "ariel", "skill": "add_to_library", "skill_version": "1.0.0", "mcp_tool": "confirm_add_to_library", "proposal_id": "HITL-8F3A19C2", "selected_ids": ["a-love-supreme-1965"], "reviewed_by": "ariel", "json_patch": [{"op": "add", "path": "/library/a-love-supreme-1965", "value": {"…": "…"}}], "detail": {}}
+```
+
+### Etapas (`stage`)
+
+| `stage` | Quién la registra | `detail` típico |
+|---|---|---|
+| `INTENT_RECEIVED` | FastAPI | `selected_ids`, `current_view`, `human_intent`, `constraints` |
+| `ROUTER_NO_SKILL` | FastAPI | `cause`: `none` \| `ambiguous` |
+| `SKILL_LOADED` | FastAPI | `skill_version` |
+| `LLM_FALLBACK` | FastAPI | proveedor que falló, proveedor siguiente |
+| `LLM_UNAVAILABLE` | FastAPI | cadena intentada |
+| `VALIDATION_FAILED` | FastAPI | intento (1 o 2), error |
+| `HARD_STOP` | FastAPI | límite activado |
+| `ABSTENTION` | FastAPI | `reason` |
+| `RECOMMENDATIONS_DELIVERED` | FastAPI | `album_id` recomendados |
+| `HITL_PROPOSAL_CREATED` | MCP (`propose_add_to_library`) | `selected_ids`, `json_patch` |
+| `HITL_APPROVED` | MCP (`confirm_add_to_library`) | — |
+| `MCP_TOOL_COMMITTED` | MCP (`confirm_add_to_library`) | `json_patch` |
+| `HITL_CANCELLED` | MCP (`cancel_proposal`) | — |
+| `MCP_DISABLED` | solo el log del servidor | con el MCP apagado, `log_event` no está disponible |
+
+La doble coincidencia del router (`ROUTER_NO_SKILL` con `cause: ambiguous`) va también a `audit_log`. Esto corrige lo que decía el [ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md), que la mandaba solo al log del servidor.
