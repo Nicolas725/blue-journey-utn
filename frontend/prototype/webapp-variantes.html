@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<!--
+  PROTOTIPO DESCARTABLE — no es la webapp real y no se mergea a main.
+  Pregunta: ¿cómo se ve y se comporta la webapp de Blue Journey? (ticket "Definir cómo se ve la webapp").
+  Plan: tres variantes de la misma pantalla, intercambiables con ?variant=A|B|C y con ← →.
+    A · Panel de Co-Work lateral fijo
+    B · Tabla densa + barra de acción inferior + tarjeta del diff en modal
+    C · Explorador + bitácora de vueltas (cada pedido queda como un bloque trazable)
+  El "backend" es un stub en memoria que imita los contratos (docs/contratos.md): router por reglas,
+  recommendations / proposal / abstention / no_skill, /cowork/approve con JSON Patch, 503 con el MCP apagado.
+  Los datos de músicos y relaciones son ilustrativos. La webapp real va en React + Base UI + Tailwind.
+  Abrir: doble clic en este archivo.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTIPO · Blue Journey webapp</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1c2330; background: #f4f5f7; }
+  button { font: inherit; cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .45; }
+  input, textarea, select { font: inherit; }
+  code, pre { font: 12px/1.4 ui-monospace, Consolas, monospace; }
+  .cover { flex: none; border-radius: 6px; display: grid; place-items: center; color: #fff; font-weight: 700; letter-spacing: .5px; text-shadow: 0 1px 2px #0005; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pill.on { background: #e3f6ea; color: #17663a; }
+  .pill.off { background: #fde5e5; color: #a11b1b; }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #e8eefc; color: #2747a8; font-weight: 600; }
+  .muted { color: #6b7385; }
+  .ev { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; background: #f1f3f7; border: 1px solid #e2e6ee; border-radius: 6px; padding: 2px 8px; margin: 2px 4px 2px 0; }
+  .ev b { font-weight: 600; color: #3a4357; }
+  .ev a { color: #2747a8; }
+  .diff { width: 100%; border-collapse: collapse; margin: 8px 0; }
+  .diff th, .diff td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e6e8ee; font-size: 13px; }
+  .diff th { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #6b7385; }
+  .was { color: #a11b1b; } .will { color: #17663a; font-weight: 600; }
+  details.tech summary { cursor: pointer; font-size: 12px; color: #6b7385; }
+  details.tech pre { background: #0f1420; color: #cfe3ff; padding: 8px; border-radius: 6px; overflow: auto; max-height: 180px; }
+  .btn { border: 1px solid #c9cfdb; background: #fff; border-radius: 8px; padding: 7px 14px; }
+  .btn.primary { background: #1f4fd1; border-color: #1f4fd1; color: #fff; font-weight: 600; }
+  .btn.ok { background: #188a45; border-color: #188a45; color: #fff; font-weight: 600; }
+  .btn.ghost { border-color: transparent; background: transparent; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #c9d6f7; border-top-color: #1f4fd1; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .notice { border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .notice.error { background: #fde5e5; color: #7c1414; }
+  .notice.abst { background: #fff4dc; color: #6b4a00; }
+  .notice.noskill { background: #eef0f5; color: #3a4357; }
+  .notice.ok { background: #e3f6ea; color: #17663a; }
+  .notice.info { background: #e8eefc; color: #2747a8; }
+
+  /* ---------- Barra del prototipo (no es parte del diseño) ---------- */
+  #proto { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 4px;
+    background: #111; color: #fff; border-radius: 999px; padding: 5px 8px; box-shadow: 0 6px 24px #0007; font: 12px system-ui; outline: 2px dashed #ffd400; outline-offset: 2px; }
+  #proto button { background: #2a2a2a; color: #fff; border: 0; border-radius: 999px; padding: 5px 10px; font-size: 12px; }
+  #proto button:hover { background: #444; }
+  #proto .lbl { padding: 0 8px; min-width: 250px; text-align: center; }
+  #proto .tag { color: #ffd400; font-weight: 700; margin-right: 4px; }
+  #proto button.mcp-off { background: #a11b1b; }
+  #state { position: fixed; right: 12px; top: 12px; bottom: 70px; width: 420px; z-index: 999; background: #0f1420; color: #cfe3ff; border-radius: 10px; padding: 12px; overflow: auto; box-shadow: 0 6px 24px #0007; outline: 2px dashed #ffd400; }
+  #state h4 { margin: 10px 0 4px; color: #ffd400; font: 600 12px system-ui; }
+  #state pre { margin: 0; white-space: pre-wrap; }
+
+  /* ---------- Variante A ---------- */
+  .a { min-height: 100vh; display: flex; flex-direction: column; }
+  .a-top { display: flex; align-items: center; gap: 18px; padding: 10px 20px; background: #0f2a5c; color: #fff; }
+  .a-brand { font-weight: 800; font-size: 18px; letter-spacing: .3px; }
+  .a-tabs { display: flex; gap: 4px; flex: 1; }
+  .a-tabs button { background: transparent; border: 0; color: #c6d3f0; padding: 6px 12px; border-radius: 6px; }
+  .a-tabs button.cur { background: #fff2; color: #fff; font-weight: 600; }
+  .a-top select { border-radius: 6px; padding: 4px 6px; }
+  .a-body { flex: 1; display: grid; grid-template-columns: 1fr 380px; }
+  .a-main { padding: 20px 24px 90px; }
+  .a-main h2 { margin: 0 0 4px; font-size: 20px; }
+  .a-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; margin-top: 14px; }
+  .a-card { position: relative; background: #fff; border: 2px solid transparent; border-radius: 10px; padding: 10px; box-shadow: 0 1px 3px #0001; cursor: pointer; }
+  .a-card.sel { border-color: #1f4fd1; background: #f4f7ff; }
+  .a-card .chk { position: absolute; top: 16px; left: 16px; width: 20px; height: 20px; accent-color: #1f4fd1; }
+  .a-card .t { font-weight: 600; margin-top: 8px; }
+  .a-card .inlib { position: absolute; top: 16px; right: 16px; }
+  .a-side { border-left: 1px solid #dde1e9; background: #fff; padding: 16px; position: sticky; top: 0; height: 100vh; overflow: auto; padding-bottom: 90px; }
+  .a-side h3 { margin: 0; font-size: 16px; }
+  .a-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+  .a-chip { display: inline-flex; align-items: center; gap: 4px; background: #e8eefc; color: #1f3c8f; border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 12px; }
+  .a-chip button { border: 0; background: transparent; color: inherit; padding: 0 4px; }
+  .a-side textarea { width: 100%; min-height: 70px; border: 1px solid #c9cfdb; border-radius: 8px; padding: 8px; resize: vertical; }
+  .a-sugg { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+  .a-sugg button { border: 1px dashed #9aa6c0; background: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12px; color: #3a4357; }
+  .a-resp { margin-top: 16px; display: grid; gap: 10px; }
+  .a-diff { border: 2px solid #1f4fd1; border-radius: 10px; padding: 12px; background: #fbfcff; }
+  .a-diff h4 { margin: 0 0 4px; }
+  .a-rec { display: flex; gap: 14px; background: #fff; border-radius: 10px; padding: 12px; margin-top: 12px; border: 2px solid transparent; box-shadow: 0 1px 3px #0001; }
+  .a-rec.sel { border-color: #1f4fd1; background: #f4f7ff; }
+  .a-detail { display: flex; gap: 24px; background: #fff; border-radius: 12px; padding: 20px; margin-top: 12px; }
+  .a-detail table { border-collapse: collapse; margin-top: 8px; }
+  .a-detail td { padding: 3px 12px 3px 0; font-size: 13px; }
+
+  /* ---------- Variante B ---------- */
+  .b { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  .b-nav { background: #161b26; color: #cfd6e4; padding: 16px 12px; display: flex; flex-direction: column; gap: 18px; position: sticky; top: 0; height: 100vh; }
+  .b-brand { color: #fff; font-weight: 800; font-size: 17px; }
+  .b-nav h5 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: #7d8699; }
+  .b-who label { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+  .b-who label.cur { background: #2a3245; color: #fff; }
+  .b-who input { display: none; }
+  .b-av { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; }
+  .b-views button { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: inherit; padding: 6px 8px; border-radius: 6px; }
+  .b-views button.cur { background: #2a3245; color: #fff; font-weight: 600; }
+  .b-main { padding: 18px 24px 170px; }
+  .b-main h2 { margin: 0; font-size: 18px; }
+  .b-table { width: 100%; border-collapse: collapse; background: #fff; margin-top: 12px; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px #0001; }
+  .b-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #6b7385; padding: 8px 10px; background: #f8f9fb; border-bottom: 1px solid #e6e8ee; }
+  .b-table td { padding: 6px 10px; border-bottom: 1px solid #eef0f4; vertical-align: middle; }
+  .b-table tr.sel td { background: #eef3ff; }
+  .b-table tr:hover td { background: #f6f8fc; }
+  .b-table .ttl { font-weight: 600; color: #1f4fd1; cursor: pointer; }
+  .b-table input[type=checkbox] { width: 17px; height: 17px; accent-color: #1f4fd1; }
+  .b-bar { position: fixed; left: 220px; right: 0; bottom: 62px; background: #fff; border-top: 1px solid #dde1e9; box-shadow: 0 -4px 16px #0001; padding: 10px 24px; display: grid; gap: 8px; z-index: 50; }
+  .b-bar .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .b-bar input[type=text] { flex: 1; min-width: 260px; border: 1px solid #c9cfdb; border-radius: 8px; padding: 8px 10px; }
+  .b-quick { border: 1px solid #1f4fd1; color: #1f4fd1; background: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 600; }
+  .b-drawer-bg { position: fixed; inset: 0; background: #0003; z-index: 60; }
+  .b-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 440px; background: #fff; z-index: 61; padding: 22px; overflow: auto; box-shadow: -8px 0 24px #0002; }
+  .b-modal-bg { position: fixed; inset: 0; background: #0a0f1a99; z-index: 80; display: grid; place-items: center; }
+  .b-modal { width: min(620px, 92vw); background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 20px 60px #0006; }
+  .b-modal h3 { margin: 0 0 2px; }
+  .b-toast { position: fixed; right: 20px; top: 20px; z-index: 90; max-width: 420px; box-shadow: 0 6px 24px #0003; display: flex; gap: 10px; align-items: flex-start; }
+
+  /* ---------- Variante C ---------- */
+  .c { height: 100vh; display: flex; flex-direction: column; background: #faf8f4; }
+  .c-top { display: flex; align-items: center; gap: 16px; padding: 10px 20px; border-bottom: 1px solid #e7e2d8; background: #fff; }
+  .c-brand { font-weight: 800; font-size: 18px; color: #3b2a14; }
+  .c-seg { display: inline-flex; border: 1px solid #d9d1c2; border-radius: 8px; overflow: hidden; }
+  .c-seg button { border: 0; background: #fff; padding: 5px 12px; border-right: 1px solid #d9d1c2; }
+  .c-seg button:last-child { border-right: 0; }
+  .c-seg button.cur { background: #3b2a14; color: #fff; }
+  .c-body { flex: 1; display: grid; grid-template-columns: 2fr 3fr; min-height: 0; }
+  .c-explore { border-right: 1px solid #e7e2d8; overflow: auto; padding: 12px 16px 80px; background: #fff; }
+  .c-tabs { display: flex; gap: 14px; border-bottom: 1px solid #e7e2d8; margin-bottom: 6px; }
+  .c-tabs button { border: 0; background: transparent; padding: 8px 2px; color: #8a7d68; border-bottom: 2px solid transparent; }
+  .c-tabs button.cur { color: #3b2a14; border-bottom-color: #c27a1a; font-weight: 600; }
+  .c-row { display: flex; gap: 10px; align-items: center; padding: 6px 4px; border-radius: 6px; cursor: pointer; }
+  .c-row:hover { background: #faf6ee; }
+  .c-row.sel { background: #fdf0db; }
+  .c-row input { width: 17px; height: 17px; accent-color: #c27a1a; }
+  .c-ficha { margin: 2px 0 8px 30px; padding: 10px 12px; background: #faf6ee; border-left: 3px solid #c27a1a; border-radius: 0 6px 6px 0; font-size: 13px; }
+  .c-log { display: flex; flex-direction: column; min-height: 0; }
+  .c-turns { flex: 1; overflow: auto; padding: 16px 22px; display: flex; flex-direction: column; gap: 16px; }
+  .c-turn { background: #fff; border: 1px solid #e7e2d8; border-radius: 12px; padding: 14px 16px; }
+  .c-turn header { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #8a7d68; margin-bottom: 8px; }
+  .c-ask { border-left: 3px solid #d9d1c2; padding-left: 10px; margin-bottom: 10px; }
+  .c-rec { display: flex; gap: 12px; padding: 10px; border-radius: 8px; border: 1px solid #eee7da; margin-top: 8px; }
+  .c-rec.sel { background: #fdf0db; border-color: #e5b76f; }
+  .c-rec input { width: 17px; height: 17px; accent-color: #c27a1a; margin-top: 4px; }
+  .c-stamp { display: inline-block; border: 2px solid currentColor; border-radius: 6px; padding: 2px 8px; font-weight: 800; letter-spacing: .5px; font-size: 12px; transform: rotate(-2deg); }
+  .c-compose { border-top: 1px solid #e7e2d8; background: #fff; padding: 10px 22px 74px; }
+  .c-compose .row { display: flex; gap: 8px; }
+  .c-compose input { flex: 1; border: 1px solid #d9d1c2; border-radius: 10px; padding: 10px 12px; }
+  .c-chip { display: inline-flex; gap: 4px; align-items: center; background: #fdf0db; color: #6b4a00; border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 12px; margin: 0 4px 6px 0; }
+  .c-chip button { border: 0; background: transparent; color: inherit; padding: 0 4px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="proto-root"></div>
+<script>
+// ======================= Datos ilustrativos del Catálogo semilla =======================
+const ALBUMS = [
+  { id:'kind-of-blue-1959', title:'Kind of Blue', artist:'Miles Davis', year:1959, label:'Columbia', family:'jazz', styles:['Jazz modal'], musicians:['Miles Davis','John Coltrane','Cannonball Adderley','Bill Evans','Paul Chambers','Jimmy Cobb'], summary:'Sesiones de 1959 que llevaron el jazz modal al gran público.' },
+  { id:'milestones-1958', title:'Milestones', artist:'Miles Davis', year:1958, label:'Columbia', family:'jazz', styles:['Hard bop','Jazz modal'], musicians:['Miles Davis','John Coltrane','Cannonball Adderley','Red Garland','Paul Chambers','Philly Joe Jones'], summary:'El sexteto de Davis antes de Kind of Blue, con el primer tema modal del grupo.' },
+  { id:'blue-train-1957', title:'Blue Train', artist:'John Coltrane', year:1957, label:'Blue Note', family:'jazz', styles:['Hard bop'], musicians:['John Coltrane','Lee Morgan','Curtis Fuller','Kenny Drew','Paul Chambers','Philly Joe Jones'], summary:'Único disco de Coltrane como líder en Blue Note.' },
+  { id:'giant-steps-1960', title:'Giant Steps', artist:'John Coltrane', year:1960, label:'Atlantic', family:'jazz', styles:['Hard bop'], musicians:['John Coltrane','Tommy Flanagan','Paul Chambers','Art Taylor'], summary:'Coltrane y sus "cambios" armónicos a toda velocidad.' },
+  { id:'a-love-supreme-1965', title:'A Love Supreme', artist:'John Coltrane', year:1965, label:'Impulse!', family:'jazz', styles:['Jazz modal','Jazz espiritual'], musicians:['John Coltrane','McCoy Tyner','Jimmy Garrison','Elvin Jones'], summary:'Suite en cuatro partes del cuarteto clásico de Coltrane.' },
+  { id:'the-real-mccoy-1967', title:'The Real McCoy', artist:'McCoy Tyner', year:1967, label:'Blue Note', family:'jazz', styles:['Post-bop'], musicians:['McCoy Tyner','Joe Henderson','Ron Carter','Elvin Jones'], summary:'Tyner como líder después del cuarteto de Coltrane.' },
+  { id:'sunday-at-the-village-vanguard-1961', title:'Sunday at the Village Vanguard', artist:'Bill Evans Trio', year:1961, label:'Riverside', family:'jazz', styles:['Jazz modal'], musicians:['Bill Evans','Scott LaFaro','Paul Motian'], summary:'Grabado en vivo días antes de la muerte de LaFaro.' },
+  { id:'somethin-else-1958', title:"Somethin' Else", artist:'Cannonball Adderley', year:1958, label:'Blue Note', family:'jazz', styles:['Hard bop'], musicians:['Cannonball Adderley','Miles Davis','Hank Jones','Sam Jones','Art Blakey'], summary:'Adderley como líder, con Miles Davis de invitado.' },
+  { id:'moanin-1958', title:"Moanin'", artist:'Art Blakey & The Jazz Messengers', year:1958, label:'Blue Note', family:'jazz', styles:['Hard bop'], musicians:['Art Blakey','Lee Morgan','Benny Golson','Bobby Timmons','Jymie Merritt'], summary:'El hard bop con raíz de gospel de los Messengers.' },
+  { id:'brilliant-corners-1957', title:'Brilliant Corners', artist:'Thelonious Monk', year:1957, label:'Riverside', family:'jazz', styles:['Hard bop'], musicians:['Thelonious Monk','Sonny Rollins','Ernie Henry','Oscar Pettiford','Max Roach','Paul Chambers'], summary:'Monk y sus composiciones más angulosas.' },
+  { id:'maiden-voyage-1965', title:'Maiden Voyage', artist:'Herbie Hancock', year:1965, label:'Blue Note', family:'jazz', styles:['Jazz modal','Post-bop'], musicians:['Herbie Hancock','Freddie Hubbard','George Coleman','Ron Carter','Tony Williams'], summary:'Disco conceptual sobre el mar, de la sección rítmica de Davis.' },
+  { id:'speak-no-evil-1966', title:'Speak No Evil', artist:'Wayne Shorter', year:1966, label:'Blue Note', family:'jazz', styles:['Post-bop'], musicians:['Wayne Shorter','Freddie Hubbard','Herbie Hancock','Ron Carter','Elvin Jones'], summary:'Shorter compositor, entre el hard bop y lo modal.' },
+  { id:'mingus-ah-um-1959', title:'Mingus Ah Um', artist:'Charles Mingus', year:1959, label:'Columbia', family:'jazz', styles:['Hard bop'], musicians:['Charles Mingus','John Handy','Booker Ervin','Shafi Hadi','Jimmy Knepper','Horace Parlan','Dannie Richmond'], summary:'Mingus entre el gospel, el blues y Ellington.' },
+  { id:'idle-moments-1963', title:'Idle Moments', artist:'Grant Green', year:1963, label:'Blue Note', family:'puente', styles:['Soul jazz'], musicians:['Grant Green','Joe Henderson','Bobby Hutcherson','Duke Pearson','Bob Cranshaw','Al Harewood'], summary:'Guitarra de Green, tempos lentos y mucho blues.' },
+  { id:'midnight-blue-1963', title:'Midnight Blue', artist:'Kenny Burrell', year:1963, label:'Blue Note', family:'puente', styles:['Soul jazz','Blues'], musicians:['Kenny Burrell','Stanley Turrentine','Major Holley','Bill English','Ray Barretto'], summary:'Un disco de jazz que suena a blues de madrugada.' },
+  { id:'king-of-the-delta-blues-singers-1961', title:'King of the Delta Blues Singers', artist:'Robert Johnson', year:1961, label:'Columbia', family:'blues', styles:['Delta blues'], musicians:['Robert Johnson'], summary:'Grabaciones de 1936–37 reeditadas en 1961.' },
+  { id:'folk-singer-1964', title:'Folk Singer', artist:'Muddy Waters', year:1964, label:'Chess', family:'blues', styles:['Delta blues','Blues acústico'], musicians:['Muddy Waters','Buddy Guy','Willie Dixon','Clifton James'], summary:'Muddy Waters en acústico, con Buddy Guy en segunda guitarra.' },
+  { id:'moanin-in-the-moonlight-1959', title:"Moanin' in the Moonlight", artist:"Howlin' Wolf", year:1959, label:'Chess', family:'blues', styles:['Chicago blues'], musicians:["Howlin' Wolf",'Hubert Sumlin','Willie Dixon'], summary:'Primer LP de Howlin\' Wolf, blues eléctrico de Chicago.' },
+  { id:'i-left-my-blues-in-san-francisco-1967', title:'I Left My Blues in San Francisco', artist:'Buddy Guy', year:1967, label:'Chess', family:'blues', styles:['Chicago blues'], musicians:['Buddy Guy'], summary:'Buddy Guy como líder en Chess, con vientos.' },
+  { id:'live-at-the-regal-1965', title:'Live at the Regal', artist:'B.B. King', year:1965, label:'ABC-Paramount', family:'blues', styles:['Blues eléctrico'], musicians:['B.B. King'], summary:'B.B. King en vivo en Chicago, referencia del blues eléctrico.' },
+];
+const BY_ID = Object.fromEntries(ALBUMS.map(a => [a.id, a]));
+const CURATED = [
+  ['king-of-the-delta-blues-singers-1961','folk-singer-1964','Muddy Waters tomó el repertorio y la forma del Delta que grabó Robert Johnson'],
+  ['midnight-blue-1963','folk-singer-1964','Burrell lleva el blues de Chicago a un disco de jazz: es el puente entre los dos mundos'],
+  ['idle-moments-1963','midnight-blue-1963','misma escena: soul jazz de guitarra en Blue Note, 1963'],
+  ['live-at-the-regal-1965','i-left-my-blues-in-san-francisco-1967','misma escena: blues eléctrico urbano de mediados de los 60'],
+  ['kind-of-blue-1959','maiden-voyage-1965','Maiden Voyage retoma el planteo modal de Kind of Blue'],
+];
+const LISTENERS = [ {id:'ariel',display_name:'Ariel'}, {id:'juan-manuel',display_name:'Juan Manuel'}, {id:'lucas',display_name:'Lucas'}, {id:'nicolas',display_name:'Nicolás'} ];
+const FAMILY_COLOR = { jazz:['#1f4fd1','#0f2a5c'], puente:['#138a7e','#0b4d47'], blues:['#c27a1a','#6b3a0a'] };
+const VIEW_LABEL = { catalog:'Catálogo', album_detail:'Ficha del álbum', personal_library:'Mi Biblioteca', recommendations:'Recomendaciones' };
+const CONN_LABEL = { shared_musician:'Mismo músico', same_label:'Mismo sello', curated_relation:'Relación documentada' };
+
+// ======================= Stub del backend (imita docs/contratos.md) =======================
+const KEYWORDS = {
+  recommend_albums: { views:['catalog','album_detail','personal_library','recommendations'], kw:['recomend','parecid','similar','suger','descubr','que escucho','algo como'] },
+  add_to_library:   { views:['catalog','album_detail','recommendations'], kw:['agreg','anad','guard','sum'] },
+  remove_from_library: { views:['personal_library','album_detail'], kw:['quit','sac','borr','elimin'] },
+};
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function route(view, text) {
+  const words = norm(text).split(/[^a-z0-9]+/).filter(Boolean);
+  const joined = ' ' + words.join(' ');
+  const hits = Object.entries(KEYWORDS).filter(([, r]) => r.views.includes(view) && r.kw.some(k => joined.includes(' ' + k)));
+  if (hits.length === 1) return { skill: hits[0][0] };
+  return { cause: hits.length ? 'ambiguous' : 'none' };
+}
+const slug = s => norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const hex = n => Array.from({length:n}, () => '0123456789ABCDEF'[Math.floor(Math.random()*16)]).join('');
+const uuid = () => `${hex(8)}-${hex(4)}-4${hex(3)}-${hex(4)}-${hex(12)}`.toLowerCase();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function candidatesFor(aId) {  // Resource bluejourney://album/{id}/candidates (simplificado a 1 salto)
+  const a = BY_ID[aId], rows = [];
+  for (const b of ALBUMS) {
+    if (b.id === aId) continue;
+    const before = rows.length;
+    for (const [x, y, why] of CURATED) if ((x === aId && y === b.id) || (y === aId && x === b.id))
+      rows.push({ album_id:b.id, hop:1, connection_type:'curated_relation', evidence_path:[aId, b.id], why, source_url:'#' });
+    for (const m of a.musicians) if (b.musicians.includes(m))
+      rows.push({ album_id:b.id, hop:1, connection_type:'shared_musician', evidence_path:[aId, slug(m), b.id], via:m, source_url:'#' });
+    if (rows.length === before && a.label === b.label)
+      rows.push({ album_id:b.id, hop:1, connection_type:'same_label', evidence_path:[aId, slug(a.label), b.id], via:a.label, source_url:'#' });
+  }
+  return rows;
+}
+const RANK = { curated_relation:0, shared_musician:1, same_label:2 };
+function explain(c) {
+  const bySource = {};
+  for (const e of c.evidence) (bySource[e.evidence_path[0]] ??= []).push(e);
+  const parts = Object.entries(bySource).map(([src, evs]) => {
+    const e = evs.sort((p, q) => RANK[p.connection_type] - RANK[q.connection_type])[0], s = BY_ID[src].title;
+    if (e.connection_type === 'shared_musician') return `${e.via} toca en ${s} y también en este disco`;
+    if (e.connection_type === 'same_label') return `salió por ${e.via}, el mismo sello que ${s}`;
+    return `${e.why} (${s})`;
+  });
+  const txt = (parts.length > 1 ? 'Conecta con los discos que elegiste: ' : '') + parts.join('; ') + '.';
+  return txt[0].toUpperCase() + txt.slice(1);
+}
+const err = (status, reason, message, trace_id = null) => ({ status, body:{ detail:{ reason, message, trace_id } } });
+const PROPOSALS = {};
+const api = {
+  listeners: () => ({ listeners: LISTENERS }),
+  library: lid => ({ library: JSON.parse(JSON.stringify(S.libs[lid])) }),
+  async intent(lid, req) {
+    await sleep(700);
+    if (!S.mcp) return err(503, 'mcp_disabled', 'El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.');
+    const trace_id = uuid(), lib = S.libs[lid], r = route(req.current_view, req.human_intent);
+    if (!r.skill) return { status:200, body:{ response_type:'no_skill', trace_id, cause:r.cause,
+      message: r.cause === 'none' ? 'No entendí qué querés hacer con tu selección. Probá con «recomendame…», «agregá…» o «quitá…».' : 'No me queda claro qué querés hacer. Probá con «recomendame…», «agregá…» o «quitá…».' } };
+    const skill = r.skill;
+    if (skill === 'recommend_albums') {
+      const agg = {};
+      for (const sid of req.selected_ids) for (const row of candidatesFor(sid)) {
+        if (req.selected_ids.includes(row.album_id) || lib[row.album_id]) continue;
+        const c = agg[row.album_id] ??= { album_id:row.album_id, hop:row.hop, sources:new Set(), evidence:[] };
+        c.sources.add(sid); c.evidence.push(row);
+      }
+      const list = Object.values(agg).map(c => ({ ...c, matches:c.sources.size, best:Math.min(...c.evidence.map(e => RANK[e.connection_type])) }))
+        .sort((p, q) => q.matches - p.matches || p.best - q.best).slice(0, 8);
+      if (!list.length) return { status:200, body:{ response_type:'abstention', trace_id, skill, reason:'no_candidates', message:'No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección.' } };
+      const recs = list.slice(0, req.constraints.max_recommendations).map(c => {
+        const b = BY_ID[c.album_id];
+        return { album_id:b.id, title:b.title, artist:b.artist, explanation:explain(c),
+          evidence:c.evidence.map(({ connection_type, evidence_path, source_url, via, why }) => ({ connection_type, evidence_path, source_url, via, why })) };
+      });
+      return { status:200, body:{ response_type:'recommendations', trace_id, skill, recommendations:recs } };
+    }
+    const adding = skill === 'add_to_library';
+    const ids = req.selected_ids.filter(id => adding ? !lib[id] : !!lib[id]);
+    const skipped = req.selected_ids.filter(id => !ids.includes(id));
+    if (!ids.length) return { status:200, body:{ response_type:'abstention', trace_id, skill,
+      reason: adding ? 'already_in_library' : 'not_in_library',
+      message: adding ? 'Todo lo que seleccionaste ya está en tu Biblioteca personal: no hay nada para agregar.' : 'Ninguno de los discos que seleccionaste está en tu Biblioteca personal: no hay nada para quitar.' } };
+    const proposal_id = 'HITL-' + hex(8);
+    const names = ids.map(id => BY_ID[id].title);
+    const human_summary = (adding ? 'Agregar ' : 'Quitar ') + names.join(', ') + (adding ? ' a tu Biblioteca personal.' : ' de tu Biblioteca personal.')
+      + (skipped.length ? ` (${skipped.map(id => BY_ID[id].title).join(', ')} ${adding ? 'ya estaba' : 'no estaba'}${skipped.length > 1 ? 'n' : ''} en tu biblioteca: no se ${adding ? 'agrega' : 'quita'}.)` : '');
+    const proposal = { proposal_id, status:'AWAITING_HUMAN_APPROVAL', human_summary,
+      diffs: ids.map(id => ({ id, field:'in_personal_library', current_value:!adding, proposed_value:adding, album:{ title:BY_ID[id].title, artist:BY_ID[id].artist } })),
+      json_patch: ids.map(id => adding
+        ? { op:'add', path:`/library/${id}`, value:{ title:BY_ID[id].title, artist:BY_ID[id].artist, added_at:null, proposal_id } }
+        : { op:'remove', path:`/library/${id}` }) };
+    PROPOSALS[proposal_id] = { ...JSON.parse(JSON.stringify(proposal)), listener_id:lid, trace_id, skill, selected_ids:[...req.selected_ids] };
+    return { status:200, body:{ response_type:'proposal', trace_id, skill, ui_component:'HITL_DIFF_CARD', proposal } };
+  },
+  async approve(lid, req) {
+    await sleep(600);
+    if (!S.mcp) return err(503, 'mcp_disabled', 'El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.');
+    const p = PROPOSALS[req.proposal_id];
+    if (!p || p.listener_id !== lid || req.reviewed_by !== lid) return err(403, 'forbidden_listener', 'Esta Propuesta es de otro Oyente.', p?.trace_id);
+    if (p.status !== 'AWAITING_HUMAN_APPROVAL') return err(409, 'proposal_already_resolved', 'La Propuesta ya estaba resuelta.', p.trace_id);
+    if (!req.approved) { p.status = 'CANCELLED_BY_HUMAN'; return { status:200, body:{ status:'CANCELLED_BY_HUMAN', proposal_id:p.proposal_id, trace_id:p.trace_id } }; }
+    const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    const patch = p.json_patch.map(op => op.op === 'add' ? { ...op, value:{ ...op.value, added_at:now } } : op);
+    applyPatch(S.libs[lid], patch);  // en la app real lo hace el MCP en la base; acá es la "base"
+    p.status = 'COMMITTED';
+    return { status:200, body:{ status:'COMMITTED', proposal_id:p.proposal_id, trace_id:p.trace_id, json_patch:patch } };
+  },
+};
+function applyPatch(lib, patch) {
+  for (const op of patch) { const id = op.path.split('/')[2]; if (op.op === 'add') lib[id] = op.value; else delete lib[id]; }
+}
+
+// ======================= Estado del front =======================
+const VARIANTS = ['A','B','C'];
+const NAMES = { A:'Panel de Co-Work lateral', B:'Tabla + barra inferior + modal', C:'Explorador + bitácora de vueltas' };
+const S = {
+  variant: (new URLSearchParams(location.search).get('variant') || 'A').toUpperCase(),
+  mcp: true, showState: false,
+  listener: 'ariel', libs: {}, view: 'catalog', backView: 'catalog', detailId: null,
+  selection: [], intent: '', maxRecs: 3, busy: false,
+  recs: [], proposal: null, notice: null, turns: [], expanded: null,
+  lastReq: null, lastRes: null,
+};
+// La "base" (lo que en la app real vive en PostgreSQL) y la copia del front son lo mismo en el stub.
+for (const l of LISTENERS) S.libs[l.id] = {
+  'kind-of-blue-1959': { title:'Kind of Blue', artist:'Miles Davis', added_at:'2026-12-20T10:00:00Z', proposal_id:null },
+  'folk-singer-1964': { title:'Folk Singer', artist:'Muddy Waters', added_at:'2026-12-20T10:00:00Z', proposal_id:null },
+};
+if (!VARIANTS.includes(S.variant)) S.variant = 'A';
+const lib = () => S.libs[S.listener];
+const inLib = id => !!lib()[id];
+const listenerName = id => LISTENERS.find(l => l.id === id).display_name;
+
+// ======================= Acciones =======================
+function toggleSel(id, viewHint) {
+  const i = S.selection.indexOf(id);
+  if (i >= 0) S.selection.splice(i, 1);
+  else if (S.selection.length >= 5) S.notice = { kind:'info', text:'Podés seleccionar hasta 5 álbumes por pedido.' };
+  else S.selection.push(id);
+  if (viewHint) S.view = viewHint;
+}
+function setView(v) { S.view = v; S.detailId = null; S.expanded = null; }
+function openDetail(id) { if (S.view !== 'album_detail') S.backView = S.view; S.view = 'album_detail'; S.detailId = id; }
+function setListener(id) {
+  if (id === S.listener) return;
+  const hadCard = !!S.proposal;
+  S.listener = id; S.selection = []; S.recs = []; S.proposal = null;
+  S.notice = hadCard ? { kind:'info', text:`Cambiaste a ${listenerName(id)}. Se descartó la tarjeta de la Propuesta pendiente: sigue esperando a su dueño.` } : null;
+  if (S.view === 'recommendations') S.view = 'catalog';
+}
+function suggestions(view) {
+  const s = [];
+  if (KEYWORDS.recommend_albums.views.includes(view)) s.push('Recomendame discos parecidos');
+  if (KEYWORDS.add_to_library.views.includes(view)) s.push('Agregalos a mi biblioteca');
+  if (KEYWORDS.remove_from_library.views.includes(view)) s.push('Quitalos de mi biblioteca');
+  return s;
+}
+async function send(textOverride) {
+  const human_intent = (textOverride ?? S.intent).trim();
+  if (!S.selection.length || !human_intent || S.busy) return;
+  const req = { selected_ids:[...S.selection], current_view:S.view, human_intent, constraints:{ max_recommendations:S.maxRecs } };
+  const turn = { n:S.turns.length + 1, listener:S.listener, req, res:null, outcome:null };
+  S.turns.push(turn);
+  S.busy = true; S.notice = null; S.lastReq = { 'POST /cowork/intent': req, 'X-Listener-Id': S.listener }; render();
+  const res = await api.intent(S.listener, req);
+  S.busy = false; S.lastRes = res; turn.res = res;
+  if (res.status !== 200) S.notice = { kind:'error', reason:res.body.detail.reason, text: res.body.detail.reason === 'mcp_disabled'
+      ? 'El agente está apagado: no puede recomendar ni cambiar tu biblioteca. Podés seguir mirando el catálogo y tu biblioteca.' : res.body.detail.message };
+  else {
+    const b = res.body;
+    if (b.response_type === 'recommendations') { S.recs = b.recommendations; S.selection = []; S.view = 'recommendations'; S.detailId = null; S.intent = ''; }
+    else if (b.response_type === 'proposal') { S.proposal = { ...b.proposal, skill:b.skill, trace_id:b.trace_id }; S.intent = ''; }
+    else if (b.response_type === 'abstention') S.notice = { kind:'abst', text:b.message, reason:b.reason };
+    else S.notice = { kind:'noskill', text:b.message, reason:b.cause };
+  }
+  render();
+}
+async function decide(approved) {
+  if (!S.proposal || S.busy) return;
+  const req = { proposal_id:S.proposal.proposal_id, approved, reviewed_by:S.listener };
+  S.busy = true; S.lastReq = { 'POST /cowork/approve': req, 'X-Listener-Id': S.listener }; render();
+  const res = await api.approve(S.listener, req);
+  S.busy = false; S.lastRes = res;
+  const turn = S.turns.find(t => t.res?.body?.proposal?.proposal_id === req.proposal_id);
+  if (res.status !== 200) { S.notice = { kind:'error', reason:res.body.detail.reason, text: res.body.detail.reason === 'mcp_disabled'
+      ? 'El agente está apagado: la Propuesta sigue pendiente y tu biblioteca no cambió.' : res.body.detail.message }; render(); return; }
+  const summary = S.proposal.human_summary;
+  if (turn) turn.outcome = { ...res.body, reviewed_by:S.listener };
+  if (res.body.status === 'COMMITTED') S.notice = { kind:'ok', text:'Listo: ' + summary.replace(/^Agregar/, 'Agregué').replace(/^Quitar/, 'Quité').replace(/ \(.*\)$/, ''), patch:res.body.json_patch };
+  else S.notice = { kind:'info', text:'Cancelaste la Propuesta. Tu biblioteca no cambió.' };
+  S.proposal = null; S.selection = [];
+  render();
+}
+
+// ======================= Piezas compartidas (solo contenido, no layout) =======================
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+function cover(a, size) {
+  const [c1, c2] = FAMILY_COLOR[a.family];
+  const ini = a.title.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0]).join('');
+  return `<div class="cover" style="width:${size}px;height:${size}px;font-size:${Math.max(10, size/4)}px;background:linear-gradient(135deg,${c1},${c2})">${esc(ini)}</div>`;
+}
+function mcpPill() { return S.mcp ? '<span class="pill on"><span class="dot"></span>Agente encendido</span>' : '<span class="pill off"><span class="dot"></span>Agente apagado · solo lectura</span>'; }
+function evidenceHtml(r) {
+  return r.evidence.map(e => {
+    const path = e.evidence_path.map(p => BY_ID[p]?.title ?? (e.via ?? p)).join(' → ');
+    return `<span class="ev"><b>${CONN_LABEL[e.connection_type]}</b>${esc(path)} <a href="${e.source_url}" title="fuente">fuente</a></span>`;
+  }).join('');
+}
+function diffBody(p) {
+  return `<p style="margin:4px 0 0">${esc(p.human_summary)}</p>
+  <table class="diff"><thead><tr><th>Álbum</th><th>En tu biblioteca hoy</th><th>Después de aprobar</th></tr></thead><tbody>
+  ${p.diffs.map(d => `<tr><td><b>${esc(d.album.title)}</b><br><span class="muted">${esc(d.album.artist)}</span></td>
+    <td class="was">${d.current_value ? 'Sí' : 'No'}</td><td class="will">${d.proposed_value ? 'Sí' : 'No'}</td></tr>`).join('')}
+  </tbody></table>
+  <details class="tech"><summary>Detalle técnico · ${esc(p.proposal_id)} · ${esc(p.skill)}</summary><pre>${esc(JSON.stringify(p.json_patch, null, 2))}</pre></details>`;
+}
+function decideButtons() {
+  return `<button class="btn ok" data-act="approve" ${S.busy ? 'disabled' : ''}>Aprobar</button>
+          <button class="btn" data-act="cancel" ${S.busy ? 'disabled' : ''}>Cancelar</button>
+          ${S.busy ? '<span class="spinner"></span>' : ''}`;
+}
+function noticeHtml(n, closable = true) {
+  if (!n) return '';
+  const tech = n.patch ? `<details class="tech"><summary>JSON Patch aplicado</summary><pre>${esc(JSON.stringify(n.patch, null, 2))}</pre></details>` : '';
+  const tag = n.reason ? ` <code>${esc(n.reason)}</code>` : '';
+  return `<div class="notice ${n.kind}">${esc(n.text)}${tag}${tech}${closable ? ' <button class="btn ghost" data-act="dismiss" style="padding:0 4px">×</button>' : ''}</div>`;
+}
+function listenerSelect() {
+  return `<select data-act="listener">${LISTENERS.map(l => `<option value="${l.id}" ${l.id === S.listener ? 'selected' : ''}>${esc(l.display_name)}</option>`).join('')}</select>`;
+}
+const albumsFor = view => view === 'personal_library' ? Object.keys(lib()).map(id => BY_ID[id]) : ALBUMS;
+
+// ======================= Variante A: panel de Co-Work lateral =======================
+function renderA() {
+  const tabs = [['catalog','Catálogo'],['personal_library',`Mi Biblioteca (${Object.keys(lib()).length})`],['recommendations',`Recomendaciones${S.recs.length ? ` (${S.recs.length})` : ''}`]];
+  const cur = S.view === 'album_detail' ? S.backView : S.view;
+  let main = '';
+  if (S.view === 'album_detail') {
+    const a = BY_ID[S.detailId], sel = S.selection.includes(a.id);
+    main = `<button class="btn ghost" data-act="back">← Volver</button>
+      <div class="a-detail">${cover(a, 220)}<div>
+        <h2>${esc(a.title)}</h2><div class="muted" style="font-size:16px">${esc(a.artist)} · ${a.year} · ${esc(a.label)}</div>
+        <p>${esc(a.summary)}</p>
+        <div>${a.styles.map(s => `<span class="badge">${esc(s)}</span>`).join(' ')} ${inLib(a.id) ? '<span class="badge" style="background:#e3f6ea;color:#17663a">En tu biblioteca</span>' : ''}</div>
+        <table>${a.musicians.map(m => `<tr><td>${esc(m)}</td></tr>`).join('')}</table>
+        <label style="display:inline-flex;gap:8px;margin-top:14px;align-items:center"><input type="checkbox" data-act="sel" data-id="${a.id}" ${sel ? 'checked' : ''}> Seleccionar este álbum</label>
+      </div></div>`;
+  } else if (S.view === 'recommendations') {
+    main = `<h2>Recomendaciones</h2><div class="muted">Tildá las que te interesen y pedile al agente que las agregue.</div>
+      ${S.recs.length ? S.recs.map(r => { const a = BY_ID[r.album_id], sel = S.selection.includes(a.id);
+        return `<div class="a-rec ${sel ? 'sel' : ''}"><input type="checkbox" data-act="sel" data-id="${a.id}" ${sel ? 'checked' : ''} style="width:20px;height:20px;accent-color:#1f4fd1">
+          ${cover(a, 84)}<div style="flex:1"><div style="font-weight:600;cursor:pointer" data-act="open" data-id="${a.id}">${esc(r.title)} <span class="muted" style="font-weight:400">· ${esc(r.artist)}</span></div>
+          <p style="margin:4px 0 6px">${esc(r.explanation)}</p>${evidenceHtml(r)}</div></div>`; }).join('')
+        : '<p class="muted" style="margin-top:20px">Todavía no pediste Recomendaciones. Tildá álbumes del catálogo y pedíselas al agente.</p>'}`;
+  } else {
+    const list = albumsFor(S.view);
+    main = `<h2>${S.view === 'catalog' ? 'Catálogo semilla' : 'Mi Biblioteca personal'}</h2>
+      <div class="muted">${S.view === 'catalog' ? '20 álbumes de jazz y blues. Tocá un disco para ver su ficha; tildalo para trabajar con el agente.' : 'Solo cambia con una Propuesta que vos aprobás.'}</div>
+      <div class="a-grid">${list.map(a => { const sel = S.selection.includes(a.id);
+        return `<div class="a-card ${sel ? 'sel' : ''}" data-act="open" data-id="${a.id}">
+          <input class="chk" type="checkbox" data-act="sel" data-id="${a.id}" ${sel ? 'checked' : ''}>
+          ${inLib(a.id) && S.view === 'catalog' ? '<span class="badge inlib" style="background:#e3f6ea;color:#17663a">En tu biblioteca</span>' : ''}
+          <div style="display:flex;justify-content:center">${cover(a, 150)}</div>
+          <div class="t">${esc(a.title)}</div><div class="muted">${esc(a.artist)}</div><div class="muted" style="font-size:12px">${a.year} · ${esc(a.label)}</div></div>`; }).join('')}</div>`;
+  }
+  const side = `<h3>Co-Work</h3><div class="muted" style="font-size:12px">Vista actual: ${VIEW_LABEL[S.view]} <code>${S.view}</code></div>
+    <div style="margin-top:12px;font-weight:600">Selección (${S.selection.length}/5)</div>
+    ${S.selection.length ? `<div class="a-chips">${S.selection.map(id => `<span class="a-chip">${esc(BY_ID[id].title)}<button data-act="sel" data-id="${id}" title="Quitar de la selección">×</button></span>`).join('')}
+      <button class="btn ghost" data-act="clear" style="font-size:12px;padding:2px 6px">Limpiar</button></div>`
+      : '<p class="muted" style="font-size:13px">Tildá hasta 5 álbumes para pedirle algo al agente.</p>'}
+    <textarea id="intent" placeholder="¿Qué querés hacer con la selección?" ${S.busy ? 'disabled' : ''}>${esc(S.intent)}</textarea>
+    <div class="a-sugg">${suggestions(S.view).map(t => `<button data-act="fill" data-text="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    <div style="display:flex;gap:8px;align-items:center"><button class="btn primary" data-act="send" ${!S.selection.length || !S.intent.trim() || S.busy ? 'disabled' : ''}>Pedir al agente</button>
+      <label class="muted" style="font-size:12px">máx. <select data-act="max">${[1,2,3,4,5].map(n => `<option ${n === S.maxRecs ? 'selected' : ''}>${n}</option>`).join('')}</select> recomendaciones</label></div>
+    <div class="a-resp">
+      ${S.busy && !S.proposal ? '<div class="notice info"><span class="spinner"></span> El agente está trabajando…</div>' : ''}
+      ${S.proposal ? `<div class="a-diff"><h4>Propuesta · esperando tu aprobación</h4>${diffBody(S.proposal)}<div style="display:flex;gap:8px;align-items:center">${decideButtons()}</div></div>` : ''}
+      ${noticeHtml(S.notice)}
+    </div>`;
+  return `<div class="a"><header class="a-top"><div class="a-brand">Blue Journey</div>
+      <nav class="a-tabs">${tabs.map(([v, l]) => `<button class="${cur === v ? 'cur' : ''}" data-act="view" data-view="${v}">${esc(l)}</button>`).join('')}</nav>
+      ${mcpPill()}<label style="font-size:13px">Oyente ${listenerSelect()}</label></header>
+    <div class="a-body"><main class="a-main">${main}</main><aside class="a-side">${side}</aside></div></div>`;
+}
+
+// ======================= Variante B: tabla + barra inferior + modal =======================
+const AV_COLORS = ['#1f4fd1','#138a7e','#c27a1a','#8a3fd1'];
+function renderB() {
+  const nav = `<div class="b-brand">Blue Journey</div>
+    <div class="b-who"><h5>¿Quién escucha?</h5>${LISTENERS.map((l, i) => `<label class="${l.id === S.listener ? 'cur' : ''}" data-act="listener-pick" data-id="${l.id}">
+      <span class="b-av" style="background:${AV_COLORS[i]}">${l.display_name[0]}</span>${esc(l.display_name)}</label>`).join('')}</div>
+    <div class="b-views"><h5>Vistas</h5>${[['catalog','Catálogo'],['personal_library',`Mi Biblioteca · ${Object.keys(lib()).length}`],['recommendations',`Recomendaciones${S.recs.length ? ` · ${S.recs.length}` : ''}`]]
+      .map(([v, l]) => `<button class="${(S.view === 'album_detail' ? S.backView : S.view) === v ? 'cur' : ''}" data-act="view" data-view="${v}">${esc(l)}</button>`).join('')}</div>
+    <div style="margin-top:auto">${mcpPill()}</div>`;
+  const baseView = S.view === 'album_detail' ? S.backView : S.view;
+  let table;
+  if (baseView === 'recommendations') {
+    table = S.recs.length ? `<table class="b-table"><thead><tr><th></th><th></th><th>Álbum</th><th>Por qué te lo recomiendo</th><th>Evidencia</th></tr></thead><tbody>
+      ${S.recs.map(r => { const a = BY_ID[r.album_id], sel = S.selection.includes(a.id);
+        return `<tr class="${sel ? 'sel' : ''}"><td><input type="checkbox" data-act="sel" data-id="${a.id}" ${sel ? 'checked' : ''}></td><td>${cover(a, 40)}</td>
+        <td><span class="ttl" data-act="open" data-id="${a.id}">${esc(r.title)}</span><br><span class="muted">${esc(r.artist)}</span></td>
+        <td style="max-width:360px">${esc(r.explanation)}</td><td>${evidenceHtml(r)}</td></tr>`; }).join('')}</tbody></table>`
+      : '<p class="muted">Todavía no hay Recomendaciones. Seleccioná discos y usá «Recomendar parecidos».</p>';
+  } else {
+    const list = albumsFor(baseView);
+    table = `<table class="b-table"><thead><tr><th></th><th></th><th>Título</th><th>Artista</th><th>Año</th><th>Sello</th><th>Estilo</th><th>En mi biblioteca</th></tr></thead><tbody>
+      ${list.map(a => { const sel = S.selection.includes(a.id);
+        return `<tr class="${sel ? 'sel' : ''}"><td><input type="checkbox" data-act="sel" data-id="${a.id}" ${sel ? 'checked' : ''}></td><td>${cover(a, 36)}</td>
+        <td><span class="ttl" data-act="open" data-id="${a.id}">${esc(a.title)}</span></td><td>${esc(a.artist)}</td><td>${a.year}</td><td>${esc(a.label)}</td>
+        <td>${esc(a.styles[0])}</td><td>${inLib(a.id) ? '✓' : ''}</td></tr>`; }).join('')}</tbody></table>`;
+  }
+  const title = { catalog:'Catálogo semilla', personal_library:'Mi Biblioteca personal', recommendations:'Recomendaciones' }[baseView];
+  const quick = [['recommend_albums','Recomendar parecidos','recomendame discos parecidos'],['add_to_library','Agregar a mi biblioteca','agregá estos discos a mi biblioteca'],['remove_from_library','Quitar de mi biblioteca','quitá estos discos de mi biblioteca']]
+    .filter(([k]) => KEYWORDS[k].views.includes(S.view));
+  const bar = `<div class="b-bar">
+    <div class="row"><b>${S.selection.length ? `${S.selection.length} seleccionado${S.selection.length > 1 ? 's' : ''}:` : 'Nada seleccionado.'}</b>
+      <span class="muted">${S.selection.length ? S.selection.map(id => esc(BY_ID[id].title)).join(', ') : 'Tildá hasta 5 discos de la tabla.'}</span>
+      ${S.selection.length ? '<button class="btn ghost" data-act="clear" style="padding:2px 6px">Limpiar</button>' : ''}
+      <span style="margin-left:auto" class="muted">vista <code>${S.view}</code></span></div>
+    <div class="row">${quick.map(([, l, t]) => `<button class="b-quick" data-act="quick" data-text="${esc(t)}" ${!S.selection.length || S.busy ? 'disabled' : ''}>${esc(l)}</button>`).join('')}
+      <input id="intent" type="text" placeholder="…o pedile otra cosa con tus palabras" value="${esc(S.intent)}" ${S.busy ? 'disabled' : ''}>
+      <label class="muted" style="font-size:12px">máx. <select data-act="max">${[1,2,3,4,5].map(n => `<option ${n === S.maxRecs ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <button class="btn primary" data-act="send" ${!S.selection.length || !S.intent.trim() || S.busy ? 'disabled' : ''}>Enviar</button>
+      ${S.busy && !S.proposal ? '<span class="spinner"></span> <span class="muted">El agente está trabajando…</span>' : ''}</div></div>`;
+  let drawer = '';
+  if (S.view === 'album_detail') {
+    const a = BY_ID[S.detailId], sel = S.selection.includes(a.id);
+    drawer = `<div class="b-drawer-bg" data-act="back"></div><div class="b-drawer">
+      <button class="btn ghost" data-act="back" style="float:right">✕</button>${cover(a, 160)}
+      <h2 style="margin:14px 0 0">${esc(a.title)}</h2><div class="muted">${esc(a.artist)} · ${a.year} · ${esc(a.label)}</div>
+      <p>${esc(a.summary)}</p><div>${a.styles.map(s => `<span class="badge">${esc(s)}</span>`).join(' ')}</div>
+      <h4>Músicos</h4><div>${a.musicians.map(esc).join(' · ')}</div>
+      <p><label style="display:inline-flex;gap:8px;align-items:center"><input type="checkbox" data-act="sel" data-id="${a.id}" ${sel ? 'checked' : ''}> Seleccionar este álbum</label></p>
+      <p class="muted" style="font-size:12px">Con la ficha abierta, la barra de abajo pide en la vista <code>album_detail</code>.</p></div>`;
+  }
+  const modal = S.proposal ? `<div class="b-modal-bg"><div class="b-modal"><div class="muted" style="font-size:12px">PROPUESTA · ESPERA TU APROBACIÓN</div>
+      <h3>${S.proposal.skill === 'add_to_library' ? 'Agregar a tu Biblioteca personal' : 'Quitar de tu Biblioteca personal'}</h3>${diffBody(S.proposal)}
+      ${S.notice?.kind === 'error' ? noticeHtml(S.notice, false) : ''}
+      <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:10px">${decideButtons()}</div></div></div>` : '';
+  const toast = S.notice && !(S.proposal && S.notice.kind === 'error') ? `<div class="b-toast">${noticeHtml(S.notice)}</div>` : '';
+  return `<div class="b"><aside class="b-nav">${nav}</aside><main class="b-main"><h2>${title}</h2>
+    <div class="muted">Oyente: ${esc(listenerName(S.listener))}</div>${table}</main>${bar}${drawer}${modal}${toast}</div>`;
+}
+
+// ======================= Variante C: explorador + bitácora de vueltas =======================
+function renderC() {
+  const exView = S.view === 'personal_library' || (S.view === 'album_detail' && S.backView === 'personal_library') ? 'personal_library' : 'catalog';
+  const list = albumsFor(exView);
+  const explore = `<div class="c-tabs">${[['catalog','Catálogo semilla'],['personal_library',`Mi Biblioteca (${Object.keys(lib()).length})`]]
+      .map(([v, l]) => `<button class="${exView === v ? 'cur' : ''}" data-act="view" data-view="${v}">${esc(l)}</button>`).join('')}</div>
+    ${list.map(a => { const sel = S.selection.includes(a.id), open = S.expanded === a.id;
+      return `<div class="c-row ${sel ? 'sel' : ''}" data-act="expand" data-id="${a.id}"><input type="checkbox" data-act="sel-ex" data-id="${a.id}" ${sel ? 'checked' : ''}>${cover(a, 34)}
+        <div style="flex:1;min-width:0"><div style="font-weight:600">${esc(a.title)}</div><div class="muted" style="font-size:12px">${esc(a.artist)} · ${a.year}</div></div>
+        ${exView === 'catalog' && inLib(a.id) ? '<span class="badge" style="background:#fdf0db;color:#6b4a00">en tu biblioteca</span>' : ''}</div>
+        ${open ? `<div class="c-ficha"><b>${esc(a.label)}</b> · ${a.styles.map(esc).join(', ')}<br>${esc(a.summary)}<br><span class="muted">${a.musicians.map(esc).join(' · ')}</span></div>` : ''}`; }).join('')}`;
+  const turns = S.turns.filter(t => t.listener === S.listener);
+  const turnHtml = t => {
+    const r = t.res, b = r?.body;
+    let body = '';
+    if (!r) body = '<span class="spinner"></span> <span class="muted">El agente está trabajando…</span>';
+    else if (r.status !== 200) body = noticeHtml({ kind:'error', reason:b.detail.reason, text: b.detail.reason === 'mcp_disabled' ? 'El agente está apagado: no puede recomendar ni cambiar tu biblioteca.' : b.detail.message }, false);
+    else if (b.response_type === 'recommendations') body = `<div style="font-weight:600">Te recomiendo ${b.recommendations.length}:</div>` + b.recommendations.map(rec => {
+        const a = BY_ID[rec.album_id], sel = S.selection.includes(a.id), live = !inLib(a.id);
+        return `<div class="c-rec ${sel ? 'sel' : ''}">${live ? `<input type="checkbox" data-act="sel-rec" data-id="${a.id}" ${sel ? 'checked' : ''}>` : '<span title="ya está en tu biblioteca">✓</span>'}${cover(a, 56)}
+          <div style="flex:1"><b>${esc(rec.title)}</b> <span class="muted">· ${esc(rec.artist)}</span><p style="margin:4px 0">${esc(rec.explanation)}</p>${evidenceHtml(rec)}</div></div>`; }).join('');
+    else if (b.response_type === 'proposal') {
+      const p = { ...b.proposal, skill:b.skill }, o = t.outcome, pending = S.proposal?.proposal_id === p.proposal_id;
+      body = `<div style="font-weight:600">Propuesta</div>${diffBody(p)}` + (o
+        ? `<div style="margin-top:6px">${o.status === 'COMMITTED'
+            ? `<span class="c-stamp" style="color:#17663a">APLICADA</span> <span class="muted">aprobada por ${esc(listenerName(o.reviewed_by))}</span><details class="tech"><summary>JSON Patch aplicado</summary><pre>${esc(JSON.stringify(o.json_patch, null, 2))}</pre></details>`
+            : `<span class="c-stamp" style="color:#a11b1b">CANCELADA</span> <span class="muted">por ${esc(listenerName(o.reviewed_by))} · la biblioteca no cambió</span>`}</div>`
+        : pending ? `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${decideButtons()}</div>${S.notice?.kind === 'error' ? noticeHtml(S.notice, false) : ''}`
+        : '<div class="muted">Descartada al cambiar de Oyente: sigue pendiente.</div>');
+    }
+    else if (b.response_type === 'abstention') body = noticeHtml({ kind:'abst', text:b.message, reason:b.reason }, false);
+    else body = noticeHtml({ kind:'noskill', text:b.message, reason:b.cause }, false);
+    return `<article class="c-turn"><header><span>Vuelta ${t.n}${b?.skill ? ` · skill <code>${b.skill}</code>` : ''}</span><span>${b?.trace_id ? 'traza ' + b.trace_id.slice(0, 8) : ''}</span></header>
+      <div class="c-ask"><div><span class="muted">Seleccionaste</span> ${t.req.selected_ids.map(id => `<b>${esc(BY_ID[id].title)}</b>`).join(', ')} <span class="muted">en ${VIEW_LABEL[t.req.current_view]}</span></div>
+      <div><span class="muted">Pediste</span> «${esc(t.req.human_intent)}»</div></div>${body}</article>`;
+  };
+  const log = `<div class="c-turns" id="c-turns">${turns.length ? turns.map(turnHtml).join('') :
+      `<div class="muted" style="margin:auto;text-align:center;max-width:360px">Acá queda cada pedido que le hacés al agente: qué elegiste, qué pediste, qué respondió y qué aprobaste.<br><br>Tildá discos a la izquierda y escribí qué querés hacer.</div>`}
+      ${S.notice && !['error','abst','noskill'].includes(S.notice.kind) ? noticeHtml(S.notice) : ''}</div>
+    <div class="c-compose"><div>${S.selection.map(id => `<span class="c-chip">${esc(BY_ID[id].title)}<button data-act="sel" data-id="${id}">×</button></span>`).join('')}
+      ${S.selection.length ? `<span class="muted" style="font-size:12px">desde ${VIEW_LABEL[S.view]} <code>${S.view}</code></span>` : '<span class="muted" style="font-size:12px">Sin selección: tildá hasta 5 discos.</span>'}</div>
+      <div class="row"><input id="intent" placeholder="Ej.: recomendame discos parecidos · agregá estos a mi biblioteca" value="${esc(S.intent)}" ${S.busy ? 'disabled' : ''}>
+      <button class="btn primary" data-act="send" style="background:#3b2a14;border-color:#3b2a14" ${!S.selection.length || !S.intent.trim() || S.busy ? 'disabled' : ''}>Enviar</button></div></div>`;
+  return `<div class="c"><header class="c-top"><div class="c-brand">Blue Journey</div>
+      <span class="muted">Oyente</span><div class="c-seg">${LISTENERS.map(l => `<button class="${l.id === S.listener ? 'cur' : ''}" data-act="listener-pick" data-id="${l.id}">${esc(l.display_name)}</button>`).join('')}</div>
+      <span style="margin-left:auto">${mcpPill()}</span></header>
+    <div class="c-body"><section class="c-explore">${explore}</section><section class="c-log">${log}</section></div></div>`;
+}
+
+// ======================= Render + barra del prototipo =======================
+const RENDER = { A:renderA, B:renderB, C:renderC };
+function render() {
+  const ae = document.activeElement, focusIntent = ae?.id === 'intent', caret = focusIntent ? ae.selectionStart : null;
+  const scroller = document.getElementById('c-turns'), stick = scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40 : true;
+  document.getElementById('app').innerHTML = RENDER[S.variant]();
+  const t = document.getElementById('c-turns'); if (t && stick) t.scrollTop = t.scrollHeight;
+  if (focusIntent) { const el = document.getElementById('intent'); if (el && !el.disabled) { el.focus(); el.setSelectionRange(caret, caret); } }
+  const state = { 'Oyente (X-Listener-Id)': S.listener, current_view: S.view, selected_ids: S.selection, 'último pedido': S.lastReq,
+    'última respuesta': S.lastRes, 'GET /api/library': api.library(S.listener) };
+  document.getElementById('proto-root').innerHTML = `
+    <div id="proto"><span class="tag">PROTOTIPO</span>
+      <button data-act="prev" title="Variante anterior (←)">‹</button>
+      <span class="lbl">${S.variant} · ${NAMES[S.variant]}</span>
+      <button data-act="next" title="Variante siguiente (→)">›</button>
+      <button data-act="toggle-mcp" class="${S.mcp ? '' : 'mcp-off'}" title="Simula docker compose stop mcp">MCP: ${S.mcp ? 'encendido' : 'APAGADO'}</button>
+      <button data-act="toggle-state">${S.showState ? 'Ocultar estado' : 'Ver estado'}</button></div>
+    ${S.showState ? `<div id="state">${Object.entries(state).map(([k, v]) => `<h4>${esc(k)}</h4><pre>${esc(JSON.stringify(v, null, 2))}</pre>`).join('')}</div>` : ''}`;
+}
+function setVariant(v) { S.variant = v; const u = new URL(location.href); u.searchParams.set('variant', v); history.replaceState(null, '', u); render(); }
+const cycle = d => setVariant(VARIANTS[(VARIANTS.indexOf(S.variant) + d + VARIANTS.length) % VARIANTS.length]);
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act, id = el.dataset.id;
+  if (el.tagName === 'SELECT') return;
+  switch (act) {
+    case 'prev': return cycle(-1);
+    case 'next': return cycle(1);
+    case 'toggle-mcp': S.mcp = !S.mcp; break;
+    case 'toggle-state': S.showState = !S.showState; break;
+    case 'sel': toggleSel(id); break;
+    case 'sel-ex': toggleSel(id, S.view === 'recommendations' ? 'catalog' : null); break;
+    case 'sel-rec': toggleSel(id, 'recommendations'); S.expanded = null; break;
+    case 'clear': S.selection = []; break;
+    case 'open': openDetail(id); break;
+    case 'expand': if (S.expanded === id) { S.expanded = null; S.view = S.backView; } else { if (S.view !== 'album_detail') S.backView = S.view === 'recommendations' ? 'catalog' : S.view; S.expanded = id; S.view = 'album_detail'; S.detailId = id; } break;
+    case 'back': S.view = S.backView; S.detailId = null; break;
+    case 'view': setView(el.dataset.view); break;
+    case 'listener-pick': setListener(id); break;
+    case 'fill': S.intent = el.dataset.text; render(); document.getElementById('intent')?.focus(); return;
+    case 'quick': S.intent = el.dataset.text; return send();
+    case 'send': return send();
+    case 'approve': return decide(true);
+    case 'cancel': return decide(false);
+    case 'dismiss': S.notice = null; break;
+    default: return;
+  }
+  render();
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.act === 'listener') { setListener(el.value); render(); }
+  if (el.dataset.act === 'max') { S.maxRecs = +el.value; render(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'intent') return;
+  S.intent = e.target.value;
+  document.querySelectorAll('[data-act=send]').forEach(b => b.disabled = !S.selection.length || !S.intent.trim() || S.busy);
+});
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'intent' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); return send(); }
+  const t = e.target; if (t.matches?.('input, textarea, select, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') cycle(-1);
+  if (e.key === 'ArrowRight') cycle(1);
+});
+render();
+</script>
+</body>
+</html>
