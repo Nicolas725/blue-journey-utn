@@ -35,6 +35,9 @@ El glosario usa los términos del dominio en español. Este es el nombre de cada
 | nodo `freno_humano` | `human_gate` |
 | Resource `bluejourney://biblioteca/{usuario_id}` | `bluejourney://library/{listener_id}` |
 | Resource `bluejourney://album/{album_id}` | sin cambios |
+| — | **(nueva)** skill `remove_from_library` |
+| — | **(nueva)** Tools `propose_remove_from_library` y `confirm_remove_from_library` |
+| — | **(nuevo)** Resource `bluejourney://album/{album_id}/candidates` |
 | `sin_skill` | `no_skill` |
 | `llm_no_disponible` / `limite_tiempo` | `llm_unavailable` / `time_limit` |
 | `app/contratos/` | `app/contracts/` |
@@ -59,7 +62,9 @@ Renombra el modelo de [Definir el modelo de datos y el Catálogo semilla](https:
 
 Los estados de la Propuesta ya estaban en inglés y no cambian: `AWAITING_HUMAN_APPROVAL`, `APPROVED`, `COMMITTED`, `CANCELLED_BY_HUMAN`.
 
-Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_id, hop, connection_type, evidence_path, source_url}`.
+Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_id, hop, connection_type, evidence_path, source_url}`. La consulta la expone el MCP como el Resource `bluejourney://album/{album_id}/candidates`, y el grafo agrupa esas filas por álbum antes de pasarlas al LLM (ver §11).
+
+`proposals.operation_type` vale `add_to_library` o `remove_from_library`, el nombre de la skill que creó la Propuesta.
 
 ## 2. Oyentes y Selector de Oyente
 
@@ -194,6 +199,18 @@ Usa la forma del docente, `ui_component` + `proposal`, dentro del mismo sobre.
   - `proposals.current_value` y `proposals.proposed_value` guardan la lista de `album_id` de la Biblioteca personal antes y después.
   - `proposals.proposed_payload` guarda los `album_id` que se agregan.
 
+**Propuesta de quitar** (`skill: "remove_from_library"`). Tiene la misma forma, con el diff invertido y un patch `remove`:
+
+```json
+"diffs": [
+  { "id": "folk-singer-1964", "field": "in_personal_library", "current_value": true, "proposed_value": false,
+    "album": { "title": "Folk Singer", "artist": "Muddy Waters" } }
+],
+"json_patch": [ { "op": "remove", "path": "/library/folk-singer-1964" } ]
+```
+
+El patch `remove` no tiene `value`, así que es idéntico en la Propuesta y en `COMMITTED`. `proposals.proposed_payload` guarda los `album_id` que se quitan.
+
 #### `response_type: "abstention"`
 
 ```json
@@ -205,7 +222,8 @@ Valores de `reason`:
 | `reason` | Cuándo |
 |---|---|
 | `no_candidates` | La consulta KAG no devolvió candidatos. Es una compuerta antes del LLM. |
-| `already_in_library` | Todos los `selected_ids` ya están en la Biblioteca personal. Es una compuerta antes del LLM. |
+| `already_in_library` | `add_to_library`: todos los `selected_ids` ya están en la Biblioteca personal. Es una compuerta antes del LLM. |
+| `not_in_library` | `remove_from_library`: ninguno de los `selected_ids` está en la Biblioteca personal. Es una compuerta antes del LLM. |
 | `llm_abstained` | El LLM declaró `abstention` con un motivo. |
 | `validation_failed` | El validador falló dos veces. |
 
@@ -214,7 +232,7 @@ Una Abstención nunca crea una Propuesta ni modifica nada. El `message` va en es
 #### `response_type: "no_skill"`
 
 ```json
-{ "response_type": "no_skill", "trace_id": "6f1c…", "cause": "ambiguous", "message": "No me queda claro si querés recomendaciones o agregar a tu biblioteca. Probá con «recomendame…» o «agregá…»." }
+{ "response_type": "no_skill", "trace_id": "6f1c…", "cause": "ambiguous", "message": "No me queda claro qué querés hacer. Probá con «recomendame…», «agregá…» o «quitá…»." }
 ```
 
 `cause` vale `"none"` si no coincidió ninguna regla del router, o `"ambiguous"` si coincidieron dos. En los dos casos no se carga ninguna skill ni se llama al LLM.
@@ -239,7 +257,14 @@ class AddToLibraryOutput(BaseModel): # skill add_to_library, T=0
     abstention: Abstention | None
     album_ids: list[str]             # subconjunto de selected_ids que no está en la Biblioteca
     human_summary: str
+
+class RemoveFromLibraryOutput(BaseModel): # skill remove_from_library, T=0
+    abstention: Abstention | None
+    album_ids: list[str]             # subconjunto de selected_ids que sí está en la Biblioteca
+    human_summary: str
 ```
+
+Los textos que lee el Oyente (`explanation`, `human_summary`, `Abstention.reason`) van siempre en español rioplatense, con voseo, aunque `human_intent` venga en otro idioma. Cada `SKILL.md` lo pide de forma explícita.
 
 El validador determinístico ([ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md)) controla que los `album_id` estén entre los candidatos o en `selected_ids`, según la skill. Si falla, pide una corrección, y si vuelve a fallar responde con una Abstención `validation_failed`.
 
@@ -274,7 +299,9 @@ Todas las hace el MCP, que es el único escritor ([ADR 0002](adr/0002-mcp-proces
   - Antes de escribir, verifica que el patch solo toque álbumes de `proposals.selected_ids`. Si no, rollback y `409 patch_conflict`.
   - Si el patch choca con el estado actual (`JsonPatchConflict`), hace rollback, la Propuesta sigue en `AWAITING_HUMAN_APPROVAL` y responde `409 patch_conflict`.
   - Si la Propuesta ya no estaba en `AWAITING_HUMAN_APPROVAL` (el `UPDATE … WHERE status = …` no cambió ninguna fila): `409 proposal_already_resolved`.
-- **Cancelar.** `cancel_proposal` pasa la Propuesta a `CANCELLED_BY_HUMAN` sin tocar la Biblioteca personal.
+- **Quitar.** `confirm_remove_from_library` sigue los mismos pasos, con un `DELETE` en `personal_library` en lugar del `INSERT`. Si el álbum ya no está en la Biblioteca, el `remove` del patch falla (`JsonPatchConflict`) y responde `409 patch_conflict`.
+- **Qué Tool se llama.** `/cowork/approve` elige la Tool de confirmación según `proposals.operation_type`: `confirm_add_to_library` o `confirm_remove_from_library`.
+- **Cancelar.** `cancel_proposal` pasa la Propuesta a `CANCELLED_BY_HUMAN` sin tocar la Biblioteca personal. Sirve para los dos tipos de Propuesta.
 
 ## 7. JSON Patch
 
@@ -343,10 +370,68 @@ Todos los errores siguen la forma de `HTTPException` de FastAPI:
 | `HARD_STOP` | FastAPI | límite activado |
 | `ABSTENTION` | FastAPI | `reason` |
 | `RECOMMENDATIONS_DELIVERED` | FastAPI | `album_id` recomendados |
-| `HITL_PROPOSAL_CREATED` | MCP (`propose_add_to_library`) | `selected_ids`, `json_patch` |
-| `HITL_APPROVED` | MCP (`confirm_add_to_library`) | — |
-| `MCP_TOOL_COMMITTED` | MCP (`confirm_add_to_library`) | `json_patch` |
+| `HITL_PROPOSAL_CREATED` | MCP (`propose_add_to_library`, `propose_remove_from_library`) | `selected_ids`, `json_patch` |
+| `HITL_APPROVED` | MCP (`confirm_add_to_library`, `confirm_remove_from_library`) | — |
+| `MCP_TOOL_COMMITTED` | MCP (`confirm_add_to_library`, `confirm_remove_from_library`) | `json_patch` |
 | `HITL_CANCELLED` | MCP (`cancel_proposal`) | — |
 | `MCP_DISABLED` | solo el log del servidor | con el MCP apagado, `log_event` no está disponible |
 
 La doble coincidencia del router (`ROUTER_NO_SKILL` con `cause: ambiguous`) va también a `audit_log`. Esto corrige lo que decía el [ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md), que la mandaba solo al log del servidor.
+
+## 11. Skills, router y MCP Resources
+
+Resuelve [Definir las 2 SKILL.md y el AGENT_BOOTSTRAP.md](https://github.com/Nicolas725/blue-journey-utn/issues/12). Las skills viven en [`skills/<name>/SKILL.md`](../skills/), todas en inglés y con `enabled: true`:
+
+| Skill | Resources | Tools | `requires_hitl` | T | Salida |
+|---|---|---|---|---|---|
+| `recommend_albums` | `album`, `album/{id}/candidates`, `library` | — | no | 0.3 | `RecommendOutput` |
+| `add_to_library` | `album`, `library` | `propose_add_to_library`, `confirm_add_to_library`, `cancel_proposal` | sí | 0 | `AddToLibraryOutput` |
+| `remove_from_library` | `album`, `library` | `propose_remove_from_library`, `confirm_remove_from_library`, `cancel_proposal` | sí | 0 | `RemoveFromLibraryOutput` |
+
+`log_event` no figura en ninguna skill: es una Tool de infraestructura que usa FastAPI, no el agente.
+
+### Frontmatter
+
+`name`, `version` (semver; va a la auditoría como `skill_version`), `enabled`, `description`, `triggers: {views, keywords}`, `allowed_mcp_resources`, `allowed_mcp_tools`, `requires_hitl`, `temperature` y `output_model`.
+
+- **`description`** es documentación para humanos y para el informe. El router **no** la lee. En Claude Code la `description` sirve para que un LLM elija la skill; acá el router es por reglas ([ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md)), para no gastar una llamada LLM por vuelta y para que la Prueba 2 sea reproducible con cualquier proveedor. Si algún día el router pasa a ser un SLM (línea futura), puede usar `description` sin cambiar el formato.
+- **El cuerpo** (todo lo que va después del frontmatter) es el prompt de sistema de la vuelta, con secciones fijas: *When to use*, *Preconditions*, *What you receive*, *Rules*, *Validation criteria* y *Example*. Lo que leen los humanos es lo mismo que lee el modelo.
+- **Los Hard Stops** (2 llamadas, 20 s por proveedor, 60 s por vuelta, 1.500 tokens, 8 candidatos) son globales y viven en `.env`, no en cada skill.
+
+### Router
+
+1. FastAPI lee los frontmatters de todas las skills con `enabled: true` al arrancar. El cuerpo se carga recién cuando el router elige la skill.
+2. `current_view` filtra las skills elegibles: las que tienen esa vista en `triggers.views`. Ninguna vista elige una skill por sí sola.
+3. Se normaliza `human_intent` a minúsculas y sin tildes (`ñ` → `n`). Una palabra clave coincide si es el **comienzo de una palabra** del texto, o de una secuencia de palabras si tiene espacios. Por eso `sum` coincide con «sumá» pero no con «resumen».
+4. Si coincide exactamente una skill elegible, se carga. Si no coincide ninguna, la respuesta es `no_skill` con `cause: none`; si coinciden dos o más, `no_skill` con `cause: ambiguous`.
+
+| Vista | Skills elegibles |
+|---|---|
+| `catalog` | `recommend_albums`, `add_to_library` |
+| `album_detail` | las tres |
+| `personal_library` | `recommend_albums`, `remove_from_library` |
+| `recommendations` | `recommend_albums`, `add_to_library` |
+
+Las palabras clave están solo en español. Para la Entrega 2, todo lo que lee el Oyente va en español rioplatense; la UI en inglés queda fuera de alcance.
+
+### Resource `bluejourney://album/{album_id}/candidates`
+
+Devuelve los candidatos de la consulta KAG de 1 o 2 saltos **para un solo álbum**, con la forma `{album_id, hop, connection_type, evidence_path, source_url}`: una fila por camino, así que un mismo candidato puede aparecer más de una vez si se conecta por caminos distintos. El Resource no conoce al Oyente: no filtra ni corta. Así el agente recibe el contexto a través de MCP Resources filtrados por `selected_ids`, como pide la Prueba 2, y no con un SQL directo desde FastAPI.
+
+### Cómo se arma la lista de candidatos que recibe el LLM
+
+El código del grafo lee el Resource de **cada** álbum de `selected_ids` y la Biblioteca personal (`bluejourney://library/{listener_id}`), y arma la lista así:
+
+1. **Saca** los candidatos que están en `selected_ids` o en la Biblioteca personal del Oyente.
+2. **Agrupa por `album_id`.** Cada candidato queda como `{album_id, hop, matches, evidence}`:
+   - `hop` es el menor salto entre sus caminos;
+   - `matches` es la cantidad de álbumes seleccionados con los que conecta;
+   - `evidence` es la lista de sus caminos `{connection_type, evidence_path, source_url}`, con la misma forma que `evidence` en la respuesta `recommendations` (§4).
+3. **Ordena:** primero los de mayor `matches`; después, los de menor `hop`.
+4. **Corta en 8** (el Hard Stop de candidatos). Los que conectan con más de un álbum seleccionado entran primero. Los demás lugares se reparten **intercalando los álbumes seleccionados**: uno de cada álbum por turno, en el orden de `selected_ids`, y dentro de cada álbum por menor `hop`.
+5. Si la lista queda vacía, la respuesta es la Abstención `no_candidates`, sin llamar al LLM.
+
+Ejemplos (con candidatos ilustrativos):
+
+- **Kind of Blue + Blue Train:** A Love Supreme y Somethin' Else conectan con los dos (`matches: 2`) y quedan primeros. Su `evidence` trae los dos caminos, así el LLM puede explicar que conectan con los dos discos elegidos.
+- **Kind of Blue + Folk Singer, con 6 candidatos cada uno y ninguno en común:** quedan 4 de jazz y 4 de blues, no 6 y 2.

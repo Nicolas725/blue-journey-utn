@@ -94,7 +94,7 @@ Se aprueba con un **mínimo de 70/100 puntos**, siendo **eliminatorio aprobar la
 | 4 | Ingesta | **Fuera de alcance.** El catálogo se carga **una sola vez con un script de seed** al instalar. Sin staging de ingesta. | Proyecto local, solo entorno dev. Cierra el hueco de la Prueba 1 sin construir el pipeline. |
 | 5 | Recomendación | **Relaciones del catálogo + LLM que explica:** una consulta busca álbumes conectados al seleccionado (músicos, sesiones, sello, estilo) y el LLM elige y explica el porqué ("KAG liviano"). | Lo más simple de construir, da explicaciones reales y es coherente con el GraphRAG de la Entrega 1. Se descartaron embeddings (no explican) y "solo LLM" (prompt gordo). |
 | 6 | Catálogo semilla | **~20 álbumes reales** curados a mano en un archivo (JSON/SQL) con datos de **MusicBrainz (CC0)**. **Sin APIs externas en tiempo de ejecución.** | Nada se rompe en vivo durante la demo. |
-| 7 | Escrituras | Ver tabla de abajo: **"agregar a biblioteca" se construye**; "quitar", "corregir preferencias" y "resolver discrepancias" se especifican en el informe; "publicar en catálogo" se elimina. | La Prueba 1 exige dar cuenta de todas las escrituras de la Entrega 1. |
+| 7 | Escrituras | Ver tabla de abajo: **"agregar a biblioteca" y "quitar de biblioteca" se construyen** *("quitar" se sumó el 20/12, en [#12](https://github.com/Nicolas725/blue-journey-utn/issues/12))*; "corregir preferencias" y "resolver discrepancias" se especifican en el informe; "publicar en catálogo" se elimina. | La Prueba 1 exige dar cuenta de todas las escrituras de la Entrega 1. |
 | 8 | Backend | **Python: FastAPI + FastMCP + Pydantic.** | La consigna nombra FastMCP, Pydantic e `interrupt()`. Se evaluó NestJS + TypeScript (viable con FastMCP TS + Zod), pero priorizamos coincidir con la consigna. Ver [ADR 0001](../../adr/0001-backend-python-por-consigna.md). |
 | 9 | Frontend | **React + TypeScript (Vite).** | La consigna no lo restringe; la tarjeta del diff y aplicar JSON Patch son cómodos en React. |
 | 10 | Entorno | **`docker compose up`** con **PostgreSQL 16 + pgvector**, el **servidor MCP** y el **backend FastAPI**; solo el frontend (Vite) corre nativo. *(Corregido el 13/12: antes el backend corría fuera de Docker. Ver [ADR 0002](../../adr/0002-mcp-proceso-aparte-unico-escritor.md).)* | Igual en las 3 máquinas y en la evaluación; evita el bloqueo de drivers de PostgreSQL en Windows. |
@@ -107,7 +107,7 @@ Se aprueba con un **mínimo de 70/100 puntos**, siendo **eliminatorio aprobar la
 | Escritura en Entrega 1 | Cómo era | En Entrega 2 | Detalle en el informe |
 | :--- | :--- | :--- | :--- |
 | Alta en biblioteca personal | Inmediata, sin agente (**botón ciego**) | `/cowork/intent` → Propuesta → aprobación → JSON Patch | **Construida**, con evidencia real |
-| Quitar de biblioteca | Implícita en "biblioteca editable" | Propuesta con aprobación | Diseño proponer/confirmar en papel |
+| Quitar de biblioteca | Implícita en "biblioteca editable" | `/cowork/intent` → Propuesta → aprobación → JSON Patch | **Construida** (skill `remove_from_library`) |
 | Corregir preferencias (inferida → declarada) | Corrección manual del Oyente | Propuesta con aprobación | Diseño proponer/confirmar en papel |
 | Resolver discrepancias entre fuentes | Proceso de rectificación de catálogo | Propuesta con aprobación | Diseño proponer/confirmar en papel |
 | Publicar en catálogo compartido | Pipeline de ingesta con validadores automáticos | **Eliminada**: el Catálogo semilla se carga en la instalación | Una fila explicando por qué |
@@ -138,8 +138,7 @@ Cada punto se trabaja en una sesión aparte y en paralelo entre los tres. El ord
 **Arrancan ya:** A, B, C, D y E.
 
 **Todavía sin precisar** (se definirán cuando avancen los puntos anteriores):
-* Qué tan profunda es la explicación de cada Recomendación (cuántos saltos en el grafo, cómo se citan las fuentes). Depende de D y G.
-* Si "quitar de biblioteca" se construye además de especificarse, en caso de que sobre tiempo después de L.
+* ~~Qué tan profunda es la explicación de cada Recomendación~~: resuelto en I ([`skills/recommend_albums/SKILL.md`](../../../skills/recommend_albums/SKILL.md)).
 
 ---
 
@@ -155,7 +154,7 @@ El detalle fino sale de las definiciones de la sección 5; esta es la forma gene
   - **MCP Tools** tipadas con Pydantic: lecturas para recomendar, y el par **proponer / confirmar agregar a biblioteca**.
   - Chequeo de `MCP_ENABLED` que rechaza todo con `HTTP 503`.
 - [ ] **Backend Co-Work (FastAPI):** `GET /api/library` (solo lectura; es el estado compartido), `POST /cowork/intent`, `POST /cowork/approve`; router que carga **una sola** `SKILL.md` por pedido; registro de cada paso en `audit_trace.jsonl` y/o tabla SQL.
-- [ ] **Artefactos agénticos:** las 2 `SKILL.md`, `AGENT_BOOTSTRAP.md` y `.env.example` limpio (`.gitignore` ya excluye `Credenciales/`).
+- [ ] **Artefactos agénticos:** las 3 `SKILL.md`, `AGENT_BOOTSTRAP.md` y `.env.example` limpio (`.gitignore` ya excluye `Credenciales/`).
 - [ ] **Webapp (React + TypeScript):** vistas mínimas (catálogo/fichas, Recomendaciones, Biblioteca personal), selección múltiple que arma `{selected_ids, current_view, human_intent, constraints}`, barra de intención y tarjeta **`HITL_DIFF_CARD`** con `[Aprobar]` / `[Cancelar]` que aplica el **JSON Patch** devuelto.
 
 ### Pruebas y evidencia (16/12 – 17/12)
@@ -178,7 +177,8 @@ El detalle fino sale de las definiciones de la sección 5; esta es la forma gene
 * Pipeline de ingesta y llamadas a APIs externas (MusicBrainz, Discogs, Deezer) mientras corre la app.
 * Entrenar un modelo con LoRA / fine-tuning (queda como línea futura en el informe).
 * Video demostrativo.
-* Construir "quitar de biblioteca", "corregir preferencias" y "resolver discrepancias" (van especificadas en papel).
+* Construir "corregir preferencias" y "resolver discrepancias" (van especificadas en papel). "Quitar de biblioteca" se construye desde el 20/12.
+* La UI en inglés: en la Entrega 2 todo lo que lee el Oyente va en español rioplatense.
 * Botones de configuración de pruebas dentro de la webapp.
 
 ---
