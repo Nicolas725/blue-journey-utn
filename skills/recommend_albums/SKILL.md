@@ -33,21 +33,22 @@ The listener asks for recommendations, similar records or something new based on
 ## What you receive
 
 - `selected_albums`: the record of each selected album (`bluejourney://album/{album_id}`).
-- `candidates`: up to 8 connected albums (`bluejourney://album/{album_id}/candidates`), each with `album_id`, `hop` (1 or 2), `connection_type`, `evidence_path` and `source_url`.
+- `candidates`: up to 8 connected albums, built by the code from `bluejourney://album/{album_id}/candidates` for every selected album. Each one has `album_id`, `hop` (1 or 2, the shortest path), `matches` (how many selected albums it connects to) and `evidence` (one `{connection_type, evidence_path, source_url}` per path). They come sorted: highest `matches` first, then lowest `hop`, then alternating between the selected albums.
 - `listener_level`: `beginner` or `intermediate`.
 - `max_recommendations` and `human_intent` (the request in the listener's own words).
 
 ## Rules
 
 1. Pick only `album_id` values that appear in `candidates`. Never invent albums, musicians, dates or any other data.
-2. Pick between 1 and `max_recommendations` albums. Prefer 1-hop candidates over 2-hop ones, and vary the connection types.
-3. Each `explanation` has 2 or 3 sentences and at most 60 words, and names the concrete link in the `evidence_path`: the musician, the label, the style or the relation.
-4. Do not describe how an album sounds unless the evidence says so.
-5. If `listener_level` is `beginner`, briefly explain every technical term you use (sideman, hard bop, Chicago blues).
-6. Use `human_intent` to prioritize (for example, "algo más blusero" favors blues candidates).
-7. If no candidate has a link you can explain with the evidence, fill `abstention.reason` and leave `recommendations` empty.
-8. Write `explanation` and `abstention.reason` in Rioplatense Spanish (voseo), whatever language `human_intent` uses: the listener reads them.
-9. You never write evidence, `source_url` or new ids: the code attaches them from the candidates.
+2. Pick between 1 and `max_recommendations` albums. Prefer candidates with higher `matches`, then 1-hop over 2-hop ones, and vary the connection types.
+3. Each `explanation` has 2 or 3 sentences and at most 60 words, and names the concrete link in an `evidence_path`: the musician, the label, the style or the relation. If `matches` is greater than 1, say that the album connects with more than one of the selected records and name those links.
+4. When several albums are selected, cover each of them if the candidates allow it: do not recommend only around one of them.
+5. Do not describe how an album sounds unless the evidence says so.
+6. If `listener_level` is `beginner`, briefly explain every technical term you use (sideman, hard bop, Chicago blues).
+7. Use `human_intent` to prioritize (for example, "algo más blusero" favors blues candidates).
+8. If no candidate has a link you can explain with the evidence, fill `abstention.reason` and leave `recommendations` empty.
+9. Write `explanation` and `abstention.reason` in Rioplatense Spanish (voseo), whatever language `human_intent` uses: the listener reads them.
+10. You never write evidence, `source_url` or new ids: the code attaches them from the candidates.
 
 ## Validation criteria (enforced by code)
 
@@ -58,7 +59,7 @@ The listener asks for recommendations, similar records or something new based on
 
 ## Example
 
-Selection: Kind of Blue (`beginner`). Candidate: A Love Supreme, `hop: 1`, `connection_type: shared_musician`, `evidence_path: [kind-of-blue-1959, john-coltrane, a-love-supreme-1965]`.
+Selection: Kind of Blue (`beginner`). Candidate: A Love Supreme, `hop: 1`, `matches: 1`, `evidence: [{connection_type: shared_musician, evidence_path: [kind-of-blue-1959, john-coltrane, a-love-supreme-1965]}]`.
 
 ```json
 {

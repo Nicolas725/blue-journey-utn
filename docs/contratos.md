@@ -62,7 +62,7 @@ Renombra el modelo de [Definir el modelo de datos y el Catálogo semilla](https:
 
 Los estados de la Propuesta ya estaban en inglés y no cambian: `AWAITING_HUMAN_APPROVAL`, `APPROVED`, `COMMITTED`, `CANCELLED_BY_HUMAN`.
 
-Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_id, hop, connection_type, evidence_path, source_url}`. La consulta la expone el MCP como el Resource `bluejourney://album/{album_id}/candidates` (ver §11).
+Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_id, hop, connection_type, evidence_path, source_url}`. La consulta la expone el MCP como el Resource `bluejourney://album/{album_id}/candidates`, y el grafo agrupa esas filas por álbum antes de pasarlas al LLM (ver §11).
 
 `proposals.operation_type` vale `add_to_library` o `remove_from_library`, el nombre de la skill que creó la Propuesta.
 
@@ -416,4 +416,22 @@ Las palabras clave están solo en español. Para la Entrega 2, todo lo que lee e
 
 ### Resource `bluejourney://album/{album_id}/candidates`
 
-Devuelve hasta 8 candidatos de la consulta KAG de 1 o 2 saltos, con la forma `{album_id, hop, connection_type, evidence_path, source_url}`. Saca de la lista los álbumes que ya están en la Biblioteca personal del Oyente y los que están en `selected_ids`. Así el agente recibe el contexto a través de MCP Resources filtrados por `selected_ids`, como pide la Prueba 2, y no con un SQL directo desde FastAPI. Si la selección tiene varios álbumes, el código une los candidatos de cada uno, sin repetir, hasta 8.
+Devuelve los candidatos de la consulta KAG de 1 o 2 saltos **para un solo álbum**, con la forma `{album_id, hop, connection_type, evidence_path, source_url}`: una fila por camino, así que un mismo candidato puede aparecer más de una vez si se conecta por caminos distintos. El Resource no conoce al Oyente: no filtra ni corta. Así el agente recibe el contexto a través de MCP Resources filtrados por `selected_ids`, como pide la Prueba 2, y no con un SQL directo desde FastAPI.
+
+### Cómo se arma la lista de candidatos que recibe el LLM
+
+El código del grafo lee el Resource de **cada** álbum de `selected_ids` y la Biblioteca personal (`bluejourney://library/{listener_id}`), y arma la lista así:
+
+1. **Saca** los candidatos que están en `selected_ids` o en la Biblioteca personal del Oyente.
+2. **Agrupa por `album_id`.** Cada candidato queda como `{album_id, hop, matches, evidence}`:
+   - `hop` es el menor salto entre sus caminos;
+   - `matches` es la cantidad de álbumes seleccionados con los que conecta;
+   - `evidence` es la lista de sus caminos `{connection_type, evidence_path, source_url}`, con la misma forma que `evidence` en la respuesta `recommendations` (§4).
+3. **Ordena:** primero los de mayor `matches`; después, los de menor `hop`.
+4. **Corta en 8** (el Hard Stop de candidatos). Los que conectan con más de un álbum seleccionado entran primero. Los demás lugares se reparten **intercalando los álbumes seleccionados**: uno de cada álbum por turno, en el orden de `selected_ids`, y dentro de cada álbum por menor `hop`.
+5. Si la lista queda vacía, la respuesta es la Abstención `no_candidates`, sin llamar al LLM.
+
+Ejemplos (con candidatos ilustrativos):
+
+- **Kind of Blue + Blue Train:** A Love Supreme y Somethin' Else conectan con los dos (`matches: 2`) y quedan primeros. Su `evidence` trae los dos caminos, así el LLM puede explicar que conectan con los dos discos elegidos.
+- **Kind of Blue + Folk Singer, con 6 candidatos cada uno y ninguno en común:** quedan 4 de jazz y 4 de blues, no 6 y 2.
