@@ -2,19 +2,15 @@ from fastapi import APIRouter
 
 from app.api.current_listener import CurrentListener
 from app.api.database import Database
+from app.catalog import ARTIST
 from app.contracts.albums import Album, AlbumsResponse
 
 router = APIRouter()
 
-ALBUMS = """
+ALBUMS = f"""
 SELECT
     albums.id, albums.title, albums.year, albums.label, main_style.family,
-    (
-        SELECT string_agg(DISTINCT musicians.name, ' & ' ORDER BY musicians.name)
-        FROM album_musicians
-        JOIN musicians ON musicians.id = album_musicians.musician_id
-        WHERE album_musicians.album_id = albums.id AND album_musicians.role = 'leader'
-    ) AS artist,
+    {ARTIST} AS artist,
     (
         SELECT array_agg(styles.name ORDER BY album_styles.is_main DESC, styles.name)
         FROM album_styles
