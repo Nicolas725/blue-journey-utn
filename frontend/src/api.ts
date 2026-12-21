@@ -13,6 +13,19 @@ export type Album = {
   in_personal_library: boolean
 }
 
+/** La ficha, como la entrega `GET /api/albums/{album_id}`. */
+export type AlbumDetail = Album & {
+  summary: string
+  musicians: { name: string; role: 'leader' | 'sideman' | 'producer'; instrument: string }[]
+  source_url: string
+}
+
+/** La Biblioteca personal, como la entrega `GET /api/library`: un mapa por `album_id`, base del JSON Patch. */
+export type Library = Record<
+  string,
+  { title: string; artist: string; added_at: string; proposal_id: string | null }
+>
+
 /** Sin `X-Listener-Id`: se pide antes de elegir Oyente. */
 export async function fetchListeners(): Promise<Listener[]> {
   const body = await getJson<{ listeners: Listener[] }>('/api/listeners')
@@ -22,6 +35,15 @@ export async function fetchListeners(): Promise<Listener[]> {
 export async function fetchAlbums(listenerId: string): Promise<Album[]> {
   const body = await getJson<{ albums: Album[] }>('/api/albums', asListener(listenerId))
   return body.albums
+}
+
+export async function fetchAlbum(listenerId: string, albumId: string): Promise<AlbumDetail> {
+  return getJson(`/api/albums/${encodeURIComponent(albumId)}`, asListener(listenerId))
+}
+
+export async function fetchLibrary(listenerId: string): Promise<Library> {
+  const body = await getJson<{ library: Library }>('/api/library', asListener(listenerId))
+  return body.library
 }
 
 export async function fetchMcpEnabled(): Promise<boolean> {
