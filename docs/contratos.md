@@ -64,6 +64,11 @@ Los estados de la Propuesta ya estaban en inglés y no cambian: `AWAITING_HUMAN_
 
 Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_id, hop, connection_type, evidence_path, source_url}`. La consulta la expone el MCP como el Resource `bluejourney://album/{album_id}/candidates`, y el grafo agrupa esas filas por álbum antes de pasarlas al LLM (ver §11).
 
+En `album_musicians`:
+
+- hay una fila por músico y rol. Si toca más de un instrumento, van juntos en `instrument` («voz y guitarra»); quien produce lleva `producción`;
+- `session_date` es texto y guarda la primera sesión con la precisión que da MusicBrainz: `1957-09-15`, `1963-09` o `1965`. Nunca se completa con un día inventado.
+
 `proposals.operation_type` vale `add_to_library` o `remove_from_library`, el nombre de la skill que creó la Propuesta.
 
 ## 2. Oyentes y Selector de Oyente
@@ -118,7 +123,7 @@ Es un mapa indexado por `album_id`, para que los `path` del patch sean estables.
 
 ### `GET /api/albums`: el Catálogo semilla para las vistas
 
-Devuelve los 20 álbumes en una lista, ordenada por `family` (`jazz`, `bridge`, `blues`) y después por `year`. `in_personal_library` depende del Oyente del header.
+Devuelve los 20 álbumes en una lista, ordenada por `family` (`jazz`, `bridge`, `blues`), después por `year` y, en el mismo año, por `title`. `in_personal_library` depende del Oyente del header.
 
 ```json
 {
