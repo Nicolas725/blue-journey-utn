@@ -1,6 +1,7 @@
 # Environment & secrets
 .env
 .env.*
+pre-implementation-api-key.txt
 Credenciales/
 !.env.example
 
