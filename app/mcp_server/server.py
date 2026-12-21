@@ -4,14 +4,18 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastmcp import Context, FastMCP
+from fastmcp.exceptions import ResourceError
 from pydantic import UUID4, TypeAdapter
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from app.catalog import read_album
 from app.contracts.audit import AuditEvent, AuditStage, ProposalId
 from app.contracts.health import Health
 from app.database import Pool, create_pool
+from app.library import read_library
 from app.mcp_server.audit import record_event
+from app.mcp_server.candidates import read_candidates
 from app.mcp_server.guard import SwitchedOffGuard
 
 # Solo la lee este proceso. Un valor que no sea booleano impide arrancar.
@@ -34,6 +38,37 @@ async def health(request: Request) -> JSONResponse:
     if not MCP_ENABLED:
         return JSONResponse(Health(status="disabled").model_dump(), status_code=503)
     return JSONResponse(Health().model_dump())
+
+
+# ---------- Resources: solo lectura ----------
+
+
+@mcp.resource("bluejourney://album/{album_id}", mime_type="application/json")
+async def album(context: Context, album_id: str) -> dict[str, Any]:
+    """La ficha documental de un álbum del Catálogo semilla."""
+    async with context.lifespan_context["pool"].connection() as connection:
+        record = await read_album(connection, album_id)
+    if record is None:
+        raise ResourceError(f"El álbum {album_id} no está en el Catálogo semilla")
+    return record.model_dump(mode="json")
+
+
+@mcp.resource("bluejourney://album/{album_id}/candidates", mime_type="application/json")
+async def album_candidates(context: Context, album_id: str) -> list[dict[str, Any]]:
+    """Los álbumes conectados con uno, a 1 o 2 saltos: una fila por camino. No conoce al Oyente ni corta la lista."""
+    async with context.lifespan_context["pool"].connection() as connection:
+        paths = await read_candidates(connection, album_id)
+    return [path.model_dump(mode="json") for path in paths]
+
+
+@mcp.resource("bluejourney://library/{listener_id}", mime_type="application/json")
+async def library(context: Context, listener_id: str) -> dict[str, Any]:
+    """La Biblioteca personal de un Oyente: el mismo documento de `GET /api/library`."""
+    async with context.lifespan_context["pool"].connection() as connection:
+        return (await read_library(connection, listener_id)).model_dump(mode="json")
+
+
+# ---------- Tools ----------
 
 
 @mcp.tool
