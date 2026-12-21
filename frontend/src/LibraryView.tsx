@@ -1,5 +1,6 @@
 import { AlbumCover } from './AlbumCover'
 import type { Album, Library } from './api'
+import { SelectAlbum, type Selection } from './SelectAlbum'
 
 const addedAt = new Intl.DateTimeFormat('es-AR', { dateStyle: 'long' })
 
@@ -8,11 +9,12 @@ type Props = {
   library: Library | null
   /** El Catálogo semilla: de ahí sale la `family` con la que se dibuja cada tapa. */
   albums: Album[]
+  selection: Selection
   onOpenAlbum: (albumId: string) => void
 }
 
 /** Los discos de la Biblioteca personal del Oyente, en el orden en que los agregó. */
-export function LibraryView({ library, albums, onOpenAlbum }: Props) {
+export function LibraryView({ library, albums, selection, onOpenAlbum }: Props) {
   return (
     <section>
       <h2 id="library-title" className="text-lg font-bold">
@@ -45,6 +47,7 @@ export function LibraryView({ library, albums, onOpenAlbum }: Props) {
                     Agregado el <time dateTime={added_at}>{addedAt.format(new Date(added_at))}</time>
                   </p>
                 </div>
+                <SelectAlbum album={{ id: albumId, title }} selection={selection} />
               </li>
             )
           })}

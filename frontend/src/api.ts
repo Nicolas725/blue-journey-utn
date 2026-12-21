@@ -26,6 +26,35 @@ export type Library = Record<
   { title: string; artist: string; added_at: string; proposal_id: string | null }
 >
 
+/** Dónde está el Oyente cuando pide algo. La ficha abierta cuenta como `album_detail`. */
+export type CurrentView = 'catalog' | 'album_detail' | 'personal_library' | 'recommendations'
+
+/** El cuerpo de `POST /cowork/intent`. */
+export type IntentRequest = {
+  selected_ids: string[]
+  current_view: CurrentView
+  human_intent: string
+  constraints: { max_recommendations: number }
+}
+
+/** La respuesta de una vuelta. Cada `response_type` nuevo se suma acá como otra variante. */
+export type IntentResponse = {
+  response_type: 'no_skill'
+  trace_id: string
+  cause: 'none' | 'ambiguous'
+  message: string
+}
+
+/** Un error propio de la API (docs/contratos.md §9). `message` está escrito para el Oyente. */
+export class ApiError extends Error {
+  readonly reason: string
+
+  constructor(reason: string, message: string) {
+    super(message)
+    this.reason = reason
+  }
+}
+
 /** Sin `X-Listener-Id`: se pide antes de elegir Oyente. */
 export async function fetchListeners(): Promise<Listener[]> {
   const body = await getJson<{ listeners: Listener[] }>('/api/listeners')
@@ -49,6 +78,19 @@ export async function fetchLibrary(listenerId: string): Promise<Library> {
 export async function fetchMcpEnabled(): Promise<boolean> {
   const body = await getJson<{ mcp_enabled: boolean }>('/api/agent-status')
   return body.mcp_enabled
+}
+
+/** Le manda un pedido al agente. Lanza `ApiError` si la API lo rechaza con un motivo del contrato. */
+export async function sendIntent(listenerId: string, intent: IntentRequest): Promise<IntentResponse> {
+  const response = await fetch('/cowork/intent', {
+    method: 'POST',
+    headers: { ...asListener(listenerId), 'Content-Type': 'application/json' },
+    body: JSON.stringify(intent),
+  })
+  const body = await response.json()
+  if (response.ok) return body
+  if (body.detail?.reason) throw new ApiError(body.detail.reason, body.detail.message)
+  throw new Error(`POST /cowork/intent respondió ${response.status}`)
 }
 
 /** Encabezado que dice a nombre de qué Oyente va el pedido. Lo llevan todos los pedidos protegidos. */

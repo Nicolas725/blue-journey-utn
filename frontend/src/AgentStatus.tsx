@@ -1,22 +1,10 @@
-import { useEffect, useState } from 'react'
-
-import { fetchMcpEnabled } from './api'
-
-const REFRESH_MS = 10_000
+type Props = {
+  /** `null` mientras no se sabe. */
+  enabled: boolean | null
+}
 
 /** Dice si el agente puede trabajar. Es solo un indicador: no apaga nada ni deshabilita otros controles. */
-export function AgentStatus() {
-  // `null` hasta la primera respuesta.
-  const [enabled, setEnabled] = useState<boolean | null>(null)
-
-  useEffect(() => {
-    // Si ni la API contesta, el agente tampoco está disponible.
-    const refresh = () => fetchMcpEnabled().then(setEnabled, () => setEnabled(false))
-    refresh()
-    const timer = setInterval(refresh, REFRESH_MS)
-    return () => clearInterval(timer)
-  }, [])
-
+export function AgentStatus({ enabled }: Props) {
   return (
     <div role="status" className="text-xs font-semibold whitespace-nowrap">
       {enabled !== null && (

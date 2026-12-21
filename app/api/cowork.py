@@ -1,0 +1,97 @@
+"""La vuelta de Co-Work. Orden de los chequeos: MCP encendido, Oyente, álbumes y router."""
+
+import json
+import logging
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi.exception_handlers import http_exception_handler
+
+from app.api.current_listener import require_listener
+from app.api.errors import api_error
+from app.api.mcp import McpDisabled, is_mcp_enabled
+from app.api.skill_flows import run_skill_flow
+from app.api.turn import Turn
+from app.contracts.cowork import IntentRequest, IntentResponse, NoSkillResponse
+from app.database import Pool
+
+logger = logging.getLogger(__name__)
+
+NO_SKILL_MESSAGES = {
+    "none": (
+        "No entendí qué querés hacer con tu selección. Probá con «recomendame…», «agregá…» o «quitá…». "
+        "Se agrega desde el Catálogo, la ficha o Recomendaciones, y se quita desde Mi Biblioteca o la ficha."
+    ),
+    "ambiguous": "No me queda claro qué querés hacer. Probá con «recomendame…», «agregá…» o «quitá…».",
+}
+
+
+async def start_trace(request: Request) -> str:
+    # También en `request.state`: de ahí la toma el `503` si el MCP falta en cualquier punto de la vuelta.
+    request.state.trace_id = str(uuid.uuid4())
+    return request.state.trace_id
+
+
+async def require_mcp() -> None:
+    if not await is_mcp_enabled():
+        raise McpDisabled
+
+
+async def get_pool(request: Request) -> Pool:
+    return request.app.state.pool
+
+
+async def require_turn_listener(
+    pool: Annotated[Pool, Depends(get_pool)], x_listener_id: Annotated[str | None, Header()] = None
+) -> str:
+    """Como `CurrentListener`, pero devuelve la conexión enseguida: una vuelta puede esperar al LLM hasta 60 s."""
+    async with pool.connection() as database:
+        return await require_listener(database, x_listener_id)
+
+
+# FastAPI resuelve estas dependencias en orden, antes que las del endpoint.
+router = APIRouter(prefix="/cowork", dependencies=[Depends(start_trace), Depends(require_mcp)])
+
+
+@router.post("/intent")
+async def receive_intent(
+    request: Request,
+    pool: Annotated[Pool, Depends(get_pool)],
+    trace_id: Annotated[str, Depends(start_trace)],
+    listener_id: Annotated[str, Depends(require_turn_listener)],
+    intent: IntentRequest,
+) -> IntentResponse:
+    turn = Turn(trace_id, listener_id, intent)
+    await turn.record("INTENT_RECEIVED", detail=intent.model_dump())
+    await require_known_albums(pool, turn)
+
+    skills = request.app.state.skill_router
+    matches = skills.matches(intent.current_view, intent.human_intent)
+    if len(matches) != 1:
+        cause = "ambiguous" if matches else "none"
+        await turn.record("ROUTER_NO_SKILL", detail={"cause": cause})
+        return NoSkillResponse(trace_id=trace_id, cause=cause, message=NO_SKILL_MESSAGES[cause])
+
+    [skill] = matches
+    loaded = skills.load(skill)
+    await turn.record("SKILL_LOADED", skill=skill.name, detail={"skill_version": skill.version})
+    return await run_skill_flow(turn, loaded)
+
+
+async def require_known_albums(pool: Pool, turn: Turn) -> None:
+    selected = set(turn.intent.selected_ids)
+    async with pool.connection() as database:
+        known = await database.execute("SELECT id FROM albums WHERE id = ANY(%s)", [list(selected)])
+        if known.rowcount < len(selected):
+            message = "Alguno de los álbumes que seleccionaste no está en el Catálogo semilla."
+            raise api_error(404, "unknown_album", message, turn.trace_id)
+
+
+async def answer_mcp_disabled(request: Request, error: McpDisabled) -> Response:
+    """Única salida de `McpDisabled`, venga del chequeo inicial o de una llamada en medio de la vuelta."""
+    trace_id = request.state.trace_id
+    event = {"stage": "MCP_DISABLED", "trace_id": trace_id, "path": request.url.path}
+    logger.warning("%s", json.dumps(event), exc_info=error.__cause__)
+    message = "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos."
+    return await http_exception_handler(request, api_error(503, "mcp_disabled", message, trace_id))

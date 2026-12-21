@@ -1,15 +1,17 @@
 import { AlbumCover } from './AlbumCover'
 import type { Album } from './api'
 import { InLibraryBadge } from './InLibraryBadge'
+import { SelectAlbum, type Selection } from './SelectAlbum'
 
 type Props = {
   albums: Album[]
   isInLibrary: (album: Album) => boolean
+  selection: Selection
   onOpenAlbum: (albumId: string) => void
 }
 
 /** El Catálogo semilla, con la marca de lo que el Oyente ya tiene en su Biblioteca personal. */
-export function CatalogView({ albums, isInLibrary, onOpenAlbum }: Props) {
+export function CatalogView({ albums, isInLibrary, selection, onOpenAlbum }: Props) {
   return (
     <section>
       <h2 id="catalog-title" className="text-lg font-bold">
@@ -39,6 +41,9 @@ export function CatalogView({ albums, isInLibrary, onOpenAlbum }: Props) {
             <p className="text-xs text-muted">
               {album.year} · {album.label}
             </p>
+            <div className="mt-1.5">
+              <SelectAlbum album={album} selection={selection} />
+            </div>
           </li>
         ))}
       </ul>

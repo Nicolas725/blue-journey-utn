@@ -1,8 +1,18 @@
-"""Lo que la API necesita saber del servidor MCP."""
+"""Todo lo que la API habla con el servidor MCP. Si no contesta, la vuelta termina en `503 mcp_disabled`."""
 
+import asyncio
 import os
+from typing import Any
 
 import httpx
+from fastmcp import Client
+from fastmcp.exceptions import MCPError, ToolError
+
+CALL_TIMEOUT_SECONDS = 5
+
+
+class McpDisabled(Exception):
+    """El MCP está apagado o dejó de contestar. `app.api.cowork` la convierte en `503 mcp_disabled`."""
 
 
 async def is_mcp_enabled() -> bool:
@@ -13,3 +23,18 @@ async def is_mcp_enabled() -> bool:
     except httpx.TransportError:
         return False
     return response.status_code == httpx.codes.OK
+
+
+async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+    """Llama a una Tool y devuelve su resultado. Lanza `McpDisabled` si el MCP se cayó o se apagó."""
+    try:
+        async with asyncio.timeout(CALL_TIMEOUT_SECONDS), Client(f"{os.environ['MCP_URL']}/mcp") as client:
+            return (await client.call_tool(name, arguments)).data
+    except (ToolError, MCPError) as error:
+        # Contestó con un error: puede ser el freno de `MCP_ENABLED=false` o un rechazo propio de la Tool.
+        if await is_mcp_enabled():
+            raise
+        raise McpDisabled from error
+    except Exception as error:
+        # Según el momento de la caída, el cliente lanza tipos de error distintos (RuntimeError, httpx, TimeoutError…).
+        raise McpDisabled from error
