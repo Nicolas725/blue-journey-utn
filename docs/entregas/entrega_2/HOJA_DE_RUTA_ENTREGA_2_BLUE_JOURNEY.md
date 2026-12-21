@@ -1,7 +1,7 @@
 # Blue Journey — Hoja de Ruta y Pendientes para la Entrega 2
 
 > **Documento de alineación para el equipo:** Lucas Vallejos · Juan Manuel Alvares · Nicolás Collovati  
-> **Fecha de elaboración:** 02/12/2026 · actualizado 09/12/2026 con `Resumen_Clase_8.md` · **replanteado 10/12/2026 tras la auditoría y las decisiones del equipo (sección 4)** · actualizado 12/12/2026 con la estructura del informe ([#8](https://github.com/Nicolas725/blue-journey-utn/issues/8)) · **actualizado 20/12/2026: la entrega se extendió al 26/12**  
+> **Fecha de elaboración:** 02/12/2026 · actualizado 09/12/2026 con `Resumen_Clase_8.md` · **replanteado 10/12/2026 tras la auditoría y las decisiones del equipo (sección 4)** · actualizado 12/12/2026 con la estructura del informe ([#8](https://github.com/Nicolas725/blue-journey-utn/issues/8)) · **actualizado 20/12/2026: la entrega se extendió al 26/12** · actualizado 21/12/2026: implementación agéntica con el workflow de skills ([Definir el reparto de la implementación y el cronograma](https://github.com/Nicolas725/blue-journey-utn/issues/15))  
 > **Ventana oficial de entrega en campus SCEU:** Apertura **sábado 05/12/2026 (00:00)** · Cierre **sábado 26/12/2026 (23:59)** *(extendido el 20/12; el cierre original era el domingo 20/12/2026 23:59)* *(en Clase 8 se confirmó además una 9.ª clase de consultas antes del cierre)*  
 > **Fuentes base revisadas:** [`Entrega_final_SCEU.md`](../../consignas_y_referencias/Entrega_final_SCEU.md), [`ENTREGA_2_SOLUCIONES_FILTRO_GANDALF_2027.md`](../../consignas_y_referencias/ENTREGA_2_SOLUCIONES_FILTRO_GANDALF_2027.md), [`GUIA_SOTA_2027_RAG_CAG_KAG_CACHE_CPU_Y_PROMPTS.md`](../../consignas_y_referencias/GUIA_SOTA_2027_RAG_CAG_KAG_CACHE_CPU_Y_PROMPTS.md), [`Resumen_Clase_8.md`](../../consignas_y_referencias/Resumen_Clase_8.md), material de Clases 5 a 8 y nuestra [`Entrega_1_N3_Blue_Journey_v2`](../entrega_1/Entrega_1_N3_Blue_Journey_v2.md).  
 > **Vocabulario:** los términos del dominio (Oyente, Biblioteca personal, Catálogo semilla, Recomendación, Propuesta, Botón ciego) están definidos en [`GLOSSARY.md`](../../../GLOSSARY.md). Usarlos igual en el informe y en el código.
@@ -13,6 +13,7 @@
 **Hasta el 12/12 cerramos todas las definiciones; del 13/12 al 20/12 construimos, probamos y redactamos.**
 
 > **Actualización 20/12:** la entrega se extendió al **26/12/2026 23:59**. Al 20/12 quedaban definiciones abiertas (H–L), así que las fechas de las secciones 6 y 9 se rehacen en el punto **L**, con el nuevo cierre.
+> **Actualización 21/12:** en [Definir el reparto de la implementación y el cronograma](https://github.com/Nicolas725/blue-journey-utn/issues/15) se resolvió llevar toda la implementación de forma agéntica usando el workflow de skills (`/to-spec` → `/to-tickets` → `/implement-spec`), sin reparto manual por persona ni cronograma día por día (ver secciones 8 y 9).
 
 - **Prototipo mínimo funcional:** una única historia de usuario en **dos vueltas** que recorre las 4 pruebas. Vuelta 1: el Oyente tilda un álbum y pide Recomendaciones (solo lectura). Vuelta 2: tilda algunas y pide agregarlas a su Biblioteca personal (Propuesta con diff → aprobación → escritura → JSON Patch).
 - **Stack:** backend **Python (FastAPI + FastMCP + Pydantic)**, frontend **React + TypeScript (Vite)**, **PostgreSQL 16 + pgvector** levantado con `docker compose up`.
@@ -133,7 +134,7 @@ Cada punto se trabaja en una sesión aparte y en paralelo entre los tres. El ord
 | **I.** Las 2 `SKILL.md` y el `AGENT_BOOTSTRAP.md`: frontmatter, disparadores, tools y resources permitidos, criterio de validación, y si se suma una tercera skill | Lucas | C, F |
 | **J.** Cómo se ve la webapp: vistas, selección múltiple, lista de Recomendaciones y tarjeta del diff. *Resuelto en [contratos §12](../../contratos.md#12-webapp-qué-pedido-emite-cada-control).* | Lucas | H |
 | **K.** Escenarios de prueba: qué hace cada script, cómo se apaga el MCP, cómo se simula el `429` y formato de la evidencia. *Resuelto en [contratos §13](../../contratos.md#13-escenarios-de-prueba-y-evidencia).* | Juan Manuel + Nicolás | F, G |
-| **L.** Reparto de la implementación y cronograma hasta el 26/12 | los tres | D, E, H, I, J, K |
+| **L.** Reparto de la implementación y cronograma. *Resuelto en [Definir el reparto de la implementación y el cronograma](https://github.com/Nicolas725/blue-journey-utn/issues/15): implementación agéntica con el workflow de skills, sin reparto manual ni cronograma.* | los tres | D, E, H, I, J, K |
 
 **Arrancan ya:** A, B, C, D y E.
 
@@ -142,11 +143,11 @@ Cada punto se trabaja en una sesión aparte y en paralelo entre los tres. El ord
 
 ---
 
-## 6. Qué construimos y probamos (hasta el 26/12)
+## 6. Qué construimos y probamos
 
-El detalle fino sale de las definiciones de la sección 5; esta es la forma general. Las fechas de cada bloque son las del plan original del 10/12; las nuevas salen del punto **L**.
+El detalle fino sale de las definiciones de la sección 5 (especialmente [`docs/contratos.md`](../../contratos.md) y [`AGENT_BOOTSTRAP.md`](../../../AGENT_BOOTSTRAP.md)). El orden de ejecución surge del grafo de dependencias generado con `/to-tickets`, sin fechas intermedias ni asignaciones manuales (secciones 8 y 9).
 
-### Construcción (13/12 – 16/12)
+### Construcción
 - [ ] **Base de datos y seed (`db/`):** `docker-compose.yml` con PostgreSQL 16 + pgvector, esquema SQL (catálogo, relaciones, Biblioteca personal, Propuestas, auditoría) y script de seed con el Catálogo semilla.
 - [ ] **Cliente LLM multi-proveedor:** SDK compatible OpenAI configurado por `.env`, con `FALLBACK_CHAIN` que rota ante `429` o timeout.
 - [ ] **Servidor FastMCP:**
@@ -157,14 +158,14 @@ El detalle fino sale de las definiciones de la sección 5; esta es la forma gene
 - [ ] **Artefactos agénticos:** las 3 `SKILL.md`, `AGENT_BOOTSTRAP.md` y `.env.example` limpio (`.gitignore` ya excluye `Credenciales/`).
 - [ ] **Webapp (React + TypeScript):** vistas mínimas (catálogo/fichas, Recomendaciones, Biblioteca personal), selección múltiple que arma `{selected_ids, current_view, human_intent, constraints}`, barra de intención y tarjeta **`HITL_DIFF_CARD`** con `[Aprobar]` / `[Cancelar]` que aplica el **JSON Patch** devuelto.
 
-### Pruebas y evidencia (16/12 – 17/12)
+### Pruebas y evidencia
 - [ ] **`prueba_1`:** MCP apagado → pedido de Recomendación y de alta → `503` en ambos y BD intacta. Genera `PRUEBA_1_ZERO_BLIND_BUTTONS.md` con la tabla de escrituras de la sección 4.
 - [ ] **`prueba_2`:** dos pedidos (Recomendación y alta) → evidencia del payload con `selected_ids` y de la skill distinta cargada en cada vuelta. Genera `PRUEBA_2_SELECCION_Y_SKILL.md`.
 - [ ] **`prueba_3`:** caso **aprobado** (pausa `AWAITING_HUMAN_APPROVAL`, BD intacta en el medio, diff exacto, `COMMITTED` + JSON Patch) y caso **cancelado** (`CANCELLED_BY_HUMAN`, BD intacta). Genera `PRUEBA_3_FRENO_HITL_DIFF.md`.
 - [ ] **`prueba_4`:** fragmento real de `audit_trace.jsonl` de punta a punta + failover de `FALLBACK_CHAIN` ante error simulado + verificación anti-leak. Genera `PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md`.
 - [ ] Capturas de la webapp real para el informe.
 
-### Informe y entrega (hasta el 26/12, sin fechas intermedias)
+### Informe y entrega
 - [ ] Redactar el **Informe Técnico (15–20 carillas)** según la estructura definida en el punto E ([#8](https://github.com/Nicolas725/blue-journey-utn/issues/8)): Markdown en `docs/entregas/entrega_2/informe/`, un archivo por sección con su responsable, armado con `build.py` (Pandoc → DOCX → PDF). Cada sección entra por PR y la aprueba otro integrante.
 - [ ] Lucas avisa con un día de anticipación cuándo congela el Markdown para armar el PDF. Lo que no esté mergeado para ese momento no entra.
 - [ ] Auditoría final del Filtro Gandalf: ningún botón ciego, ninguna escritura sin aprobación, ningún prompt monolítico, ninguna clave expuesta.
@@ -183,26 +184,22 @@ El detalle fino sale de las definiciones de la sección 5; esta es la forma gene
 
 ---
 
-## 8. Propuesta de división de trabajo (a confirmar en el punto L)
+## 8. Forma de implementación (workflow agéntico)
 
-Tomando como base los roles de la **Entrega 1 v2** (*Lucas: Negocio · Nicolás: Datos · Juan Manuel: Arquitectura y Lógica*):
+Se descarta el reparto manual por capas o bloques entre integrantes ([Definir el reparto de la implementación y el cronograma](https://github.com/Nicolas725/blue-journey-utn/issues/15)). Toda la implementación del prototipo y de los scripts de prueba se ejecuta de manera agéntica siguiendo el workflow de skills de Matt Pocock:
 
-* **Lucas Gabriel Vallejos (Negocio, Skills, Webapp e Informe):** estructura y narrativa del informe; las 2 `SKILL.md` y el `AGENT_BOOTSTRAP.md`; diseño de la webapp y de la tarjeta del diff para un Oyente; diseño en papel de las escrituras no construidas.
-* **Nicolás Collovati (Datos, Catálogo semilla, Resources y Evidencias):** modelo de datos, curado de los ~20 álbumes y sus relaciones, script de seed y `docker-compose.yml`; MCP Resources y consultas de recomendación; recolección de evidencias de las 4 pruebas y auditoría anti-leak.
-* **Juan Manuel Alvares (Arquitectura, FastMCP, Co-Work y Multi-IA):** arquitectura de procesos; `/cowork/intent` y `/cowork/approve` con el apagado `503`; Tools de proponer/confirmar con Pydantic; cliente LLM con `FALLBACK_CHAIN`; scripts de prueba; diagramas técnicos del informe.
+1. **`/to-spec`:** sintetiza la especificación de implementación a partir de los contratos ([`docs/contratos.md`](../../contratos.md)), los ADRs ([`docs/adr/`](../../adr/)), el vocabulario del dominio ([`GLOSSARY.md`](../../../GLOSSARY.md)), [`AGENT_BOOTSTRAP.md`](../../../AGENT_BOOTSTRAP.md) y las 3 skills (`skills/*/SKILL.md`).
+2. **`/to-tickets`:** descompone la especificación en *vertical slices* (*tracer bullets*) etiquetados `ready-for-agent` con dependencias nativas (`Blocked by`) en GitHub Issues.
+3. **`/implement-spec`** (con `/implement`, `tdd` y `code-review`): despacha subagentes sobre la frontera de tickets desbloqueados en worktrees hacia una rama de integración, cerrando cada ticket a medida que se integra.
 
-*(La integración de la webapp con el backend y el testeo cruzado de las 4 pruebas conviene hacerlos entre los tres antes de congelar el informe; la fecha sale del punto L).*
+En cuanto al **informe técnico**, se mantiene el reparto de secciones y el flujo de revisión por PR definidos en [Definir la estructura del informe técnico](https://github.com/Nicolas725/blue-journey-utn/issues/8) (con «quitar de biblioteca» saliendo del Anexo A por haberse incorporado al prototipo construible). La entrega final en el campus SCEU sigue siendo individual por cada integrante (Lucas, Juan Manuel y Nicolás).
 
 ---
 
-## 9. Cronograma
+## 9. Orden de ejecución y cronograma
 
-> Plan original del 10/12. Con la extensión al **26/12/2026 23:59**, el cronograma nuevo sale del punto **L** ([#15](https://github.com/Nicolas725/blue-journey-utn/issues/15)); solo el cierre ya está actualizado.
+No se fija un cronograma día por día ni hitos intermedios para la implementación ([Definir el reparto de la implementación y el cronograma](https://github.com/Nicolas725/blue-journey-utn/issues/15)):
 
-| Fechas | Qué |
-| :--- | :--- |
-| **10/12 – 12/12** | Cerrar las definiciones A–L de la sección 5. |
-| **13/12 – 16/12** | Construir el prototipo (sección 6). |
-| **16/12 – 17/12** | Correr las 4 pruebas con los scripts, capturar evidencia y auditar anti-leak. |
-| **Hasta el 26/12** | Redactar y revisar el informe en paralelo, cada uno a su ritmo, sin fechas intermedias. Lucas avisa el congelamiento del Markdown con un día de anticipación. Cada integrante sube la entrega antes del **26/12 23:59** *(antes 20/12)*. |
-| **Clase 9 (fecha a confirmar)** | Preguntar al docente el alcance de "generación central" (decisión 3) y si los anexos cuentan dentro de las 20 carillas del informe. |
+- **Implementación y pruebas:** el orden de trabajo lo determina el grafo de dependencias (`Blocked by`) de los tickets generados por `/to-tickets` y ejecutados con `/implement-spec`.
+- **Informe técnico:** rige lo acordado en [Definir la estructura del informe técnico](https://github.com/Nicolas725/blue-journey-utn/issues/8): redacción en paralelo por PR y aviso de congelamiento del Markdown por parte de Lucas con un día de anticipación antes de armar el DOCX/PDF final.
+- **Entrega en campus SCEU:** cada integrante sube la entrega individualmente antes del cierre oficial vigente (ver [`README.md`](../../../README.md)).
