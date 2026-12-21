@@ -13,7 +13,7 @@ export type Album = {
   in_personal_library: boolean
 }
 
-/** El único pedido sin `X-Listener-Id`: se hace antes de elegir Oyente. */
+/** Sin `X-Listener-Id`: se pide antes de elegir Oyente. */
 export async function fetchListeners(): Promise<Listener[]> {
   const body = await getJson<{ listeners: Listener[] }>('/api/listeners')
   return body.listeners
@@ -22,6 +22,11 @@ export async function fetchListeners(): Promise<Listener[]> {
 export async function fetchAlbums(listenerId: string): Promise<Album[]> {
   const body = await getJson<{ albums: Album[] }>('/api/albums', asListener(listenerId))
   return body.albums
+}
+
+export async function fetchMcpEnabled(): Promise<boolean> {
+  const body = await getJson<{ mcp_enabled: boolean }>('/api/agent-status')
+  return body.mcp_enabled
 }
 
 /** Encabezado que dice a nombre de qué Oyente va el pedido. Lo llevan todos los pedidos protegidos. */

@@ -17,6 +17,7 @@ export const server = setupServer(
     const listenerId = request.headers.get('X-Listener-Id')
     return listenerId ? HttpResponse.json({ albums: albumsFor(listenerId) }) : unknownListener()
   }),
+  http.get('/api/agent-status', () => HttpResponse.json({ mcp_enabled: true })),
 )
 
 /** Lo que responde la API a todo pedido protegido sin un Oyente válido. */
