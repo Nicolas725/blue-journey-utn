@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 
 import { fetchListeners, type Listener } from './api'
+import { CatalogView } from './CatalogView'
 import { ListenerSelector } from './ListenerSelector'
+import { LoadError } from './LoadError'
 
 export function App() {
   const [listeners, setListeners] = useState<Listener[]>([])
@@ -24,20 +26,15 @@ export function App() {
       </header>
       <main className="flex-1 px-6 py-5">
         {loadFailed ? (
-          <div role="alert" className="max-w-xl rounded-lg bg-[#fde5e5] px-4 py-3 text-sm text-[#7c1414]">
-            <p>No pudimos cargar los Oyentes. Fijate que la API esté levantada y probá de nuevo.</p>
-            <button
-              type="button"
-              className="mt-2 cursor-pointer rounded-md border border-current px-3 py-1 font-semibold"
-              onClick={loadListeners}
-            >
-              Reintentar
-            </button>
-          </div>
+          <LoadError
+            message="No pudimos cargar los Oyentes. Fijate que la API esté levantada y probá de nuevo."
+            onRetry={loadListeners}
+          />
         ) : listener ? (
           <>
             <h1 className="text-xl font-bold">Hola, {listener.display_name}</h1>
             <p className="mt-1 text-muted">Estás explorando jazz y blues con tu propia Biblioteca personal.</p>
+            <CatalogView key={listener.id} listenerId={listener.id} />
           </>
         ) : (
           <>
