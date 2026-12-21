@@ -185,10 +185,14 @@ Son los 4 campos que fija la consigna. La identidad del Oyente viaja en el heade
 
 | Campo | Tipo y regla |
 |---|---|
-| `selected_ids` | `list[str]`: entre 1 y 5 slugs de `albums.id` |
+| `selected_ids` | `list[str]`: entre 1 y 5 slugs de `albums.id`, sin repetir |
 | `current_view` | `Literal["catalog", "album_detail", "personal_library", "recommendations"]` |
 | `human_intent` | `str`: obligatorio, entre 1 y 500 caracteres, con espacios recortados. Es el pedido del Oyente en sus palabras: el router lo usa para elegir la skill, el LLM para redactar y la auditoría lo guarda. |
 | `constraints` | `Constraints`: `{ "max_recommendations": int 1..5 = 5 }` |
+
+Los 4 campos son obligatorios. Dentro de `constraints`, `max_recommendations` se puede omitir y vale 5.
+
+**Orden de los chequeos.** Cada pedido genera su `trace_id` y pasa por: MCP encendido (`503 mcp_disabled`), Oyente (`400 unknown_listener`), forma del pedido (`422`), álbumes (`404 unknown_album`) y router (§11). `INTENT_RECEIVED` se registra cuando el pedido ya es válido, antes de buscar los álbumes: un `404 unknown_album` también deja traza.
 
 `selected_ids` dice **sobre qué** se actúa y `human_intent` dice **qué** se quiere hacer. Una Propuesta nunca toca álbumes que no estén en `selected_ids`, diga lo que diga el texto.
 
@@ -393,12 +397,13 @@ Todos los errores siguen la forma de `HTTPException` de FastAPI:
 | Código | `reason` | Cuándo |
 |---|---|---|
 | `400` | `unknown_listener` | Falta `X-Listener-Id` o el Oyente no existe. |
-| `404` | `unknown_album` | `GET /api/albums/{album_id}` con un id que no está en el Catálogo semilla. |
+| `404` | `unknown_album` | `GET /api/albums/{album_id}` con un id que no está en el Catálogo semilla, o `POST /cowork/intent` con alguno así en `selected_ids`. En ese caso se responde antes del router. |
 | `403` | `forbidden_listener` | `reviewed_by` no coincide con el header o con el dueño de la Propuesta. |
 | `409` | `proposal_already_resolved` | La Propuesta ya no estaba pendiente. |
 | `409` | `patch_conflict` | El patch no aplica sobre el estado actual, o toca álbumes fuera de `selected_ids`. |
 | `422` | (de FastAPI) | El pedido no cumple el contrato. |
-| `503` | `mcp_disabled` | `/health` del MCP no responde o el MCP está apagado. Se chequea antes del LLM y de la base. |
+| `503` | `mcp_disabled` | `/health` del MCP no responde o el MCP está apagado. Se chequea antes del LLM y de la base. También si el MCP se cae, se cuelga (5 s por llamada) o se apaga en medio de la vuelta. |
+| `501` | `skill_not_implemented` | **Temporal:** el router eligió una skill que todavía no se construyó. Lo reemplaza el ticket de cada skill. |
 | `503` | `llm_unavailable` | Se agotó la `FALLBACK_CHAIN`. |
 | `503` | `time_limit` | La vuelta pasó los 60 s. |
 

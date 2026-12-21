@@ -1,6 +1,7 @@
 """Entorno de la suite: PostgreSQL real con los 3 roles, en una base propia que se crea de cero en cada corrida."""
 
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -75,6 +76,21 @@ def disabled_mcp_url(test_database: None) -> Iterator[str]:
     """Otro servidor MCP real, vivo pero apagado con `MCP_ENABLED=false`."""
     with mcp_process(port=8002, enabled="false") as url:
         yield url
+
+
+@pytest.fixture
+def stopped_mcp_url() -> str:
+    """Nadie escucha ahí, como cuando se detiene el contenedor `mcp`."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return f"http://127.0.0.1:{probe.getsockname()[1]}"
+
+
+@pytest.fixture
+def hung_mcp_url() -> Iterator[str]:
+    """Acepta la conexión y nunca contesta."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        yield f"http://127.0.0.1:{server.getsockname()[1]}"
 
 
 @contextmanager

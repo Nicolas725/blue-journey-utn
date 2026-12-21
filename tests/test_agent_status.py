@@ -1,26 +1,9 @@
 """El indicador del agente: la API pregunta por el MCP y las lecturas no dependen de él."""
 
-import socket
 import time
-from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-
-
-@pytest.fixture
-def stopped_mcp_url() -> str:
-    """Nadie escucha ahí, como cuando se detiene el contenedor `mcp`."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return f"http://127.0.0.1:{probe.getsockname()[1]}"
-
-
-@pytest.fixture
-def hung_mcp_url() -> Iterator[str]:
-    """Acepta la conexión y nunca contesta."""
-    with socket.create_server(("127.0.0.1", 0)) as server:
-        yield f"http://127.0.0.1:{server.getsockname()[1]}"
 
 
 def test_the_agent_is_on_while_the_mcp_answers(
