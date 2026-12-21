@@ -10,6 +10,31 @@ Repositorio de trabajo del equipo **Blue Journey** para la **Entrega 2 ("Co-Work
 
 ---
 
+## Levantar el entorno
+
+Hace falta Docker Desktop, [`uv`](https://docs.astral.sh/uv/) y Node.js 22.13 o superior. El `.env` es opcional: sin él, todo arranca con los valores por defecto (para las claves LLM, copiá `.env.example`).
+
+```bash
+docker compose up -d --wait                            # db, mcp (:8001/mcp) y api (:8000)
+docker compose exec api uv run python -m app.seed      # idempotente
+cd frontend && npm install && npm run dev              # http://localhost:5173
+```
+
+- **Varios entornos a la vez:** `COMPOSE_PROJECT_NAME`, `API_PORT`, `MCP_PORT`, `DB_PORT` y `WEB_PORT` cambian el nombre del proyecto y los puertos. Vite usa el mismo `API_PORT` para su proxy.
+- **Si cambia `db/init/`** (esquema, roles o permisos), hay que recrear la base: `docker compose down -v` y de nuevo los pasos de arriba. Borra los datos locales.
+- **Si cambian las dependencias de Python**, hay que reconstruir la imagen: `docker compose up -d --build`.
+
+## Tests
+
+| Suite | Comando | Qué usa |
+|---|---|---|
+| Backend (`pytest`) | `docker compose run --rm --build tests` | PostgreSQL real con los 3 roles y un proceso MCP real |
+| Frontend (Vitest + Testing Library) | `cd frontend && npm test` | La webapp completa; solo se intercepta la red |
+
+La suite de backend crea de cero su propia base (`blue_journey_test`) y levanta su propio MCP, así que no toca los datos de la demo. Para correr una parte: `docker compose run --rm --build tests pytest -p no:cacheprovider tests/test_listeners.py`.
+
+---
+
 ## Estructura de referencia en esta carpeta
 
 Toda la documentación está en Markdown dentro de [`docs/`](docs/) (los PDF/DOCX originales quedan en el historial de git, commit `a34eed1`).

@@ -1,0 +1,79 @@
+# El nombre del proyecto se cambia con COMPOSE_PROJECT_NAME; los puertos, con API_PORT, MCP_PORT y DB_PORT.
+name: blue-journey
+
+x-backend: &backend
+  build: .
+  image: ${COMPOSE_PROJECT_NAME}-backend
+  volumes:
+    - ./app:/code/app
+    - ./db:/code/db:ro
+    - ./skills:/code/skills:ro
+    - ./tests:/code/tests:ro
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: blue_journey
+      POSTGRES_USER: bj_admin
+      POSTGRES_PASSWORD: ${BJ_ADMIN_PASSWORD:-bj_admin}
+      BJ_MCP_PASSWORD: ${BJ_MCP_PASSWORD:-bj_mcp}
+      BJ_API_PASSWORD: ${BJ_API_PASSWORD:-bj_api}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Se ejecuta una sola vez, al crear el volumen: roles, esquema y permisos.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Por TCP: durante la inicialización, el servidor temporal solo escucha en el socket local.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bj_admin", "-d", "blue_journey"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mcp:
+    <<: *backend
+    command: python -m app.mcp_server
+    environment:
+      DATABASE_URL_MCP: postgresql://bj_mcp:${BJ_MCP_PASSWORD:-bj_mcp}@db:5432/blue_journey
+    ports:
+      - "127.0.0.1:${MCP_PORT:-8001}:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    <<: *backend
+    command: uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+    environment:
+      DATABASE_URL_API: postgresql://bj_api:${BJ_API_PASSWORD:-bj_api}@db:5432/blue_journey
+      # Solo para el seed (`python -m app.seed`). La API nunca la usa.
+      DATABASE_URL_ADMIN: postgresql://bj_admin:${BJ_ADMIN_PASSWORD:-bj_admin}@db:5432/blue_journey
+      WATCHFILES_FORCE_POLLING: ${WATCHFILES_FORCE_POLLING:-true}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Suite de backend: docker compose run --rm --build tests
+  # Usa otra base (blue_journey_test) y su propio proceso MCP, así que no toca los datos de la demo.
+  tests:
+    <<: *backend
+    profiles: [test]
+    command: pytest -p no:cacheprovider
+    environment:
+      DATABASE_URL_ADMIN: postgresql://bj_admin:${BJ_ADMIN_PASSWORD:-bj_admin}@db:5432/blue_journey_test
+      DATABASE_URL_MCP: postgresql://bj_mcp:${BJ_MCP_PASSWORD:-bj_mcp}@db:5432/blue_journey_test
+      DATABASE_URL_API: postgresql://bj_api:${BJ_API_PASSWORD:-bj_api}@db:5432/blue_journey_test
+
+volumes:
+  db-data:

@@ -1,0 +1,18 @@
+# Lista blanca: a la imagen solo entra lo que el backend necesita. Así quedan afuera, entre otros,
+# .claude/, .env, pre-implementation-api-key.txt, Credenciales/, node_modules/ y .venv/.
+*
+!app/
+!db/
+!skills/
+!tests/
+!pyproject.toml
+!uv.lock
+
+# Y nunca, aunque aparezcan dentro de una carpeta permitida:
+**/.claude/
+**/.env
+**/.env.*
+**/*api-key*
+**/Credenciales/
+**/node_modules/
+**/__pycache__/

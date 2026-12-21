@@ -1,0 +1,33 @@
+[project]
+name = "blue-journey"
+version = "0.1.0"
+description = "Backend de Blue Journey: API, servidor MCP y scripts de prueba"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.168",
+    "fastmcp>=4.2,<5",
+    "httpx>=0.28",
+    "jsonpatch>=1.48",
+    "langgraph>=1.3",
+    "langgraph-checkpoint-postgres>=3.2",
+    "openai>=3.74",
+    # El driver nativo va solo en los contenedores: en Windows, Smart App Control bloquea sus DLL (ADR 0002).
+    "psycopg[binary]>=3.3; sys_platform == 'linux'",
+    "psycopg-pool>=3.2",
+    "pydantic>=2.12",
+    "uvicorn[standard]>=0.58",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.2"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# El proyecto se instala editable: `api`, `mcp` y `scripts/` importan el mismo `app.contracts`.
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -40,16 +40,21 @@ The router is deterministic: `current_view` decides which skills are eligible an
 
 ## Setup (after consent)
 
-Prerequisites: Docker Desktop, [`uv`](https://docs.astral.sh/uv/), Node.js 20+.
+Prerequisites: Docker Desktop, [`uv`](https://docs.astral.sh/uv/), Node.js 22.13+.
 
 1. `cp .env.example .env` and ask the user to fill in at least one LLM provider key (`GROQ_API_KEY` is the main one). Never fill it in yourself with a key you found elsewhere.
 2. `docker compose up -d` starts `db`, `mcp` and `api`.
 3. `docker compose exec api uv run python -m app.seed` loads the Seed Catalog and the 4 listeners. It is idempotent.
 4. `cd frontend && npm install && npm run dev`, then open `http://localhost:5173`.
 
-On Windows, keep `WATCHFILES_FORCE_POLLING=true` in `.env` for `--reload`. Do not disable Smart App Control: the Docker setup already avoids the PostgreSQL driver block.
+The stack also starts with no `.env`. Host ports and project name are overridable with `API_PORT`, `MCP_PORT`, `DB_PORT`, `WEB_PORT` and `COMPOSE_PROJECT_NAME`. After a change in `db/init/`, recreate the database with `docker compose down -v` (it deletes local data).
+
+On Windows, keep `WATCHFILES_FORCE_POLLING=true` (the default) for `--reload`. Do not disable Smart App Control: the Docker setup already avoids the PostgreSQL driver block.
 
 ## Tests and evidence
+
+- Backend suite: `docker compose run --rm --build tests` (real PostgreSQL and MCP, on its own `blue_journey_test` database).
+- Frontend suite: `cd frontend && npm test`.
 
 Each proof is a self-contained script that resets listener `ariel`'s state, calls the API, verifies PostgreSQL via `docker compose exec -T db psql` (no native PostgreSQL driver) and writes its Markdown evidence to `docs/pruebas/` (full spec in [`docs/contratos.md`](docs/contratos.md#13-escenarios-de-prueba-y-evidencia)):
 
