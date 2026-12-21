@@ -90,6 +90,8 @@ Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_
 
 No hay `GET /cowork/state`. El estado compartido es `GET /api/library`.
 
+`api` y `mcp` exponen además `GET /health`, fuera de `/api/*`. Responde `200` con `{"status": "ok"}` cuando el proceso está listo. Es operativo (Docker Compose y los scripts de prueba); la webapp no lo usa.
+
 Las tres lecturas nuevas (`albums`, `albums/{album_id}` y `agent-status`) las define [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-journey-utn/issues/13). Son de solo lectura: no pasan por el agente ni modifican nada, así que no son Botones ciegos.
 
 ### `GET /api/listeners`
