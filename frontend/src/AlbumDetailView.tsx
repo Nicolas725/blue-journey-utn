@@ -2,17 +2,19 @@ import { AlbumCover } from './AlbumCover'
 import { fetchAlbum, type Album, type AlbumDetail } from './api'
 import { InLibraryBadge } from './InLibraryBadge'
 import { LoadError } from './LoadError'
+import { SelectAlbum, type Selection } from './SelectAlbum'
 import { useLoaded } from './useLoaded'
 
 type Props = {
   listenerId: string
   albumId: string
   isInLibrary: (album: Album) => boolean
+  selection: Selection
   onClose: () => void
 }
 
 /** La ficha de un álbum. Se monta con `key={albumId}`. */
-export function AlbumDetailView({ listenerId, albumId, isInLibrary, onClose }: Props) {
+export function AlbumDetailView({ listenerId, albumId, isInLibrary, selection, onClose }: Props) {
   const { data: album, failed, reload } = useLoaded(() => fetchAlbum(listenerId, albumId))
 
   return (
@@ -29,7 +31,7 @@ export function AlbumDetailView({ listenerId, albumId, isInLibrary, onClose }: P
       {failed ? (
         <LoadError message="No pudimos cargar la ficha del álbum. Probá de nuevo." onRetry={reload} />
       ) : album ? (
-        <Sheet album={album} inLibrary={isInLibrary(album)} />
+        <Sheet album={album} inLibrary={isInLibrary(album)} selection={selection} />
       ) : (
         <p className="text-muted">Cargando…</p>
       )}
@@ -37,7 +39,9 @@ export function AlbumDetailView({ listenerId, albumId, isInLibrary, onClose }: P
   )
 }
 
-function Sheet({ album, inLibrary }: { album: AlbumDetail; inLibrary: boolean }) {
+type SheetProps = { album: AlbumDetail; inLibrary: boolean; selection: Selection }
+
+function Sheet({ album, inLibrary, selection }: SheetProps) {
   return (
     <article aria-labelledby="album-title" className="rounded-xl bg-white p-5 shadow-sm">
       <div className="flex flex-wrap gap-5">
@@ -62,6 +66,9 @@ function Sheet({ album, inLibrary }: { album: AlbumDetail; inLibrary: boolean })
             {inLibrary && <InLibraryBadge />}
           </div>
           <p className="mt-3">{album.summary}</p>
+          <div className="mt-3">
+            <SelectAlbum album={album} selection={selection} />
+          </div>
         </div>
       </div>
       <h3 id="musicians-title" className="mt-5 font-bold">

@@ -5,6 +5,7 @@ import { fetchListeners } from './api'
 import { ListenerSelector } from './ListenerSelector'
 import { ListenerWorkspace } from './ListenerWorkspace'
 import { LoadError } from './LoadError'
+import { useAgentStatus } from './useAgentStatus'
 import { useLoaded } from './useLoaded'
 import { ViewTabs, type View } from './ViewTabs'
 
@@ -14,6 +15,7 @@ export function App() {
   const [listenerId, setListenerId] = useState<string | null>(null)
   const listener = listeners.find(({ id }) => id === listenerId)
 
+  const agentStatus = useAgentStatus()
   const [view, setView] = useState<View>('catalog')
   const [openAlbumId, setOpenAlbumId] = useState<string | null>(null)
   const closeAlbum = () => setOpenAlbumId(null)
@@ -31,7 +33,7 @@ export function App() {
           {listener && <ViewTabs view={view} onSelect={goTo} />}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-          <AgentStatus />
+          <AgentStatus enabled={agentStatus.enabled} />
           <ListenerSelector listeners={listeners} selectedId={listenerId} onSelect={setListenerId} />
         </div>
       </header>
@@ -53,6 +55,7 @@ export function App() {
                 openAlbumId={openAlbumId}
                 onOpenAlbum={setOpenAlbumId}
                 onCloseAlbum={closeAlbum}
+                onMcpDisabled={agentStatus.refresh}
               />
             </div>
           </>

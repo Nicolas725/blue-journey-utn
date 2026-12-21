@@ -28,6 +28,16 @@ export const server = setupServer(
     return listenerId ? HttpResponse.json({ library: libraryFor(listenerId) }) : unknownListener()
   }),
   http.get('/api/agent-status', () => HttpResponse.json({ mcp_enabled: true })),
+  http.post('/cowork/intent', ({ request }) =>
+    request.headers.get('X-Listener-Id')
+      ? HttpResponse.json({
+          response_type: 'no_skill',
+          trace_id: '6f1c2f0e-5d5b-4c8e-9a53-0d7c1b2a3f44',
+          cause: 'none',
+          message: 'No entendí qué querés hacer con tu selección. Probá con «recomendame…», «agregá…» o «quitá…».',
+        })
+      : unknownListener(),
+  ),
 )
 
 /** Lo que responde la API a todo pedido protegido sin un Oyente válido. */
