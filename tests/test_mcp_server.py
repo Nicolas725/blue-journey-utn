@@ -18,3 +18,9 @@ def test_mcp_clients_connect_over_streamable_http(mcp_url: str) -> None:
             return client.is_connected()
 
     assert asyncio.run(connect())
+
+
+def test_health_answers_503_when_the_agent_is_switched_off(disabled_mcp_url: str) -> None:
+    response = httpx.get(f"{disabled_mcp_url}/health")
+    assert response.status_code == 503
+    assert response.json() == {"status": "disabled"}

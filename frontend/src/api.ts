@@ -7,3 +7,10 @@ export async function fetchListeners(): Promise<Listener[]> {
   const body: { listeners: Listener[] } = await response.json()
   return body.listeners
 }
+
+export async function fetchMcpEnabled(): Promise<boolean> {
+  const response = await fetch('/api/agent-status')
+  if (!response.ok) throw new Error(`GET /api/agent-status respondió ${response.status}`)
+  const body: { mcp_enabled: boolean } = await response.json()
+  return body.mcp_enabled
+}

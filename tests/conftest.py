@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -65,23 +66,37 @@ def admin(test_database: None) -> Iterator[psycopg.Connection]:
 @pytest.fixture(scope="session")
 def mcp_url(test_database: None) -> Iterator[str]:
     """Levanta el servidor MCP real, en su propio proceso y conectado a la base de pruebas."""
-    url = "http://127.0.0.1:8001"
-    process = subprocess.Popen([sys.executable, "-m", "app.mcp_server"])
+    with mcp_process(port=8001, enabled="true") as url:
+        yield url
+
+
+@pytest.fixture(scope="session")
+def disabled_mcp_url(test_database: None) -> Iterator[str]:
+    """Otro servidor MCP real, vivo pero apagado con `MCP_ENABLED=false`."""
+    with mcp_process(port=8002, enabled="false") as url:
+        yield url
+
+
+@contextmanager
+def mcp_process(port: int, enabled: str) -> Iterator[str]:
+    url = f"http://127.0.0.1:{port}"
+    environment = {**os.environ, "MCP_LISTEN_PORT": str(port), "MCP_ENABLED": enabled}
+    process = subprocess.Popen([sys.executable, "-m", "app.mcp_server"], env=environment)
     try:
-        wait_until_healthy(url, process)
+        wait_until_it_answers(url, process)
         yield url
     finally:
         process.terminate()
         process.wait(timeout=10)
 
 
-def wait_until_healthy(url: str, process: subprocess.Popen, timeout_seconds: float = 15) -> None:
+def wait_until_it_answers(url: str, process: subprocess.Popen, timeout_seconds: float = 15) -> None:
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         assert process.poll() is None, "El servidor MCP terminó antes de responder"
         try:
-            if httpx.get(f"{url}/health", timeout=1).is_success:
-                return
+            httpx.get(f"{url}/health", timeout=1)
+            return
         except httpx.TransportError:
             pass
         time.sleep(0.1)

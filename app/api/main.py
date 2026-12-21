@@ -4,9 +4,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import listeners
-from app.api.database import create_pool
+from app.api import agent_status, listeners
 from app.contracts.health import Health
+from app.database import create_pool
 
 
 @asynccontextmanager
@@ -18,6 +18,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Blue Journey", lifespan=lifespan)
 app.include_router(listeners.router)
+app.include_router(agent_status.router)
 
 
 @app.get("/health")

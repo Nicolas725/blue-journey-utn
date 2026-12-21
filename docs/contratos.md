@@ -90,7 +90,7 @@ Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_
 
 No hay `GET /cowork/state`. El estado compartido es `GET /api/library`.
 
-`api` y `mcp` exponen además `GET /health`, fuera de `/api/*`. Responde `200` con `{"status": "ok"}` cuando el proceso está listo. Es operativo (Docker Compose y los scripts de prueba); la webapp no lo usa.
+`api` y `mcp` exponen además `GET /health`, fuera de `/api/*`. Responde `200` con `{"status": "ok"}` cuando el proceso está listo. Con `MCP_ENABLED=false`, el de `mcp` responde `503` con `{"status": "disabled"}`. Es operativo (Docker Compose y los scripts de prueba); la webapp no lo usa.
 
 Las tres lecturas nuevas (`albums`, `albums/{album_id}` y `agent-status`) las define [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-journey-utn/issues/13). Son de solo lectura: no pasan por el agente ni modifican nada, así que no son Botones ciegos.
 
@@ -157,8 +157,8 @@ Tiene los mismos campos que un elemento de la lista, más el resumen y los músi
 { "mcp_enabled": true }
 ```
 
-- FastAPI consulta el `/health` del MCP, con el mismo chequeo que hace antes de `/cowork/*`.
-- La webapp lo pide al cargar, cada 10 s y después de cada `503 mcp_disabled`. Con esa respuesta muestra "Agente encendido" o "Agente apagado · solo lectura".
+- FastAPI consulta el `/health` del MCP con un timeout de 1 s, con el mismo chequeo que hace antes de `/cowork/*`. Si no responde `200`, `mcp_enabled` es `false`.
+- La webapp lo pide al cargar, cada 10 s y después de cada `503 mcp_disabled`. Con esa respuesta muestra "Agente encendido" o "Agente apagado · solo lectura". Si la API no contesta, también muestra "Agente apagado · solo lectura".
 - Es solo un indicador. Los botones de la webapp **no** se deshabilitan con el MCP apagado: se pueden tocar, `/cowork/*` responde `503 mcp_disabled` y la webapp muestra el mensaje. Así la Prueba 1 también se ve en pantalla.
 
 ## 4. `POST /cowork/intent`
@@ -400,7 +400,7 @@ Todos los errores siguen la forma de `HTTPException` de FastAPI:
 ## 10. Auditoría: `log_event`, `audit_log` y `audit_trace.jsonl`
 
 - **Fuente de verdad:** la tabla `audit_log`. FastAPI registra sus eventos con la Tool MCP `log_event` y además en el log del servidor, con `trace_id`.
-- **Entrada de `log_event`:** `{trace_id, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail}`. `id` y `ts` los pone la base.
+- **Entrada de `log_event`:** `{trace_id, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail}`. `id` y `ts` los pone la base. Solo `trace_id` (UUID v4) y `stage` son obligatorios; `stage` es una de las etapas de abajo, salvo `MCP_DISABLED`, y no se aceptan otros campos.
 - **Qué va en `detail`:** lo que no tiene columna propia, como `selected_ids`, `json_patch`, `skill_version`, `human_intent`, `cause`, `reason`, el proveedor LLM y el Hard Stop activado.
 - **Exportación:** el script `export_audit_trace.py` vuelca `docs/pruebas/audit_trace.jsonl`, una línea por fila, con los campos que no tienen dato en `null`:
 
