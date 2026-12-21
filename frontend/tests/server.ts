@@ -13,6 +13,7 @@ export const server = setupServer(
       ],
     }),
   ),
+  http.get('/api/agent-status', () => HttpResponse.json({ mcp_enabled: true })),
 )
 
 /** Todos los pedidos que salieron de la webapp durante el test. */

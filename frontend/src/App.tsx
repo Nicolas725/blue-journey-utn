@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { AgentStatus } from './AgentStatus'
 import { fetchListeners, type Listener } from './api'
 import { ListenerSelector } from './ListenerSelector'
 
@@ -20,7 +21,10 @@ export function App() {
     <div className="flex min-h-screen flex-col">
       <header className="flex items-center justify-between gap-4 bg-navy px-5 py-2.5 text-white">
         <span className="text-lg font-extrabold tracking-wide">Blue Journey</span>
-        <ListenerSelector listeners={listeners} selectedId={listenerId} onSelect={setListenerId} />
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          <AgentStatus />
+          <ListenerSelector listeners={listeners} selectedId={listenerId} onSelect={setListenerId} />
+        </div>
       </header>
       <main className="flex-1 px-6 py-5">
         {loadFailed ? (
