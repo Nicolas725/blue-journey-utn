@@ -40,6 +40,8 @@ services:
     command: python -m app.mcp_server
     environment:
       DATABASE_URL_MCP: postgresql://bj_mcp:${BJ_MCP_PASSWORD:-bj_mcp}@db:5432/blue_journey
+      # Con `false`, /health responde 503 y se rechaza toda Tool: el contenedor figura como `unhealthy`.
+      MCP_ENABLED: ${MCP_ENABLED:-true}
     ports:
       - "127.0.0.1:${MCP_PORT:-8001}:8001"
     healthcheck:
@@ -53,6 +55,7 @@ services:
     command: uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
     environment:
       DATABASE_URL_API: postgresql://bj_api:${BJ_API_PASSWORD:-bj_api}@db:5432/blue_journey
+      MCP_URL: http://mcp:8001
       # Solo para el seed (`python -m app.seed`). La API nunca la usa.
       DATABASE_URL_ADMIN: postgresql://bj_admin:${BJ_ADMIN_PASSWORD:-bj_admin}@db:5432/blue_journey
       WATCHFILES_FORCE_POLLING: ${WATCHFILES_FORCE_POLLING:-true}
@@ -74,6 +77,8 @@ services:
       DATABASE_URL_ADMIN: postgresql://bj_admin:${BJ_ADMIN_PASSWORD:-bj_admin}@db:5432/blue_journey_test
       DATABASE_URL_MCP: postgresql://bj_mcp:${BJ_MCP_PASSWORD:-bj_mcp}@db:5432/blue_journey_test
       DATABASE_URL_API: postgresql://bj_api:${BJ_API_PASSWORD:-bj_api}@db:5432/blue_journey_test
+      # El MCP que levanta la suite (fixture `mcp_url`).
+      MCP_URL: http://127.0.0.1:8001
 
 volumes:
   db-data:
