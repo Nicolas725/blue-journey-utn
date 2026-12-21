@@ -22,3 +22,19 @@ class AlbumsResponse(BaseModel):
     """`GET /api/albums`"""
 
     albums: list[Album]
+
+
+class AlbumMusician(BaseModel):
+    """Un músico en un álbum. Quien cumple dos roles aparece una vez por cada uno."""
+
+    name: str
+    role: Literal["leader", "sideman", "producer"]
+    instrument: str
+
+
+class AlbumDetail(Album):
+    """`GET /api/albums/{album_id}`: la ficha."""
+
+    summary: str
+    musicians: list[AlbumMusician]
+    source_url: str

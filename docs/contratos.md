@@ -154,6 +154,8 @@ Tiene los mismos campos que un elemento de la lista, más el resumen y los músi
 }
 ```
 
+`musicians` va ordenado por `role` (`leader`, `sideman`, `producer`) y, dentro de cada rol, por `name`. Quien cumple dos roles aparece una vez por cada uno.
+
 `summary` es `albums.documentary_summary`. Los valores que lee el Oyente (`styles`, `summary`, `instrument`) van en español, como sale del seed. Los que son identificadores (`family`, `role`) van en inglés.
 
 ### `GET /api/agent-status`: el indicador del agente
