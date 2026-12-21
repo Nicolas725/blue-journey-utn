@@ -1,17 +1,10 @@
 import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, test } from 'vitest'
 
 import { App } from '../src/App'
+import { chooseListener } from './actions'
 import { requests, server } from './server'
-
-async function chooseListener(name: string) {
-  const user = userEvent.setup()
-  await screen.findByRole('option', { name })
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Oyente' }), name)
-  return user
-}
 
 const cards = async () => within(await screen.findByRole('list', { name: 'Catálogo' })).getAllByRole('listitem')
 
