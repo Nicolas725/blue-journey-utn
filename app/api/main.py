@@ -5,8 +5,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api import listeners
-from app.api.database import create_pool
 from app.contracts.health import Health
+from app.database import create_pool
 
 
 @asynccontextmanager
