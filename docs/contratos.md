@@ -652,6 +652,7 @@ Ejecuta los 5 casos de enrutamiento contra `POST /cowork/intent` y verifica en `
 3. **`remove_from_library`:** `current_view: "personal_library"`, `selected_ids: ["folk-singer-1964"]`, `human_intent: "quitá los discos seleccionados de mi biblioteca"` → `200 proposal`, `SKILL_LOADED = remove_from_library`, y 0 cambios en `personal_library`.
 4. **`no_skill` (`cause: "none"`):** texto sin disparadores (ej. `"hola, ¿cómo andás?"`) → `200 no_skill`, `ROUTER_NO_SKILL` con `cause: "none"` y cero `SKILL_LOADED`.
 5. **`no_skill` (`cause: "ambiguous"`):** en `catalog`, combinando disparadores de dos skills (ej. `"recomendame y agregá a mi biblioteca"`) → `200 no_skill`, `ROUTER_NO_SKILL` con `cause: "ambiguous"` y cero `SKILL_LOADED`.
+6. **Resources filtrados:** leer `bluejourney://album/{album_id}/candidates` directo del servidor MCP para la selección del caso 1 y para otra (`folk-singer-1964`): todos los caminos salen del álbum pedido, cada selección trae candidatos que la otra no trae, y la `evidence` del caso 1 es, camino por camino, la del Resource de `kind-of-blue-1959`.
 
 ### Prueba 3 — Freno HITL con diff exacto y JSON Patch (`proof_3_hitl_diff_patch.py`)
 
