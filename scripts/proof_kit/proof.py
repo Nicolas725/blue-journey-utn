@@ -17,7 +17,7 @@ from app.contracts.listeners import INITIAL_LIBRARY
 from proof_kit.output import EVIDENCE_DIR, Output, as_json, markdown_table, use_utf8_console
 from proof_kit.report import Report
 from proof_kit.snapshot import Row, Table, changed_rows, snapshot_query
-from proof_kit.stack import Service, Stack, StackError
+from proof_kit.stack import INTERRUPTIONS, Service, Stack, StackError
 
 # El Oyente de todas las pruebas.
 LISTENER = "ariel"
@@ -281,8 +281,9 @@ def run_proof(steps: Callable[[Proof], None], *, title: str, evidence: str, intr
     except Exception as error:
         report_error(report, output, error)
     finally:
-        # Desde acá, otro Ctrl+C no puede dejar los servicios a medio restaurar.
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        # Desde acá, otra interrupción no puede dejar los servicios a medio restaurar.
+        for number in INTERRUPTIONS:
+            signal.signal(number, signal.SIG_IGN)
         try:
             proof.restore()
         except CheckFailed:
@@ -305,9 +306,8 @@ def report_error(report: Report, output: Output, error: Exception) -> None:
 
 def stop_like_ctrl_c() -> None:
     """Un cierre pedido desde afuera también restaura los servicios."""
-    for name in ("SIGTERM", "SIGBREAK"):
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), signal.default_int_handler)
+    for number in INTERRUPTIONS:
+        signal.signal(number, signal.default_int_handler)
 
 
 def body_block(response: httpx.Response, max_lines: int) -> str:

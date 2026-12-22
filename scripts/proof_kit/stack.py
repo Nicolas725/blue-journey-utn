@@ -2,10 +2,12 @@
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -18,7 +20,10 @@ Service = Literal["api", "mcp"]
 CONTAINER_PORTS: dict[Service, int] = {"api": 8000, "mcp": 8001}
 HEALTH_TIMEOUT_SECONDS = 15
 
-# En su propio grupo, Ctrl+C le llega al script pero no corta un `docker compose` a la mitad.
+# Ctrl+C y los cierres pedidos desde afuera. `SIGBREAK` existe solo en Windows.
+INTERRUPTIONS = [getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGBREAK") if hasattr(signal, name)]
+
+# En su propio grupo, Ctrl+C le llega al script pero no a `docker compose`.
 OWN_PROCESS_GROUP: dict[str, Any] = (
     {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {"process_group": 0}
 )
@@ -26,6 +31,25 @@ OWN_PROCESS_GROUP: dict[str, Any] = (
 
 class StackError(Exception):
     """Docker Compose, la base o un servicio no hicieron lo que se les pidió."""
+
+
+@contextmanager
+def interruptions_on_hold() -> Iterator[None]:
+    """Una interrupción espera a que termine el bloque.
+
+    `subprocess.run` mata al proceso si lo interrumpen, y un contenedor recreado a medias no se puede restaurar.
+    """
+    received: list[int] = []
+    # Las que ya se ignoran siguen así: es lo que hace `run_proof` mientras restaura.
+    held = [number for number in INTERRUPTIONS if signal.getsignal(number) is not signal.SIG_IGN]
+    previous = {number: signal.signal(number, lambda number, _: received.append(number)) for number in held}
+    try:
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+    if received:
+        raise KeyboardInterrupt
 
 
 class Stack:
@@ -39,17 +63,18 @@ class Stack:
     def compose(self, *arguments: str, stdin: str | None = None, **overrides: str) -> str:
         """Los `overrides` viajan solo en el entorno de este proceso, donde le ganan a `.env`."""
         try:
-            result = subprocess.run(
-                ["docker", "compose", *arguments],
-                cwd=ROOT,
-                env={**os.environ, **overrides},
-                input=stdin,
-                stdin=subprocess.DEVNULL if stdin is None else None,
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
-                **OWN_PROCESS_GROUP,
-            )
+            with interruptions_on_hold():
+                result = subprocess.run(
+                    ["docker", "compose", *arguments],
+                    cwd=ROOT,
+                    env={**os.environ, **overrides},
+                    input=stdin,
+                    stdin=subprocess.DEVNULL if stdin is None else None,
+                    capture_output=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    **OWN_PROCESS_GROUP,
+                )
         except FileNotFoundError:
             raise StackError("No se encontró `docker`. Instalá Docker Desktop y volvé a probar.") from None
         if result.returncode != 0:
