@@ -605,9 +605,15 @@ Resuelve [Definir los escenarios de prueba](https://github.com/Nicolas725/blue-j
   - `scripts/proof_4_traceability_fallback.py`
   - `scripts/export_audit_trace.py` (vuelca `audit_log` a `docs/pruebas/audit_trace.jsonl`)
   - `scripts/run_all_proofs.py` (opcional: ejecuta los 4 scripts en secuencia y corta si alguno falla)
+  - `scripts/proof_kit/`: lo que comparten las 4 pruebas (preparación y reseteo, pedidos, consultas, servicios, reporte y veredicto)
 - **Ejecución nativa sin driver de PostgreSQL:** corren con `uv run python scripts/<script>.py` fuera de Docker ([ADR 0002](adr/0002-mcp-proceso-aparte-unico-escritor.md)). Usan `httpx` para llamar a la API, `jsonpatch` para verificar parches y `docker compose exec -T db psql` para comprobar la base.
 - **Oyente y aislamiento de estado:** los 4 scripts actúan como el Oyente `ariel` (`X-Listener-Id: ariel`). Cada script es autocontenido y puede correr solo o en cualquier orden: al arrancar resetea únicamente la `personal_library` (a `kind-of-blue-1959` y `folk-singer-1964`) y las `proposals` de `ariel` vía `docker compose exec -T db psql`, sin borrar `audit_log`; las verificaciones de auditoría filtran por los `trace_id` de la propia corrida.
 - **Overrides temporales en Docker Compose sin tocar `.env`:** `docker-compose.yml` declara defaults sobreescribibles (`MCP_ENABLED: ${MCP_ENABLED:-true}`, `DEMO_MODE: ${DEMO_MODE:-0}`, `FALLBACK_CHAIN: ${FALLBACK_CHAIN:-groq,openrouter,huggingface,ollama}`, `TURN_TIMEOUT_SECONDS: ${TURN_TIMEOUT_SECONDS:-60}`), y también los demás Hard Stops: `MAX_LLM_CALLS` (2), `LLM_TIMEOUT_SECONDS` (20), `MAX_OUTPUT_TOKENS` (1500) y `MAX_CANDIDATES` (8). Cuando un script necesita cambiar una variable, recrea solo el servicio afectado pasando el override en el entorno del subproceso (`docker compose up -d --force-recreate --no-deps mcp` o `api`), espera a `/health` (hasta 15 s) y restaura la configuración normal en un bloque `finally`. Ningún script modifica `.env`.
+- **Con qué servicios habla cada prueba:** los del proyecto y los puertos que elige Docker Compose, con las variables de la terminal primero y `.env` después. Al arrancar, el script deja `mcp` y `api` con esa configuración (no recrea lo que ya la tiene), así también se recupera de una corrida anterior que murió sin restaurar. Restaurar es volver a esa misma configuración, también después de una aserción fallida o de Ctrl+C.
+- **La primera aserción que falla corta la prueba:** lo que sigue dependería de un estado que no es el esperado. El script restaura los servicios, escribe el reporte con `FALLIDA` y sale con código distinto de `0`.
+- **0 filas modificadas:** se comparan las tablas enteras, de todos los Oyentes, con el `xmin` de cada fila. Así se ve hasta un `UPDATE` que deja los mismos valores.
+- **Cuota gratuita del proveedor LLM:** antes de cada vuelta que usa el modelo de verdad, el script espera hasta que pasen 60 s desde la última respuesta del modelo registrada en `audit_log`. `PROOF_LLM_PAUSE_SECONDS` cambia esa pausa (`0` si tu proveedor no la necesita).
+- **Sin secretos:** lo que va a la consola y a los archivos pasa por un único punto (`Output`), que oculta los valores de las claves configuradas y los patrones de la auditoría anti-leak.
 - **Mocks de fallo bajo `DEMO_MODE=1`:** en `api` se habilitan dos endpoints de prueba solo cuando `DEMO_MODE=1`:
   - `POST /mock-llm/v1/chat/completions` (proveedor `mock429`): responde siempre `429` con `retry-after: 30` y `{"error": {"message": "simulated rate limit", "type": "rate_limit_exceeded"}}`.
   - `POST /mock-slow/v1/chat/completions` (proveedor `mockslow`): tarda 5 s más que `LLM_TIMEOUT_SECONDS`. Con un `TURN_TIMEOUT_SECONDS` menor provoca `503 time_limit`; si no, provoca la rotación por timeout.
@@ -621,9 +627,11 @@ Valida las dos capas de defensa pedidas por la consigna: proceso MCP detenido (d
 2. **Apagado por detención (`docker compose stop mcp`):**
    - `GET /api/agent-status` → `{"mcp_enabled": false}`.
    - Lecturas vivas: `GET /api/library` y `GET /api/albums` responden `200`.
-   - `POST /cowork/intent` (pedido de Recomendación y pedido de agregar con el `human_intent` fijo `"agregá los discos seleccionados a mi biblioteca"`) y `POST /cowork/approve` sobre la Propuesta pendiente responden `503` con `detail.reason == "mcp_disabled"`.
+   - `POST /cowork/intent` (pedido de Recomendación, y pedidos de agregar y de quitar con el `human_intent` fijo de la webapp, §12) y `POST /cowork/approve` sobre la Propuesta pendiente responden `503` con `detail.reason == "mcp_disabled"`.
    - Snapshot posterior en `psql`: 0 filas modificadas en `personal_library` y `proposals`.
-3. **Apagado lógico (`MCP_ENABLED=false`):** recrear `mcp` con `MCP_ENABLED=false`; verificar `GET /api/agent-status` → `{"mcp_enabled": false}`, `POST /cowork/intent` → `503 mcp_disabled`, y que mutaciones REST directas (`POST` / `DELETE /api/library`) devuelvan `405` o `404` (sin Botones ciegos).
+3. **Apagado lógico (`MCP_ENABLED=false`):** recrear `mcp` con `MCP_ENABLED=false` y repetir todas las verificaciones del paso 2. Además:
+   - una Tool llamada directo al servidor MCP, sin pasar por la API, se rechaza;
+   - las mutaciones REST directas (`POST` / `DELETE /api/library`) devuelven `405` o `404` (sin Botones ciegos).
 4. **Restauración (`finally`):** levantar `mcp` con `MCP_ENABLED=true` y confirmar `GET /api/agent-status` → `{"mcp_enabled": true}`.
 
 ### Prueba 2 — Selección contextual y carga dinámica de skill (`proof_2_contextual_skills.py`)
@@ -662,5 +670,6 @@ Verifica los 3 flujos HITL (alta aprobada, alta cancelada y baja aprobada) y 2 r
   - `docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md`
   - `docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md`
 - Cada `.md` sigue la estructura del solucionario del Filtro Gandalf: fecha/hora de corrida, payloads y respuestas JSON reales (sin secretos), verificación de `psql` y veredicto explícito (`APROBADA` / `FALLIDA`). Si falla alguna aserción, el script igualmente deja constancia y sale con código distinto de `0`.
+- Cada corrida reescribe su reporte. Se versiona solo la evidencia de una corrida completa de las 4 pruebas, nunca la de una corrida suelta.
 - `docs/pruebas/` contiene únicamente estos 4 `.md` y `docs/pruebas/audit_trace.jsonl` (no existe `docs/pruebas/img/`). Las capturas de la webapp son opcionales y, si se incluyen en el informe, viven en `docs/entregas/entrega_2/informe/img/`.
 

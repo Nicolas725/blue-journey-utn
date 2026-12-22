@@ -32,3 +32,5 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Lo que comparten las pruebas de `scripts/` se importa igual que desde los scripts.
+pythonpath = ["scripts"]

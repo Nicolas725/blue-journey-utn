@@ -5,6 +5,9 @@ from pydantic import BaseModel
 
 ListenerLevel = Literal["beginner", "intermediate"]
 
+# La Biblioteca personal con la que arrancan todos los Oyentes. También es a la que vuelven las pruebas.
+INITIAL_LIBRARY = ["kind-of-blue-1959", "folk-singer-1964"]
+
 
 class Listener(BaseModel):
     """Un Oyente, como lo ve el Selector de Oyente."""
