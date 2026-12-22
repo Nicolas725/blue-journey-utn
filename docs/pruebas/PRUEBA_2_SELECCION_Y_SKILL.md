@@ -2,7 +2,7 @@
 
 > Lo generó `scripts/proof_2_contextual_skills.py` contra los servicios reales. No se edita a mano.
 
-- **Fecha y hora:** 21/12/2026 23:23:26 (UTC-0300)
+- **Fecha y hora:** 22/12/2026 00:09:13 (UTC-0300)
 - **Veredicto:** **APROBADA**
 
 ## Preparación
@@ -32,14 +32,14 @@ Respuesta: `HTTP 200`
 ```json
 {
   "response_type": "recommendations",
-  "trace_id": "f67b56b9-f4e9-45be-bc94-eebcfa532208",
+  "trace_id": "fd745ac9-a9e2-4028-bb1a-873fa343c926",
   "skill": "recommend_albums",
   "recommendations": [
     {
       "album_id": "a-love-supreme-1965",
       "title": "A Love Supreme",
       "artist": "John Coltrane",
-      "explanation": "John Coltrane tocó el saxo tenor en Kind of Blue y luego llevó el modal a otro nivel como líder en A Love Supreme. Es un disco que sigue la misma línea modal que el que elegiste.",
+      "explanation": "John Coltrane tocó el saxo tenor en Kind of Blue y, años después, lideró A Love Supreme, un disco modal que profundiza ese estilo. La relación documental muestra cómo el enfoque modal se expandió en su carrera.",
       "evidence": [
         {
           "connection_type": "documentary_relation",
@@ -76,7 +76,7 @@ Respuesta: `HTTP 200`
       "album_id": "giant-steps-1960",
       "title": "Giant Steps",
       "artist": "John Coltrane",
-      "explanation": "Jimmy Cobb y John Coltrane, que también aparecen en Kind of Blue, también están en Giant Steps. El álbum muestra el estilo de Coltrane justo después de la sesión de Kind of Blue.",
+      "explanation": "Jimmy Cobb y John Coltrane, que también aparecieron en Kind of Blue, son los mismos músicos en Giant Steps. El disco mantiene la energía de la sesión de 1959 y ofrece un nuevo lenguaje armónico.",
       "evidence": [
         {
           "connection_type": "documentary_relation",
@@ -130,29 +130,29 @@ Respuesta: `HTTP 200`
       ]
     },
     {
-      "album_id": "mingus-ah-um-1959",
-      "title": "Mingus Ah Um",
-      "artist": "Charles Mingus",
-      "explanation": "Ambos discos fueron lanzados por Columbia en 1959. Si te gustó la producción de Kind of Blue, podrías disfrutar de la energía de Mingus en el mismo sello y año.",
+      "album_id": "sunday-at-the-village-vanguard-1961",
+      "title": "Sunday at the Village Vanguard",
+      "artist": "Bill Evans",
+      "explanation": "Bill Evans, quien tocó el piano en Kind of Blue, formó el trío que grabó Sunday at the Village Vanguard. La conexión documental destaca su salida de la banda de Miles y la creación de un sonido más íntimo y lírico.",
       "evidence": [
         {
           "connection_type": "documentary_relation",
           "evidence_path": [
             "kind-of-blue-1959",
-            "mingus-ah-um-1959"
+            "sunday-at-the-village-vanguard-1961"
           ],
-          "detail": "Los dos son de 1959, un año de obras maestras para el jazz, y salieron por Columbia.",
-          "source_url": "https://en.wikipedia.org/wiki/Charles_Mingus"
+          "detail": "Bill Evans volvió al sexteto de Miles Davis a comienzos de 1959 para grabar Kind of Blue. A fines de ese año dejó la banda y armó el trío con Scott LaFaro y Paul Motian que suena en el Village Vanguard.",
+          "source_url": "https://en.wikipedia.org/wiki/Bill_Evans"
         },
         {
-          "connection_type": "same_label",
+          "connection_type": "shared_musician",
           "evidence_path": [
             "kind-of-blue-1959",
-            "Columbia",
-            "mingus-ah-um-1959"
+            "bill-evans",
+            "sunday-at-the-village-vanguard-1961"
           ],
-          "detail": "Columbia",
-          "source_url": "https://musicbrainz.org/release-group/48ec720b-2fc2-35dd-8130-5b186c4abcbc"
+          "detail": "Bill Evans: piano en Kind of Blue; piano en Sunday at the Village Vanguard",
+          "source_url": "https://musicbrainz.org/release-group/79a8fca9-2678-3c9c-a18f-b6f715d2375d"
         }
       ]
     }
@@ -166,22 +166,22 @@ Respuesta: `HTTP 200`
 ```sql
 SELECT ts, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail
 FROM audit_log
-WHERE trace_id = 'f67b56b9-f4e9-45be-bc94-eebcfa532208'
+WHERE trace_id = 'fd745ac9-a9e2-4028-bb1a-873fa343c926'
 ORDER BY id;
 ```
 
 | ts | stage | listener_id | skill | mcp_tool | proposal_id | reviewed_by | detail |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-22T02:24:06.644065+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 3}, "current_view": "album_detail", "human_intent": "recomendame discos parecidos a este", "selected_ids": ["kind-of-blue-1959"]} |
-| 2026-12-22T02:24:06.781035+00:00 | SKILL_LOADED | ariel | recommend_albums | NULL | NULL | NULL | {"skill_version": "1.1.0"} |
-| 2026-12-22T02:24:07.689785+00:00 | RECOMMENDATIONS_DELIVERED | ariel | recommend_albums | NULL | NULL | NULL | {"album_ids": ["a-love-supreme-1965", "giant-steps-1960", "mingus-ah-um-1959"]} |
+| 2026-12-22T03:09:53.754431+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 3}, "current_view": "album_detail", "human_intent": "recomendame discos parecidos a este", "selected_ids": ["kind-of-blue-1959"]} |
+| 2026-12-22T03:09:53.889082+00:00 | SKILL_LOADED | ariel | recommend_albums | NULL | NULL | NULL | {"skill_version": "1.1.0"} |
+| 2026-12-22T03:09:55.025972+00:00 | RECOMMENDATIONS_DELIVERED | ariel | recommend_albums | NULL | NULL | NULL | {"album_ids": ["a-love-supreme-1965", "giant-steps-1960", "sunday-at-the-village-vanguard-1961"]} |
 
 - ✅ La auditoría registra la selección del Oyente
 - ✅ Hay un solo `SKILL_LOADED`, el de `recommend_albums`
 - ✅ Hay entre 1 y 3 Recomendaciones
 - ✅ Toda la evidencia de `a-love-supreme-1965` lo une con `kind-of-blue-1959`
 - ✅ Toda la evidencia de `giant-steps-1960` lo une con `kind-of-blue-1959`
-- ✅ Toda la evidencia de `mingus-ah-um-1959` lo une con `kind-of-blue-1959`
+- ✅ Toda la evidencia de `sunday-at-the-village-vanguard-1961` lo une con `kind-of-blue-1959`
 
 ```http
 GET /api/library
@@ -196,13 +196,13 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:23:28.832697Z",
+      "added_at": "2026-12-22T03:09:15.591330Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:23:28.832697Z",
+      "added_at": "2026-12-22T03:09:15.591330Z",
       "proposal_id": null
     }
   }
@@ -252,7 +252,7 @@ Respuesta: `HTTP 200`
 {
   "ui_component": "HITL_DIFF_CARD",
   "proposal": {
-    "proposal_id": "HITL-8F2A41B0",
+    "proposal_id": "HITL-5CC51AF2",
     "status": "AWAITING_HUMAN_APPROVAL",
     "human_summary": "Agregar A Love Supreme a tu Biblioteca personal.",
     "diffs": [
@@ -275,13 +275,13 @@ Respuesta: `HTTP 200`
           "title": "A Love Supreme",
           "artist": "John Coltrane",
           "added_at": null,
-          "proposal_id": "HITL-8F2A41B0"
+          "proposal_id": "HITL-5CC51AF2"
         }
       }
     ]
   },
   "response_type": "proposal",
-  "trace_id": "60bd6ca7-d671-47d8-837b-81ba267981dd",
+  "trace_id": "1ce090f4-a560-48ef-a04c-9e40af2af902",
   "skill": "add_to_library"
 }
 ```
@@ -292,15 +292,15 @@ Respuesta: `HTTP 200`
 ```sql
 SELECT ts, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail
 FROM audit_log
-WHERE trace_id = '60bd6ca7-d671-47d8-837b-81ba267981dd'
+WHERE trace_id = '1ce090f4-a560-48ef-a04c-9e40af2af902'
 ORDER BY id;
 ```
 
 | ts | stage | listener_id | skill | mcp_tool | proposal_id | reviewed_by | detail |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-22T02:25:08.033953+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 5}, "current_view": "recommendations", "human_intent": "agregá los discos seleccionados a mi biblioteca", "selected_ids": ["a-love-supreme-1965"]} |
-| 2026-12-22T02:25:08.070415+00:00 | SKILL_LOADED | ariel | add_to_library | NULL | NULL | NULL | {"skill_version": "1.0.0"} |
-| 2026-12-22T02:25:08.631991+00:00 | HITL_PROPOSAL_CREATED | ariel | add_to_library | propose_add_to_library | HITL-8F2A41B0 | NULL | {"json_patch": [{"op": "add", "path": "/library/a-love-supreme-1965", "value": {"title": "A Love Supreme", "artist": "John Coltrane", "added_at": null, "proposal_id": "HITL-8F2A41B0"}}], "selected_ids": ["a-love-supreme-1965"], "skill_version": "1.0.0"} |
+| 2026-12-22T03:10:55.311664+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 5}, "current_view": "recommendations", "human_intent": "agregá los discos seleccionados a mi biblioteca", "selected_ids": ["a-love-supreme-1965"]} |
+| 2026-12-22T03:10:55.346878+00:00 | SKILL_LOADED | ariel | add_to_library | NULL | NULL | NULL | {"skill_version": "1.0.0"} |
+| 2026-12-22T03:10:55.873273+00:00 | HITL_PROPOSAL_CREATED | ariel | add_to_library | propose_add_to_library | HITL-5CC51AF2 | NULL | {"json_patch": [{"op": "add", "path": "/library/a-love-supreme-1965", "value": {"title": "A Love Supreme", "artist": "John Coltrane", "added_at": null, "proposal_id": "HITL-5CC51AF2"}}], "selected_ids": ["a-love-supreme-1965"], "skill_version": "1.0.0"} |
 
 - ✅ La auditoría registra la selección del Oyente
 - ✅ Hay un solo `SKILL_LOADED`, el de `add_to_library`
@@ -318,8 +318,8 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| folk-singer-1964 | NULL | 2026-12-22T02:23:28.832697+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T02:23:28.832697+00:00 |
+| folk-singer-1964 | NULL | 2026-12-22T03:09:15.59133+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-22T03:09:15.59133+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -330,7 +330,7 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-8F2A41B0 | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T02:25:08.62804+00:00 | NULL | NULL |
+| HITL-5CC51AF2 | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T03:10:55.87011+00:00 | NULL | NULL |
 
 `psql`: todas las filas, de todos los Oyentes, antes y después
 
@@ -368,7 +368,7 @@ Respuesta: `HTTP 200`
 {
   "ui_component": "HITL_DIFF_CARD",
   "proposal": {
-    "proposal_id": "HITL-FB58E0D0",
+    "proposal_id": "HITL-19660B45",
     "status": "AWAITING_HUMAN_APPROVAL",
     "human_summary": "Quitar Folk Singer de tu Biblioteca personal.",
     "diffs": [
@@ -391,7 +391,7 @@ Respuesta: `HTTP 200`
     ]
   },
   "response_type": "proposal",
-  "trace_id": "bd33ef55-1d5b-48a7-9b9b-77c455bc77e2",
+  "trace_id": "dd0dafe8-830e-4e19-877e-aba164009dff",
   "skill": "remove_from_library"
 }
 ```
@@ -402,15 +402,15 @@ Respuesta: `HTTP 200`
 ```sql
 SELECT ts, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail
 FROM audit_log
-WHERE trace_id = 'bd33ef55-1d5b-48a7-9b9b-77c455bc77e2'
+WHERE trace_id = 'dd0dafe8-830e-4e19-877e-aba164009dff'
 ORDER BY id;
 ```
 
 | ts | stage | listener_id | skill | mcp_tool | proposal_id | reviewed_by | detail |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-22T02:26:08.961481+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 5}, "current_view": "personal_library", "human_intent": "quitá los discos seleccionados de mi biblioteca", "selected_ids": ["folk-singer-1964"]} |
-| 2026-12-22T02:26:09.013127+00:00 | SKILL_LOADED | ariel | remove_from_library | NULL | NULL | NULL | {"skill_version": "1.0.0"} |
-| 2026-12-22T02:26:09.497046+00:00 | HITL_PROPOSAL_CREATED | ariel | remove_from_library | propose_remove_from_library | HITL-FB58E0D0 | NULL | {"json_patch": [{"op": "remove", "path": "/library/folk-singer-1964"}], "selected_ids": ["folk-singer-1964"], "skill_version": "1.0.0"} |
+| 2026-12-22T03:11:56.187869+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 5}, "current_view": "personal_library", "human_intent": "quitá los discos seleccionados de mi biblioteca", "selected_ids": ["folk-singer-1964"]} |
+| 2026-12-22T03:11:56.226633+00:00 | SKILL_LOADED | ariel | remove_from_library | NULL | NULL | NULL | {"skill_version": "1.0.0"} |
+| 2026-12-22T03:11:56.890237+00:00 | HITL_PROPOSAL_CREATED | ariel | remove_from_library | propose_remove_from_library | HITL-19660B45 | NULL | {"json_patch": [{"op": "remove", "path": "/library/folk-singer-1964"}], "selected_ids": ["folk-singer-1964"], "skill_version": "1.0.0"} |
 
 - ✅ La auditoría registra la selección del Oyente
 - ✅ Hay un solo `SKILL_LOADED`, el de `remove_from_library`
@@ -428,8 +428,8 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| folk-singer-1964 | NULL | 2026-12-22T02:23:28.832697+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T02:23:28.832697+00:00 |
+| folk-singer-1964 | NULL | 2026-12-22T03:09:15.59133+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-22T03:09:15.59133+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -440,8 +440,8 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-8F2A41B0 | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T02:25:08.62804+00:00 | NULL | NULL |
-| HITL-FB58E0D0 | remove_from_library | AWAITING_HUMAN_APPROVAL | ["folk-singer-1964"] | 2026-12-22T02:26:09.494919+00:00 | NULL | NULL |
+| HITL-5CC51AF2 | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T03:10:55.87011+00:00 | NULL | NULL |
+| HITL-19660B45 | remove_from_library | AWAITING_HUMAN_APPROVAL | ["folk-singer-1964"] | 2026-12-22T03:11:56.888071+00:00 | NULL | NULL |
 
 `psql`: todas las filas, de todos los Oyentes, antes y después
 
@@ -478,7 +478,7 @@ Respuesta: `HTTP 200`
 ```json
 {
   "response_type": "no_skill",
-  "trace_id": "87069a98-3f9d-4de7-b940-2552ca1bbc48",
+  "trace_id": "441c1cfb-6e94-4a26-a5e2-afdfae3bea20",
   "cause": "none",
   "message": "No entendí qué querés hacer con tu selección. Probá con «recomendame…», «agregá…» o «quitá…». Se agrega desde el Catálogo, la ficha o Recomendaciones, y se quita desde Mi Biblioteca o la ficha."
 }
@@ -491,14 +491,14 @@ Respuesta: `HTTP 200`
 ```sql
 SELECT ts, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail
 FROM audit_log
-WHERE trace_id = '87069a98-3f9d-4de7-b940-2552ca1bbc48'
+WHERE trace_id = '441c1cfb-6e94-4a26-a5e2-afdfae3bea20'
 ORDER BY id;
 ```
 
 | ts | stage | listener_id | skill | mcp_tool | proposal_id | reviewed_by | detail |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-22T02:26:11.567719+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 5}, "current_view": "catalog", "human_intent": "hola, ¿cómo andás?", "selected_ids": ["kind-of-blue-1959"]} |
-| 2026-12-22T02:26:11.601432+00:00 | ROUTER_NO_SKILL | ariel | NULL | NULL | NULL | NULL | {"cause": "none"} |
+| 2026-12-22T03:11:58.805273+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 5}, "current_view": "catalog", "human_intent": "hola, ¿cómo andás?", "selected_ids": ["kind-of-blue-1959"]} |
+| 2026-12-22T03:11:58.839142+00:00 | ROUTER_NO_SKILL | ariel | NULL | NULL | NULL | NULL | {"cause": "none"} |
 
 - ✅ La auditoría registra la selección del Oyente
 - ✅ No hay ningún `SKILL_LOADED`
@@ -542,7 +542,7 @@ Respuesta: `HTTP 200`
 ```json
 {
   "response_type": "no_skill",
-  "trace_id": "f095db57-be63-4d36-9a0a-40617c5e6552",
+  "trace_id": "a84a2cda-19ca-475c-9b56-13bd9374d84d",
   "cause": "ambiguous",
   "message": "No me queda claro qué querés hacer. Probá con «recomendame…», «agregá…» o «quitá…»."
 }
@@ -555,14 +555,14 @@ Respuesta: `HTTP 200`
 ```sql
 SELECT ts, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail
 FROM audit_log
-WHERE trace_id = 'f095db57-be63-4d36-9a0a-40617c5e6552'
+WHERE trace_id = 'a84a2cda-19ca-475c-9b56-13bd9374d84d'
 ORDER BY id;
 ```
 
 | ts | stage | listener_id | skill | mcp_tool | proposal_id | reviewed_by | detail |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-22T02:26:13.313079+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 5}, "current_view": "catalog", "human_intent": "recomendame y agregá a mi biblioteca", "selected_ids": ["kind-of-blue-1959"]} |
-| 2026-12-22T02:26:13.348739+00:00 | ROUTER_NO_SKILL | ariel | NULL | NULL | NULL | NULL | {"cause": "ambiguous"} |
+| 2026-12-22T03:12:00.513936+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 5}, "current_view": "catalog", "human_intent": "recomendame y agregá a mi biblioteca", "selected_ids": ["kind-of-blue-1959"]} |
+| 2026-12-22T03:12:00.549685+00:00 | ROUTER_NO_SKILL | ariel | NULL | NULL | NULL | NULL | {"cause": "ambiguous"} |
 
 - ✅ La auditoría registra la selección del Oyente
 - ✅ No hay ningún `SKILL_LOADED`
@@ -708,6 +708,10 @@ El agente lee `bluejourney://album/{album_id}/candidates` una vez por cada álbu
 - ✅ `folk-singer-1964` trae candidatos que `kind-of-blue-1959` no trae
 - ✅ La evidencia que entregó el agente en el paso 1 es la del Resource de `kind-of-blue-1959`, camino por camino
 
+## Claves en lo que contestaron los servicios
+
+- ✅ Ninguna respuesta ni fila de la base traía una clave. Se busca antes de ocultarlas
+
 ## Veredicto: APROBADA
 
-Se cumplieron las 46 verificaciones.
+Se cumplieron las 47 verificaciones.

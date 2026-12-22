@@ -2,7 +2,7 @@
 
 > Lo generó `scripts/proof_3_hitl_diff_patch.py` contra los servicios reales. No se edita a mano.
 
-- **Fecha y hora:** 21/12/2026 23:26:14 (UTC-0300)
+- **Fecha y hora:** 22/12/2026 00:12:01 (UTC-0300)
 - **Veredicto:** **APROBADA**
 
 ## Preparación
@@ -24,13 +24,13 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     }
   }
@@ -61,7 +61,7 @@ Respuesta: `HTTP 200`
 {
   "ui_component": "HITL_DIFF_CARD",
   "proposal": {
-    "proposal_id": "HITL-88A5D256",
+    "proposal_id": "HITL-8A108FA9",
     "status": "AWAITING_HUMAN_APPROVAL",
     "human_summary": "Agregar A Love Supreme a tu Biblioteca personal.",
     "diffs": [
@@ -84,13 +84,13 @@ Respuesta: `HTTP 200`
           "title": "A Love Supreme",
           "artist": "John Coltrane",
           "added_at": null,
-          "proposal_id": "HITL-88A5D256"
+          "proposal_id": "HITL-8A108FA9"
         }
       }
     ]
   },
   "response_type": "proposal",
-  "trace_id": "ddcc251b-4296-404c-a364-a5d399bcf3c5",
+  "trace_id": "23743f6c-1f2f-45e2-b7ec-75662107a4f4",
   "skill": "add_to_library"
 }
 ```
@@ -115,8 +115,8 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| folk-singer-1964 | NULL | 2026-12-22T02:26:16.387244+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T02:26:16.387244+00:00 |
+| folk-singer-1964 | NULL | 2026-12-22T03:12:03.51229+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-22T03:12:03.51229+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -127,7 +127,7 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-88A5D256 | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T02:27:10.37431+00:00 | NULL | NULL |
+| HITL-8A108FA9 | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T03:12:57.81578+00:00 | NULL | NULL |
 
 `psql`: todas las filas, de todos los Oyentes, antes y después
 
@@ -146,7 +146,7 @@ POST /cowork/approve
 X-Listener-Id: ariel
 
 {
-  "proposal_id": "HITL-88A5D256",
+  "proposal_id": "HITL-8A108FA9",
   "approved": true,
   "reviewed_by": "ariel"
 }
@@ -157,8 +157,8 @@ Respuesta: `HTTP 200`
 ```json
 {
   "status": "COMMITTED",
-  "proposal_id": "HITL-88A5D256",
-  "trace_id": "ddcc251b-4296-404c-a364-a5d399bcf3c5",
+  "proposal_id": "HITL-8A108FA9",
+  "trace_id": "23743f6c-1f2f-45e2-b7ec-75662107a4f4",
   "json_patch": [
     {
       "op": "add",
@@ -166,8 +166,8 @@ Respuesta: `HTTP 200`
       "value": {
         "title": "A Love Supreme",
         "artist": "John Coltrane",
-        "added_at": "2026-12-22T02:27:11.535798Z",
-        "proposal_id": "HITL-88A5D256"
+        "added_at": "2026-12-22T03:12:58.879338Z",
+        "proposal_id": "HITL-8A108FA9"
       }
     }
   ]
@@ -191,20 +191,20 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "a-love-supreme-1965": {
       "title": "A Love Supreme",
       "artist": "John Coltrane",
-      "added_at": "2026-12-22T02:27:11.535798Z",
-      "proposal_id": "HITL-88A5D256"
+      "added_at": "2026-12-22T03:12:58.879338Z",
+      "proposal_id": "HITL-8A108FA9"
     }
   }
 }
@@ -220,20 +220,20 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "a-love-supreme-1965": {
       "title": "A Love Supreme",
       "artist": "John Coltrane",
-      "added_at": "2026-12-22T02:27:11.535798Z",
-      "proposal_id": "HITL-88A5D256"
+      "added_at": "2026-12-22T03:12:58.879338Z",
+      "proposal_id": "HITL-8A108FA9"
     }
   }
 }
@@ -244,12 +244,12 @@ Respuesta: `HTTP 200`
 ```sql
 SELECT id, operation_type, status, reviewed_by, resolved_at
 FROM proposals
-WHERE id = 'HITL-88A5D256';
+WHERE id = 'HITL-8A108FA9';
 ```
 
 | id | operation_type | status | reviewed_by | resolved_at |
 | --- | --- | --- | --- | --- |
-| HITL-88A5D256 | add_to_library | COMMITTED | ariel | 2026-12-22T02:27:11.535798+00:00 |
+| HITL-8A108FA9 | add_to_library | COMMITTED | ariel | 2026-12-22T03:12:58.879338+00:00 |
 
 - ✅ En la base, la Propuesta quedó `COMMITTED`
 - ✅ La resolvió `ariel`
@@ -262,7 +262,7 @@ WHERE listener_id = 'ariel' AND album_id = 'a-love-supreme-1965';
 
 | listener_id | album_id | proposal_id | added_at |
 | --- | --- | --- | --- |
-| ariel | a-love-supreme-1965 | HITL-88A5D256 | 2026-12-22T02:27:11.535798+00:00 |
+| ariel | a-love-supreme-1965 | HITL-8A108FA9 | 2026-12-22T03:12:58.879338+00:00 |
 
 - ✅ La fila nueva tiene el `proposal_id` de la Propuesta
 - ✅ El `added_at` de `COMMITTED` es la fecha real de la fila
@@ -282,20 +282,20 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "a-love-supreme-1965": {
       "title": "A Love Supreme",
       "artist": "John Coltrane",
-      "added_at": "2026-12-22T02:27:11.535798Z",
-      "proposal_id": "HITL-88A5D256"
+      "added_at": "2026-12-22T03:12:58.879338Z",
+      "proposal_id": "HITL-8A108FA9"
     }
   }
 }
@@ -325,7 +325,7 @@ Respuesta: `HTTP 200`
 {
   "ui_component": "HITL_DIFF_CARD",
   "proposal": {
-    "proposal_id": "HITL-876244BA",
+    "proposal_id": "HITL-A0FD5BF8",
     "status": "AWAITING_HUMAN_APPROVAL",
     "human_summary": "Agregar Giant Steps a tu Biblioteca personal.",
     "diffs": [
@@ -348,13 +348,13 @@ Respuesta: `HTTP 200`
           "title": "Giant Steps",
           "artist": "John Coltrane",
           "added_at": null,
-          "proposal_id": "HITL-876244BA"
+          "proposal_id": "HITL-A0FD5BF8"
         }
       }
     ]
   },
   "response_type": "proposal",
-  "trace_id": "19cab898-4cec-4760-b0f5-7ac728c797ae",
+  "trace_id": "9cace827-8a5d-4732-a426-5514ec08f737",
   "skill": "add_to_library"
 }
 ```
@@ -379,9 +379,9 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| a-love-supreme-1965 | HITL-88A5D256 | 2026-12-22T02:27:11.535798+00:00 |
-| folk-singer-1964 | NULL | 2026-12-22T02:26:16.387244+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T02:26:16.387244+00:00 |
+| a-love-supreme-1965 | HITL-8A108FA9 | 2026-12-22T03:12:58.879338+00:00 |
+| folk-singer-1964 | NULL | 2026-12-22T03:12:03.51229+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-22T03:12:03.51229+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -392,8 +392,8 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-88A5D256 | add_to_library | COMMITTED | ["a-love-supreme-1965"] | 2026-12-22T02:27:10.37431+00:00 | 2026-12-22T02:27:11.535798+00:00 | ariel |
-| HITL-876244BA | add_to_library | AWAITING_HUMAN_APPROVAL | ["giant-steps-1960"] | 2026-12-22T02:28:11.283628+00:00 | NULL | NULL |
+| HITL-8A108FA9 | add_to_library | COMMITTED | ["a-love-supreme-1965"] | 2026-12-22T03:12:57.81578+00:00 | 2026-12-22T03:12:58.879338+00:00 | ariel |
+| HITL-A0FD5BF8 | add_to_library | AWAITING_HUMAN_APPROVAL | ["giant-steps-1960"] | 2026-12-22T03:13:58.721631+00:00 | NULL | NULL |
 
 `psql`: todas las filas, de todos los Oyentes, antes y después
 
@@ -412,7 +412,7 @@ POST /cowork/approve
 X-Listener-Id: nicolas
 
 {
-  "proposal_id": "HITL-876244BA",
+  "proposal_id": "HITL-A0FD5BF8",
   "approved": true,
   "reviewed_by": "nicolas"
 }
@@ -425,7 +425,7 @@ Respuesta: `HTTP 403`
   "detail": {
     "reason": "forbidden_listener",
     "message": "Esa Propuesta es de otro Oyente: solo su dueño puede aprobarla o cancelarla.",
-    "trace_id": "19cab898-4cec-4760-b0f5-7ac728c797ae"
+    "trace_id": "9cace827-8a5d-4732-a426-5514ec08f737"
   }
 }
 ```
@@ -435,12 +435,12 @@ Respuesta: `HTTP 403`
 ```sql
 SELECT id, operation_type, status, reviewed_by, resolved_at
 FROM proposals
-WHERE id = 'HITL-876244BA';
+WHERE id = 'HITL-A0FD5BF8';
 ```
 
 | id | operation_type | status | reviewed_by | resolved_at |
 | --- | --- | --- | --- | --- |
-| HITL-876244BA | add_to_library | AWAITING_HUMAN_APPROVAL | NULL | NULL |
+| HITL-A0FD5BF8 | add_to_library | AWAITING_HUMAN_APPROVAL | NULL | NULL |
 
 - ✅ La Propuesta sigue pendiente
 
@@ -464,7 +464,7 @@ POST /cowork/approve
 X-Listener-Id: ariel
 
 {
-  "proposal_id": "HITL-876244BA",
+  "proposal_id": "HITL-A0FD5BF8",
   "approved": false,
   "reviewed_by": "ariel"
 }
@@ -475,8 +475,8 @@ Respuesta: `HTTP 200`
 ```json
 {
   "status": "CANCELLED_BY_HUMAN",
-  "proposal_id": "HITL-876244BA",
-  "trace_id": "19cab898-4cec-4760-b0f5-7ac728c797ae"
+  "proposal_id": "HITL-A0FD5BF8",
+  "trace_id": "9cace827-8a5d-4732-a426-5514ec08f737"
 }
 ```
 
@@ -486,12 +486,12 @@ Respuesta: `HTTP 200`
 ```sql
 SELECT id, operation_type, status, reviewed_by, resolved_at
 FROM proposals
-WHERE id = 'HITL-876244BA';
+WHERE id = 'HITL-A0FD5BF8';
 ```
 
 | id | operation_type | status | reviewed_by | resolved_at |
 | --- | --- | --- | --- | --- |
-| HITL-876244BA | add_to_library | CANCELLED_BY_HUMAN | ariel | 2026-12-22T02:28:14.428477+00:00 |
+| HITL-A0FD5BF8 | add_to_library | CANCELLED_BY_HUMAN | ariel | 2026-12-22T03:14:01.67553+00:00 |
 
 - ✅ En la base, la Propuesta quedó `CANCELLED_BY_HUMAN`
 - ✅ La resolvió `ariel`
@@ -521,20 +521,20 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "a-love-supreme-1965": {
       "title": "A Love Supreme",
       "artist": "John Coltrane",
-      "added_at": "2026-12-22T02:27:11.535798Z",
-      "proposal_id": "HITL-88A5D256"
+      "added_at": "2026-12-22T03:12:58.879338Z",
+      "proposal_id": "HITL-8A108FA9"
     }
   }
 }
@@ -558,20 +558,20 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "a-love-supreme-1965": {
       "title": "A Love Supreme",
       "artist": "John Coltrane",
-      "added_at": "2026-12-22T02:27:11.535798Z",
-      "proposal_id": "HITL-88A5D256"
+      "added_at": "2026-12-22T03:12:58.879338Z",
+      "proposal_id": "HITL-8A108FA9"
     }
   }
 }
@@ -601,7 +601,7 @@ Respuesta: `HTTP 200`
 {
   "ui_component": "HITL_DIFF_CARD",
   "proposal": {
-    "proposal_id": "HITL-9A234B8B",
+    "proposal_id": "HITL-F4833086",
     "status": "AWAITING_HUMAN_APPROVAL",
     "human_summary": "Quitar A Love Supreme de tu Biblioteca personal.",
     "diffs": [
@@ -624,7 +624,7 @@ Respuesta: `HTTP 200`
     ]
   },
   "response_type": "proposal",
-  "trace_id": "cac9c2b4-f96a-48c4-8f9b-31ad573fd004",
+  "trace_id": "9e2c5eb2-301f-4a9e-bba2-e42654f9fb16",
   "skill": "remove_from_library"
 }
 ```
@@ -649,9 +649,9 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| a-love-supreme-1965 | HITL-88A5D256 | 2026-12-22T02:27:11.535798+00:00 |
-| folk-singer-1964 | NULL | 2026-12-22T02:26:16.387244+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T02:26:16.387244+00:00 |
+| a-love-supreme-1965 | HITL-8A108FA9 | 2026-12-22T03:12:58.879338+00:00 |
+| folk-singer-1964 | NULL | 2026-12-22T03:12:03.51229+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-22T03:12:03.51229+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -662,9 +662,9 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-88A5D256 | add_to_library | COMMITTED | ["a-love-supreme-1965"] | 2026-12-22T02:27:10.37431+00:00 | 2026-12-22T02:27:11.535798+00:00 | ariel |
-| HITL-876244BA | add_to_library | CANCELLED_BY_HUMAN | ["giant-steps-1960"] | 2026-12-22T02:28:11.283628+00:00 | 2026-12-22T02:28:14.428477+00:00 | ariel |
-| HITL-9A234B8B | remove_from_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T02:29:12.182492+00:00 | NULL | NULL |
+| HITL-8A108FA9 | add_to_library | COMMITTED | ["a-love-supreme-1965"] | 2026-12-22T03:12:57.81578+00:00 | 2026-12-22T03:12:58.879338+00:00 | ariel |
+| HITL-A0FD5BF8 | add_to_library | CANCELLED_BY_HUMAN | ["giant-steps-1960"] | 2026-12-22T03:13:58.721631+00:00 | 2026-12-22T03:14:01.67553+00:00 | ariel |
+| HITL-F4833086 | remove_from_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T03:14:59.54728+00:00 | NULL | NULL |
 
 `psql`: todas las filas, de todos los Oyentes, antes y después
 
@@ -683,7 +683,7 @@ POST /cowork/approve
 X-Listener-Id: ariel
 
 {
-  "proposal_id": "HITL-9A234B8B",
+  "proposal_id": "HITL-F4833086",
   "approved": true,
   "reviewed_by": "ariel"
 }
@@ -694,8 +694,8 @@ Respuesta: `HTTP 200`
 ```json
 {
   "status": "COMMITTED",
-  "proposal_id": "HITL-9A234B8B",
-  "trace_id": "cac9c2b4-f96a-48c4-8f9b-31ad573fd004",
+  "proposal_id": "HITL-F4833086",
+  "trace_id": "9e2c5eb2-301f-4a9e-bba2-e42654f9fb16",
   "json_patch": [
     {
       "op": "remove",
@@ -722,13 +722,13 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     }
   }
@@ -745,13 +745,13 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:26:16.387244Z",
+      "added_at": "2026-12-22T03:12:03.512290Z",
       "proposal_id": null
     }
   }
@@ -763,12 +763,12 @@ Respuesta: `HTTP 200`
 ```sql
 SELECT id, operation_type, status, reviewed_by, resolved_at
 FROM proposals
-WHERE id = 'HITL-9A234B8B';
+WHERE id = 'HITL-F4833086';
 ```
 
 | id | operation_type | status | reviewed_by | resolved_at |
 | --- | --- | --- | --- | --- |
-| HITL-9A234B8B | remove_from_library | COMMITTED | ariel | 2026-12-22T02:29:13.279308+00:00 |
+| HITL-F4833086 | remove_from_library | COMMITTED | ariel | 2026-12-22T03:15:00.620466+00:00 |
 
 - ✅ En la base, la Propuesta quedó `COMMITTED`
 - ✅ La resolvió `ariel`
@@ -790,7 +790,7 @@ POST /cowork/approve
 X-Listener-Id: ariel
 
 {
-  "proposal_id": "HITL-88A5D256",
+  "proposal_id": "HITL-8A108FA9",
   "approved": true,
   "reviewed_by": "ariel"
 }
@@ -803,7 +803,7 @@ Respuesta: `HTTP 409`
   "detail": {
     "reason": "proposal_already_resolved",
     "message": "Esa Propuesta ya estaba resuelta: no se cambió nada más. En Mi Biblioteca ves cómo quedó.",
-    "trace_id": "ddcc251b-4296-404c-a364-a5d399bcf3c5"
+    "trace_id": "23743f6c-1f2f-45e2-b7ec-75662107a4f4"
   }
 }
 ```
@@ -825,6 +825,10 @@ SELECT xmin::text AS row_version, proposals.* FROM proposals;
 - ✅ 0 filas modificadas en `personal_library`
 - ✅ 0 filas modificadas en `proposals`
 
+## Claves en lo que contestaron los servicios
+
+- ✅ Ninguna respuesta ni fila de la base traía una clave. Se busca antes de ocultarlas
+
 ## Veredicto: APROBADA
 
-Se cumplieron las 55 verificaciones.
+Se cumplieron las 56 verificaciones.
