@@ -12,7 +12,7 @@ Repositorio de trabajo del equipo **Blue Journey** para la **Entrega 2 ("Co-Work
 
 ## Levantar el entorno
 
-Hace falta Docker Desktop, [`uv`](https://docs.astral.sh/uv/) y Node.js 22.13 o superior. El `.env` es opcional: sin él, todo arranca con los valores por defecto (para pedir Recomendaciones hace falta `GROQ_API_KEY`: copiá `.env.example`).
+Hace falta Docker Desktop, [`uv`](https://docs.astral.sh/uv/) y Node.js 22.13 o superior. El `.env` es opcional: sin él, todo arranca con los valores por defecto (para pedir Recomendaciones hace falta al menos un proveedor LLM, por ejemplo con `GROQ_API_KEY`: copiá `.env.example`).
 
 ```bash
 docker compose up -d --wait                            # db, mcp (:8001/mcp) y api (:8000)
