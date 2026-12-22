@@ -4,9 +4,9 @@ from collections.abc import Collection, Iterable
 from itertools import chain, zip_longest
 from typing import Any
 
+from app.agent.hard_stops import hard_stops
 from app.contracts.recommendations import Candidate, CandidatePath, Evidence
 
-MAX_CANDIDATES = 8
 PATHS_FOR_THE_MODEL = 3
 
 
@@ -29,7 +29,7 @@ def assemble_candidates(paths: Iterable[CandidatePath], excluded: Collection[str
         )
         for album_id, found in by_album.items()
     ]
-    return sorted(candidates, key=lambda candidate: candidate.hop)[:MAX_CANDIDATES]
+    return sorted(candidates, key=lambda candidate: candidate.hop)[: hard_stops().max_candidates]
 
 
 def taking_turns(paths: list[CandidatePath]) -> list[CandidatePath]:

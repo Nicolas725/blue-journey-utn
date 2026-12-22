@@ -56,12 +56,34 @@ services:
     environment:
       DATABASE_URL_API: postgresql://bj_api:${BJ_API_PASSWORD:-bj_api}@db:5432/blue_journey
       MCP_URL: http://mcp:8001
+      # Proveedores LLM: las claves llegan solo a este servicio. Lo vacío usa el valor de `app/agent/providers.py`.
+      FALLBACK_CHAIN: ${FALLBACK_CHAIN:-groq,openrouter,huggingface,ollama}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
-      GROQ_BASE_URL: ${GROQ_BASE_URL:-https://api.groq.com/openai/v1}
-      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_BASE_URL: ${HF_BASE_URL:-}
+      HF_MODEL: ${HF_MODEL:-}
+      # Ollama corre en tu máquina, fuera de Docker.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      # Hard Stops de cada vuelta.
+      MAX_LLM_CALLS: ${MAX_LLM_CALLS:-2}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-20}
+      TURN_TIMEOUT_SECONDS: ${TURN_TIMEOUT_SECONDS:-60}
+      MAX_OUTPUT_TOKENS: ${MAX_OUTPUT_TOKENS:-1500}
+      MAX_CANDIDATES: ${MAX_CANDIDATES:-8}
+      # Con `1` existen `mock429` y `mockslow`, los proveedores que fallan a propósito.
+      DEMO_MODE: ${DEMO_MODE:-0}
       # Solo para el seed (`python -m app.seed`). La API nunca la usa.
       DATABASE_URL_ADMIN: postgresql://bj_admin:${BJ_ADMIN_PASSWORD:-bj_admin}@db:5432/blue_journey
       WATCHFILES_FORCE_POLLING: ${WATCHFILES_FORCE_POLLING:-true}
+    extra_hosts:
+      # En Linux, `host.docker.internal` no existe si no se declara.
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     healthcheck:

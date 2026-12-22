@@ -8,6 +8,7 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, TypedDict
 
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -97,6 +98,7 @@ async def ask_model(state: AgentState, runtime: AgentRuntime) -> AgentState:
         user=json.dumps(state["model_context"], ensure_ascii=False),
         temperature=loaded.skill.temperature,
         output_model=OUTPUT_MODELS[loaded.skill.output_model],
+        record=partial(runtime.context.turn.record, skill=loaded.skill.name),
     )
     return {"raw_output": raw_output}
 

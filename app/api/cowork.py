@@ -1,5 +1,6 @@
 """La vuelta de Co-Work. Orden de los chequeos: MCP encendido, Oyente, álbumes y router."""
 
+import asyncio
 import json
 import logging
 import uuid
@@ -8,6 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.exception_handlers import http_exception_handler
 
+from app.agent.hard_stops import hard_stops
 from app.api.current_listener import find_listener
 from app.api.errors import api_error
 from app.api.mcp import McpDisabled, is_mcp_enabled
@@ -63,7 +65,19 @@ async def receive_intent(
     listener: Annotated[SeedListener, Depends(require_turn_listener)],
     intent: IntentRequest,
 ) -> IntentResponse:
-    turn = Turn(trace_id, listener, intent)
+    seconds = hard_stops().turn_timeout_seconds
+    turn = Turn(trace_id, listener, intent, time_limit=asyncio.timeout(seconds))
+    try:
+        async with turn.time_limit:
+            return await answer_intent(request, pool, turn)
+    except TimeoutError:
+        await turn.record("HARD_STOP", detail={"limit": "TURN_TIMEOUT_SECONDS", "seconds": seconds})
+        message = "El agente tardó demasiado y cortó la vuelta sin cambiar nada. Probá de nuevo."
+        raise api_error(503, "time_limit", message, trace_id) from None
+
+
+async def answer_intent(request: Request, pool: Pool, turn: Turn) -> IntentResponse:
+    intent = turn.intent
     await turn.record("INTENT_RECEIVED", detail=intent.model_dump())
     await require_known_albums(pool, turn)
 
@@ -72,7 +86,7 @@ async def receive_intent(
     if len(matches) != 1:
         cause = "ambiguous" if matches else "none"
         await turn.record("ROUTER_NO_SKILL", detail={"cause": cause})
-        return NoSkillResponse(trace_id=trace_id, cause=cause, message=NO_SKILL_MESSAGES[cause])
+        return NoSkillResponse(trace_id=turn.trace_id, cause=cause, message=NO_SKILL_MESSAGES[cause])
 
     [skill] = matches
     loaded = skills.load(skill)
