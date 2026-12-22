@@ -1,0 +1,86 @@
+"""La Propuesta: lo que el agente prepara, lo que lee el Oyente y lo que contesta (docs/contratos.md §4 y §6)."""
+
+from typing import Any, Literal, Self
+
+from pydantic import UUID4, BaseModel, ConfigDict, Field, StrictBool, model_validator
+
+from app.contracts.audit import ProposalId
+
+# El nombre de la skill que la creó. También nombra sus Tools: `propose_X` y `confirm_X`.
+OperationType = Literal["add_to_library", "remove_from_library"]
+
+# Por qué no se pudo crear o resolver una Propuesta: el `reason` de docs/contratos.md §9.
+# Es también el texto con el que las Tools del MCP rechazan el pedido.
+RejectionReason = Literal["unknown_proposal", "forbidden_listener", "proposal_already_resolved", "patch_conflict"]
+
+
+class ProposalRequest(BaseModel):
+    """La entrada de las Tools `propose_*`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    proposal_id: ProposalId
+    trace_id: UUID4
+    listener_id: str
+    skill_version: str
+    selected_ids: list[str]
+    album_ids: list[str] = Field(min_length=1)
+    human_summary: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def only_selected_albums(self) -> Self:
+        if len(set(self.album_ids)) < len(self.album_ids) or not set(self.album_ids) <= set(self.selected_ids):
+            raise ValueError("album_ids tiene que ser un subconjunto de selected_ids, sin repetir")
+        return self
+
+
+class DiffAlbum(BaseModel):
+    title: str
+    artist: str
+
+
+class Diff(BaseModel):
+    """Una fila de la tabla que lee el Oyente: un álbum y qué le pasaría."""
+
+    id: str
+    field: Literal["in_personal_library"] = "in_personal_library"
+    current_value: bool
+    proposed_value: bool
+    album: DiffAlbum
+
+
+class Proposal(BaseModel):
+    """Una Propuesta recién creada, como la ve el Oyente."""
+
+    proposal_id: ProposalId
+    status: Literal["AWAITING_HUMAN_APPROVAL"] = "AWAITING_HUMAN_APPROVAL"
+    human_summary: str
+    diffs: list[Diff]
+    json_patch: list[dict[str, Any]]
+
+
+class ProposalCard(BaseModel):
+    """Lo que el grafo le muestra al Oyente mientras espera en `human_gate`."""
+
+    ui_component: Literal["HITL_DIFF_CARD"] = "HITL_DIFF_CARD"
+    proposal: Proposal
+
+
+class ApprovalRequest(BaseModel):
+    """La decisión del Oyente: `POST /cowork/approve`"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    proposal_id: ProposalId
+    approved: StrictBool
+    reviewed_by: str
+
+
+class CancelledProposal(BaseModel):
+    status: Literal["CANCELLED_BY_HUMAN"] = "CANCELLED_BY_HUMAN"
+    proposal_id: ProposalId
+    trace_id: str
+
+
+# Con la aprobación se suma la variante `COMMITTED`, con su `json_patch`.
+ApprovalResponse = CancelledProposal

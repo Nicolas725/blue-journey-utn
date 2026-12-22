@@ -7,6 +7,7 @@ from fastapi import FastAPI
 
 from app.agent.graph import open_agent
 from app.agent.hard_stops import hard_stops
+from app.agent.library_change import ProposalRejected
 from app.agent.providers import configured_chain
 from app.api import agent_status, albums, cowork, demo_llm, library, listeners
 from app.api.mcp import McpDisabled
@@ -47,6 +48,7 @@ app.include_router(agent_status.router)
 app.include_router(cowork.router)
 app.include_router(demo_llm.router)
 app.add_exception_handler(McpDisabled, cowork.answer_mcp_disabled)
+app.add_exception_handler(ProposalRejected, cowork.answer_rejection)
 
 
 @app.get("/health")

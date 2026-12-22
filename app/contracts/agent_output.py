@@ -36,6 +36,21 @@ class AgentOutput(StrictOutput, ABC):
         """Qué tienen de malo los textos que lee el Oyente, en inglés: lo lee el modelo para corregirse."""
 
 
+class AddToLibraryOutput(AgentOutput):
+    album_ids: list[str]
+    human_summary: str
+
+    def chosen_ids(self) -> list[str]:
+        return self.album_ids
+
+    def text_errors(self) -> Iterator[str]:
+        if not self.human_summary.strip():
+            yield "human_summary is empty"
+        # PostgreSQL no lo guarda, y este texto va a `proposals`.
+        if "\0" in self.human_summary:
+            yield "human_summary has a null character"
+
+
 class RecommendationPick(StrictOutput):
     album_id: str
     explanation: str

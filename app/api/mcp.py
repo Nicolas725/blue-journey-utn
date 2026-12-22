@@ -28,14 +28,18 @@ async def is_mcp_enabled() -> bool:
 
 
 async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
-    """Llama a una Tool y devuelve su resultado. Lanza `McpDisabled` si el MCP se cayó o se apagó."""
-    return (await ask_server(lambda client: client.call_tool(name, arguments))).data
+    """Llama a una Tool y devuelve su JSON. Lanza `McpDisabled` si el MCP se cayó o se apagó."""
+    return (await ask_server(lambda client: client.call_tool(name, arguments))).structured_content
 
 
 async def read_resource(uri: str) -> Any:
     """Lee un Resource y devuelve su JSON. Lanza `McpDisabled` si el MCP se cayó o se apagó."""
     [content] = await ask_server(lambda client: client.read_resource(uri))
     return json.loads(content.text)
+
+
+async def read_albums(album_ids: list[str]) -> list[dict[str, Any]]:
+    return await asyncio.gather(*(read_resource(f"bluejourney://album/{album_id}") for album_id in album_ids))
 
 
 async def ask_server[Answer](request: Callable[[Client], Awaitable[Answer]]) -> Answer:

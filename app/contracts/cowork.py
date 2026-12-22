@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
+from app.contracts.proposals import ProposalCard
 from app.contracts.recommendations import Recommendation
 
 View = Literal["catalog", "album_detail", "personal_library", "recommendations"]
@@ -46,6 +47,14 @@ class RecommendationsResponse(BaseModel):
     recommendations: list[Recommendation]
 
 
+class ProposalResponse(ProposalCard):
+    """Un cambio preparado que espera la decisión del Oyente. Todavía no se aplicó nada."""
+
+    response_type: Literal["proposal"] = "proposal"
+    trace_id: str
+    skill: str
+
+
 AbstentionReason = Literal[
     "no_candidates", "already_in_library", "not_in_library", "llm_abstained", "validation_failed"
 ]
@@ -62,5 +71,6 @@ class AbstentionResponse(BaseModel):
 
 
 IntentResponse = Annotated[
-    NoSkillResponse | RecommendationsResponse | AbstentionResponse, Field(discriminator="response_type")
+    NoSkillResponse | RecommendationsResponse | ProposalResponse | AbstentionResponse,
+    Field(discriminator="response_type"),
 ]
