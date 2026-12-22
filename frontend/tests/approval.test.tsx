@@ -96,10 +96,11 @@ const decide = async (user: Awaited<ReturnType<typeof chooseListener>>, name: 'A
 
 const scrolledTo: Element[] = []
 beforeEach(() => {
-  // jsdom no dibuja: no tiene `scrollIntoView`.
+  // jsdom no dibuja: no tiene `scrollIntoView`. Como en Chrome, devuelve una promesa: un efecto no la puede devolver.
   scrolledTo.length = 0
   Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
     scrolledTo.push(this)
+    return Promise.resolve()
   })
 })
 

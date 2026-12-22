@@ -21,7 +21,9 @@ type Props = {
 export function LibraryView({ library, albums, newAlbumIds, selection, onOpenAlbum }: Props) {
   const firstNew = useRef<HTMLLIElement>(null)
   const firstNewId = Object.keys(library ?? {}).find((albumId) => newAlbumIds.includes(albumId))
-  useEffect(() => firstNew.current?.scrollIntoView({ block: 'center' }), [firstNewId])
+  useEffect(() => {
+    firstNew.current?.scrollIntoView({ block: 'center' })
+  }, [firstNewId])
 
   return (
     <section>
