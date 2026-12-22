@@ -219,14 +219,14 @@ test('con el agente apagado los controles siguen activos, y el 503 actualiza el 
 })
 
 test('otro error se muestra como aviso, sin volver a preguntar por el agente', async () => {
-  answerError(501, 'skill_not_implemented', 'Entendí tu pedido, pero todavía no aprendí a resolverlo.')
+  answerError(409, 'patch_conflict', 'Tu Biblioteca personal cambió. Volvé a pedirle el cambio al agente.')
   render(<App />)
   const user = await chooseListener('Ariel')
   await user.click(await select('Kind of Blue'))
   await user.type(await intentBar(), 'recomendame algo')
   await user.click(await sendButton())
 
-  expect(await (await panel()).findByRole('alert')).toHaveTextContent('todavía no aprendí a resolverlo')
+  expect(await (await panel()).findByRole('alert')).toHaveTextContent('Tu Biblioteca personal cambió')
   expect(requests.filter((request) => new URL(request.url).pathname === '/api/agent-status')).toHaveLength(1)
 })
 

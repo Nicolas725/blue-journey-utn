@@ -108,16 +108,6 @@ def test_only_the_matching_skill_is_loaded(
     assert stages(admin)[:2] == ["INTENT_RECEIVED", "SKILL_LOADED"]
 
 
-def test_a_skill_that_is_not_built_yet_says_so(api: TestClient, admin: psycopg.Connection) -> None:
-    response = ask(api, current_view="personal_library", human_intent="quitá los discos")
-
-    # Temporal: el ticket de cada skill reemplaza este 501 por su respuesta.
-    assert response.status_code == 501
-    detail = response.json()["detail"]
-    assert detail["reason"] == "skill_not_implemented"
-    assert audit(admin)[-1][:2] == (detail["trace_id"], "SKILL_LOADED")
-
-
 @pytest.mark.parametrize(
     ("view", "human_intent"),
     [

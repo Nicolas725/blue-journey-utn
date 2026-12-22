@@ -36,7 +36,9 @@ class AgentOutput(StrictOutput, ABC):
         """Qué tienen de malo los textos que lee el Oyente, en inglés: lo lee el modelo para corregirse."""
 
 
-class AddToLibraryOutput(AgentOutput):
+class LibraryChangeOutput(AgentOutput):
+    """Lo común a agregar y a quitar. Cada skill tiene su subclase: su nombre es el del esquema que recibe el modelo."""
+
     album_ids: list[str]
     human_summary: str
 
@@ -49,6 +51,14 @@ class AddToLibraryOutput(AgentOutput):
         # PostgreSQL no lo guarda, y este texto va a `proposals`.
         if "\0" in self.human_summary:
             yield "human_summary has a null character"
+
+
+class AddToLibraryOutput(LibraryChangeOutput):
+    pass
+
+
+class RemoveFromLibraryOutput(LibraryChangeOutput):
+    pass
 
 
 class RecommendationPick(StrictOutput):
