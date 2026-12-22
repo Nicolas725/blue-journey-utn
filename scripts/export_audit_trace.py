@@ -22,11 +22,12 @@ ORDER BY audit_log.ts, id
 """
 
 
-def export_audit_trace(stack: Stack, output: Output, path: Path = AUDIT_TRACE) -> int:
-    """Escribe el archivo y devuelve cuántas filas exportó."""
+def export_audit_trace(stack: Stack, output: Output, path: Path = AUDIT_TRACE) -> str:
+    """Escribe el archivo, sin claves. Devuelve el mismo texto tal como salió de la base, sin ocultar nada."""
     rows = stack.query(AUDIT_LOG)
-    output.save(path, "".join(f"{json.dumps(row, ensure_ascii=False)}\n" for row in rows))
-    return len(rows)
+    text = "".join(f"{json.dumps(row, ensure_ascii=False)}\n" for row in rows)
+    output.save(path, text)
+    return text
 
 
 def main() -> int:
@@ -38,7 +39,7 @@ def main() -> int:
     except StackError as error:
         output.say(str(error))
         return 1
-    output.say(f"docs/pruebas/{AUDIT_TRACE.name}: {exported} filas")
+    output.say(f"docs/pruebas/{AUDIT_TRACE.name}: {exported.count("\n")} filas")
     return 0
 
 

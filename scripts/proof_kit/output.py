@@ -7,13 +7,14 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from proof_kit.anti_leak import KEY_SHAPES, own_env, secret_values
+
 EVIDENCE_DIR = Path(__file__).parents[2] / "docs" / "pruebas"
 
 HIDDEN = "[OCULTO]"
 
-SECRET_VARIABLE = re.compile(r"KEY|TOKEN|SECRET", re.IGNORECASE)
-# Más amplio que lo que busca la auditoría anti-leak de la Prueba 4: ante la duda, se oculta.
-KNOWN_KEYS = re.compile(r"(?:gsk_|sk-or-|hf_)[\w.-]*|Bearer\s+[\w.~+/=-]*")
+# Además de lo que tiene forma de clave: ante la duda, se oculta.
+KEY_PREFIXES = re.compile(r"(?:gsk_|sk-or-|hf_)[\w.-]*|Bearer\s+[\w.~+/=-]*")
 # Las contraseñas de la base solo viajan en una URL. No se buscan por su valor: por defecto son el nombre del rol.
 URL_PASSWORD = re.compile(r"(://[^\s:/@]+:)[^\s/@]+(?=@)")
 
@@ -23,13 +24,16 @@ class Output:
         self._secrets: list[str] = []
 
     def hide_values_of(self, environment: Mapping[str, str]) -> None:
-        """Oculta también las claves configuradas, tengan la forma que tengan."""
-        self._secrets = secret_values(environment)
+        """Oculta también las claves configuradas y las de `.env`, tengan la forma que tengan."""
+        # Son otras que las de `environment` si la terminal define la misma variable.
+        self._secrets = [*secret_values(environment), *secret_values(own_env())]
 
     def redact(self, text: str) -> str:
         for secret in self._secrets:
             text = text.replace(secret, HIDDEN)
-        return URL_PASSWORD.sub(rf"\1{HIDDEN}", KNOWN_KEYS.sub(HIDDEN, text))
+        for shape in (*KEY_SHAPES.values(), KEY_PREFIXES):
+            text = shape.sub(HIDDEN, text)
+        return URL_PASSWORD.sub(rf"\1{HIDDEN}", text)
 
     def say(self, text: str = "") -> None:
         print(self.redact(text), flush=True)
@@ -37,13 +41,6 @@ class Output:
     def save(self, path: Path, text: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(self.redact(text), encoding="utf-8", newline="\n")
-
-
-def secret_values(environment: Mapping[str, str]) -> list[str]:
-    """Las claves que hay entre unas variables. Primero las más largas, por si una contiene a otra."""
-    # Un valor corto no es una clave, y ocultarlo rompería el reporte (`USE_KEYRING=1` taparía cada `1`).
-    values = {value for name, value in environment.items() if len(value) >= 8 and SECRET_VARIABLE.search(name)}
-    return sorted(values, key=len, reverse=True)
 
 
 def use_utf8_console() -> None:

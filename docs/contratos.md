@@ -624,6 +624,7 @@ Resuelve [Definir los escenarios de prueba](https://github.com/Nicolas725/blue-j
 - **0 filas modificadas:** se comparan las tablas enteras, de todos los Oyentes, con el `xmin` de cada fila. Así se ve hasta un `UPDATE` que deja los mismos valores.
 - **Cuota gratuita del proveedor LLM:** antes de cada vuelta que usa el modelo de verdad, el script espera hasta que pasen 60 s desde la última respuesta del modelo registrada en `audit_log`. `PROOF_LLM_PAUSE_SECONDS` cambia esa pausa (`0` si tu proveedor no la necesita).
 - **Sin secretos:** lo que va a la consola y a los archivos pasa por un único punto (`Output`), que oculta los valores de las claves configuradas y los patrones de la auditoría anti-leak.
+- **Ocultar una clave no la aprueba:** al terminar, cada prueba busca claves en lo que contestaron los servicios (las respuestas enteras, los Resources, las filas de `psql` del reporte y, en la Prueba 4, las de `audit_log`) tal como llegó, antes de ocultarlas. Si encuentra una, queda `FALLIDA` y dice en qué respuesta o archivo y en qué línea, nunca cuál es. En `docs/pruebas/` queda oculta igual. Esta verificación corre aunque otra ya haya fallado.
 - **Mocks de fallo bajo `DEMO_MODE=1`:** en `api` se habilitan dos endpoints de prueba solo cuando `DEMO_MODE=1`:
   - `POST /mock-llm/v1/chat/completions` (proveedor `mock429`): responde siempre `429` con `retry-after: 30` y `{"error": {"message": "simulated rate limit", "type": "rate_limit_exceeded"}}`.
   - `POST /mock-slow/v1/chat/completions` (proveedor `mockslow`): tarda 5 s más que `LLM_TIMEOUT_SECONDS`. Con un `TURN_TIMEOUT_SECONDS` menor provoca `503 time_limit`; si no, provoca la rotación por timeout.
@@ -674,7 +675,7 @@ Verifica los 3 flujos HITL (alta aprobada, alta cancelada y baja aprobada) y 2 r
 6. **Auditoría anti-leak automatizada:** verificar con `git ls-files` que ni `.env` ni `Credenciales/` están versionados, que `.gitignore` los excluye, que `.env.example` no le da valor a ninguna credencial y que ningún archivo en `docs/pruebas/` contiene claves (`gsk_`, `sk-or-`, `hf_`, `Bearer `).
    - **Qué es una clave expuesta:** un token con forma de clave, o el valor de una de las claves configuradas (las de `.env` y las que reciben los servicios), tenga la forma que tenga. Nombrar un prefijo en un texto no lo es.
    - **Más allá de la evidencia:** la misma búsqueda pasa por todo lo versionado y lo que `git add` agregaría. Ahí tampoco puede haber un archivo que por su nombre guarde claves (`.env.*` salvo `.env.example`, `*api-key*`, `*.pem`).
-   - **Si encuentra una,** la prueba queda `FALLIDA` e informa archivo y línea, nunca la clave. El reporte de la propia Prueba 4 se guarda antes de buscar, así también se revisa.
+   - **Si encuentra una,** la prueba queda `FALLIDA` e informa archivo y línea, nunca la clave. El reporte de la propia Prueba 4 se guarda antes de buscar, así también se revisa. Como esos archivos ya pasaron por `Output`, las filas de `audit_log` se revisan además antes de ocultarlas (ver «Ocultar una clave no la aprueba»).
 
 ### Formato de la evidencia en `docs/pruebas/`
 
