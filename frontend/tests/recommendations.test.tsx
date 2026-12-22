@@ -169,15 +169,18 @@ test('pedidas desde la ficha, la ficha se cierra para mostrarlas', async () => {
   expect(screen.queryByRole('article')).not.toBeInTheDocument()
 })
 
-test('una Abstención se muestra como aviso del panel, sin cambiar de vista ni perder la selección', async () => {
-  const message = 'No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección.'
+test.each([
+  ['no_candidates', 'No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección.'],
+  ['llm_abstained', 'Ninguno de estos discos es más blusero que el que elegiste.'],
+  ['validation_failed', 'No pude armar una respuesta que se apoye en la evidencia del Catálogo semilla. Probá de nuevo.'],
+])('una Abstención (%s) se muestra como aviso del panel, sin cambiar de vista ni perder la selección', async (reason, message) => {
   server.use(
     http.post('/cowork/intent', () =>
       HttpResponse.json({
         response_type: 'abstention',
         trace_id: '6f1c2f0e-5d5b-4c8e-9a53-0d7c1b2a3f44',
         skill: 'recommend_albums',
-        reason: 'no_candidates',
+        reason,
         message,
       }),
     ),
