@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 Family = Literal["jazz", "bridge", "blues"]
+MusicianRole = Literal["leader", "sideman", "producer"]
 
 
 class CatalogAlbum(BaseModel):
@@ -33,7 +34,7 @@ class AlbumMusician(BaseModel):
     """Un músico en un álbum. Quien cumple dos roles aparece una vez por cada uno."""
 
     name: str
-    role: Literal["leader", "sideman", "producer"]
+    role: MusicianRole
     instrument: str
 
 

@@ -5,6 +5,8 @@ Lo que no depende del tipo de Propuesta (el freno, las fallas del MCP, los permi
 """
 
 import json
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -15,10 +17,10 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
+from database_rows import audit_after_skill
 from library_change import (
     assert_patch_conflict,
     assert_there_is_no_proposal,
-    audit_after_skill,
     call_tool,
     decide,
     library_rows,
@@ -213,6 +215,18 @@ def test_approving_removes_the_albums_in_a_single_change(
     assert approval == (trace_id, "HITL_APPROVED", *who, {})
     detail = {"selected_ids": ["folk-singer-1964"], "json_patch": REMOVE_FOLK_SINGER, "skill_version": "1.0.0"}
     assert commit == (trace_id, "MCP_TOOL_COMMITTED", *who, detail)
+
+
+def test_running_the_seed_again_does_not_bring_back_a_removed_album(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    proposal_id = create_proposal(api, llm, "folk-singer-1964")["proposal"]["proposal_id"]
+    assert decide(api, proposal_id, approved=True).json()["status"] == "COMMITTED"
+    before = library_rows(admin)
+
+    subprocess.run([sys.executable, "-m", "app.seed"], check=True)
+
+    assert library_rows(admin) == before
 
 
 def test_several_albums_leave_together(api: TestClient, llm: LlmStub) -> None:

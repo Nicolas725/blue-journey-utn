@@ -184,6 +184,27 @@ def test_a_request_outside_the_contract_is_rejected(
     assert audit(admin) == []
 
 
+@pytest.mark.parametrize("character", ["\0", "\ud800"], ids=["null character", "lone surrogate"])
+@pytest.mark.parametrize("field", ["selected_ids", "current_view", "human_intent"])
+def test_a_text_that_cannot_be_stored_is_rejected(
+    api: TestClient, admin: psycopg.Connection, field: str, character: str
+) -> None:
+    """JSON los puede escribir, pero PostgreSQL no los guarda, y un sustituto suelto tampoco se puede contestar."""
+    text = f"recomendame{character} algo"
+    headers = {"X-Listener-Id": "ariel", "Content-Type": "application/json"}
+    body = json.dumps(INTENT | {field: [text] if field == "selected_ids" else text})
+
+    response = api.post("/cowork/intent", headers=headers, content=body)
+
+    assert response.status_code == 422
+    assert {tuple(error["loc"][:2]) for error in response.json()["detail"]} == {("body", field)}
+    assert audit(admin) == []
+
+
+def test_an_emoji_is_a_valid_text(api: TestClient) -> None:
+    assert ask(api, human_intent="hola 🎷").status_code == 200
+
+
 @pytest.mark.parametrize("missing", INTENT)
 def test_every_field_is_required(api: TestClient, missing: str) -> None:
     body = {field: value for field, value in INTENT.items() if field != missing}

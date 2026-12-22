@@ -19,11 +19,11 @@ from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
 from app.api.main import app
+from database_rows import audit_after_skill
 from failing_mcp import FailingMcp
 from library_change import (
     assert_patch_conflict,
     assert_there_is_no_proposal,
-    audit_after_skill,
     call_tool,
     decide,
     library_rows,
@@ -449,6 +449,22 @@ def test_a_decision_outside_the_contract_is_rejected(
     proposal_id = create_proposal(api, llm)["proposal"]["proposal_id"]
 
     assert decide(api, proposal_id, **change).status_code == 422
+    assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
+
+
+@pytest.mark.parametrize("character", ["\0", "\ud800"], ids=["null character", "lone surrogate"])
+@pytest.mark.parametrize("field", ["proposal_id", "reviewed_by"])
+def test_a_decision_with_a_text_that_cannot_be_stored_is_rejected(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, field: str, character: str
+) -> None:
+    proposal_id = create_proposal(api, llm)["proposal"]["proposal_id"]
+    decision = {"proposal_id": proposal_id, "approved": True, "reviewed_by": "ariel"}
+    decision[field] += character
+    headers = {"X-Listener-Id": "ariel", "Content-Type": "application/json"}
+
+    response = api.post("/cowork/approve", headers=headers, content=json.dumps(decision))
+
+    assert response.status_code == 422
     assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
 
 

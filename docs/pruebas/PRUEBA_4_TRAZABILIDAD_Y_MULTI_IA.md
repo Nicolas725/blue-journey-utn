@@ -2,7 +2,7 @@
 
 > Lo generó `scripts/proof_4_traceability_fallback.py` contra los servicios reales. No se edita a mano.
 
-- **Fecha y hora:** 21/12/2026 23:29:15 (UTC-0300)
+- **Fecha y hora:** 22/12/2026 00:15:02 (UTC-0300)
 - **Veredicto:** **APROBADA**
 
 ## Preparación
@@ -38,14 +38,14 @@ Respuesta: `HTTP 200`
 ```json
 {
   "response_type": "recommendations",
-  "trace_id": "d1e8edc0-0f25-45cf-a1d1-999293471314",
+  "trace_id": "7a173a59-4a8d-48b3-b0e8-73b25d87612e",
   "skill": "recommend_albums",
   "recommendations": [
     {
       "album_id": "a-love-supreme-1965",
       "title": "A Love Supreme",
       "artist": "John Coltrane",
-      "explanation": "John Coltrane tocó el saxo tenor en Kind of Blue como acompañante (un músico que acompaña al líder). Seis años después, con el mismo enfoque modal, grabó A Love Supreme como líder, lo que lo hace una continuación natural de la exploración modal.",
+      "explanation": "John Coltrane tocó el saxo tenor en Kind of Blue y, como líder, llevó el modal a otro nivel en A Love Supreme. Es una buena forma de seguir a un músico de Miles en su propio camino.",
       "evidence": [
         {
           "connection_type": "documentary_relation",
@@ -82,7 +82,7 @@ Respuesta: `HTTP 200`
       "album_id": "giant-steps-1960",
       "title": "Giant Steps",
       "artist": "John Coltrane",
-      "explanation": "Jimmy Cobb y John Coltrane, que estuvieron en Kind of Blue, también tocaron en Giant Steps. El disco sigue la misma línea de colaboración de músicos que ya conociste, pero con un estilo más rápido y complejo.",
+      "explanation": "Jimmy Cobb y John Coltrane fueron baterista y saxo tenor en Kind of Blue y también en Giant Steps. El álbum muestra la evolución de Coltrane justo después de la sesión de 1959.",
       "evidence": [
         {
           "connection_type": "documentary_relation",
@@ -116,7 +116,7 @@ Respuesta: `HTTP 200`
         {
           "connection_type": "shared_musician",
           "evidence_path": [
-… (recortado en el reporte: 48 líneas más)
+… (recortado en el reporte: 98 líneas más)
 ```
 
 - ✅ El pedido de Recomendación responde `200`
@@ -125,16 +125,16 @@ Respuesta: `HTTP 200`
 ```sql
 SELECT ts, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail
 FROM audit_log
-WHERE trace_id = 'd1e8edc0-0f25-45cf-a1d1-999293471314'
+WHERE trace_id = '7a173a59-4a8d-48b3-b0e8-73b25d87612e'
 ORDER BY id;
 ```
 
 | ts | stage | listener_id | skill | mcp_tool | proposal_id | reviewed_by | detail |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-22T02:30:12.848429+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 3}, "current_view": "album_detail", "human_intent": "recomendame discos parecidos a este", "selected_ids": ["kind-of-blue-1959"]} |
-| 2026-12-22T02:30:12.892459+00:00 | SKILL_LOADED | ariel | recommend_albums | NULL | NULL | NULL | {"skill_version": "1.1.0"} |
-| 2026-12-22T02:30:13.069561+00:00 | LLM_FALLBACK | ariel | recommend_albums | NULL | NULL | NULL | {"cause": "rate_limit", "status": 429, "next_provider": "groq", "failed_provider": "mock429"} |
-| 2026-12-22T02:30:13.884148+00:00 | RECOMMENDATIONS_DELIVERED | ariel | recommend_albums | NULL | NULL | NULL | {"album_ids": ["a-love-supreme-1965", "giant-steps-1960", "sunday-at-the-village-vanguard-1961"]} |
+| 2026-12-22T03:16:00.176272+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 3}, "current_view": "album_detail", "human_intent": "recomendame discos parecidos a este", "selected_ids": ["kind-of-blue-1959"]} |
+| 2026-12-22T03:16:00.217971+00:00 | SKILL_LOADED | ariel | recommend_albums | NULL | NULL | NULL | {"skill_version": "1.1.0"} |
+| 2026-12-22T03:16:00.391298+00:00 | LLM_FALLBACK | ariel | recommend_albums | NULL | NULL | NULL | {"cause": "rate_limit", "status": 429, "next_provider": "groq", "failed_provider": "mock429"} |
+| 2026-12-22T03:16:01.230314+00:00 | RECOMMENDATIONS_DELIVERED | ariel | recommend_albums | NULL | NULL | NULL | {"album_ids": ["a-love-supreme-1965", "giant-steps-1960", "milestones-1958"]} |
 
 - ✅ Quedó registrada la rotación (`LLM_FALLBACK`)
 - ✅ Se rotó de `mock429` a `groq`, y contestó `groq`
@@ -171,7 +171,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "llm_unavailable",
     "message": "El agente no pudo consultar al modelo de lenguaje. Probá de nuevo en un rato.",
-    "trace_id": "43569b3a-771f-4702-b564-b787d7a0bb1c"
+    "trace_id": "6367e52e-e9d9-4d83-b87b-ce5dc7abd092"
   }
 }
 ```
@@ -181,15 +181,15 @@ Respuesta: `HTTP 503`
 ```sql
 SELECT ts, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail
 FROM audit_log
-WHERE trace_id = '43569b3a-771f-4702-b564-b787d7a0bb1c'
+WHERE trace_id = '6367e52e-e9d9-4d83-b87b-ce5dc7abd092'
 ORDER BY id;
 ```
 
 | ts | stage | listener_id | skill | mcp_tool | proposal_id | reviewed_by | detail |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-22T02:30:21.232893+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 3}, "current_view": "album_detail", "human_intent": "recomendame discos parecidos a este", "selected_ids": ["kind-of-blue-1959"]} |
-| 2026-12-22T02:30:21.283413+00:00 | SKILL_LOADED | ariel | recommend_albums | NULL | NULL | NULL | {"skill_version": "1.1.0"} |
-| 2026-12-22T02:30:21.464159+00:00 | LLM_UNAVAILABLE | ariel | recommend_albums | NULL | NULL | NULL | {"reason": "chain_exhausted", "attempts": [{"cause": "rate_limit", "status": 429, "provider": "mock429"}], "without_key": []} |
+| 2026-12-22T03:16:08.181226+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 3}, "current_view": "album_detail", "human_intent": "recomendame discos parecidos a este", "selected_ids": ["kind-of-blue-1959"]} |
+| 2026-12-22T03:16:08.219805+00:00 | SKILL_LOADED | ariel | recommend_albums | NULL | NULL | NULL | {"skill_version": "1.1.0"} |
+| 2026-12-22T03:16:08.396217+00:00 | LLM_UNAVAILABLE | ariel | recommend_albums | NULL | NULL | NULL | {"reason": "chain_exhausted", "attempts": [{"cause": "rate_limit", "status": 429, "provider": "mock429"}], "without_key": []} |
 
 - ✅ La auditoría cierra la vuelta con `LLM_UNAVAILABLE`
 - ✅ `LLM_UNAVAILABLE` dice qué pasó
@@ -225,7 +225,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "time_limit",
     "message": "El agente tardó demasiado y cortó la vuelta sin cambiar nada. Probá de nuevo.",
-    "trace_id": "bd286f72-895e-4251-b838-a72e015d1e23"
+    "trace_id": "6d4151f0-2866-40fa-b4a2-43c9c67f211e"
   }
 }
 ```
@@ -235,15 +235,15 @@ Respuesta: `HTTP 503`
 ```sql
 SELECT ts, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail
 FROM audit_log
-WHERE trace_id = 'bd286f72-895e-4251-b838-a72e015d1e23'
+WHERE trace_id = '6d4151f0-2866-40fa-b4a2-43c9c67f211e'
 ORDER BY id;
 ```
 
 | ts | stage | listener_id | skill | mcp_tool | proposal_id | reviewed_by | detail |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-22T02:30:28.87981+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 3}, "current_view": "album_detail", "human_intent": "recomendame discos parecidos a este", "selected_ids": ["kind-of-blue-1959"]} |
-| 2026-12-22T02:30:28.92563+00:00 | SKILL_LOADED | ariel | recommend_albums | NULL | NULL | NULL | {"skill_version": "1.1.0"} |
-| 2026-12-22T02:30:30.625585+00:00 | HARD_STOP | ariel | NULL | NULL | NULL | NULL | {"limit": "TURN_TIMEOUT_SECONDS", "seconds": 2.0} |
+| 2026-12-22T03:16:15.347927+00:00 | INTENT_RECEIVED | ariel | NULL | NULL | NULL | NULL | {"constraints": {"max_recommendations": 3}, "current_view": "album_detail", "human_intent": "recomendame discos parecidos a este", "selected_ids": ["kind-of-blue-1959"]} |
+| 2026-12-22T03:16:15.387385+00:00 | SKILL_LOADED | ariel | recommend_albums | NULL | NULL | NULL | {"skill_version": "1.1.0"} |
+| 2026-12-22T03:16:17.109213+00:00 | HARD_STOP | ariel | NULL | NULL | NULL | NULL | {"limit": "TURN_TIMEOUT_SECONDS", "seconds": 2.0} |
 
 - ✅ La auditoría cierra la vuelta con `HARD_STOP`
 - ✅ `HARD_STOP` dice qué pasó
@@ -292,7 +292,7 @@ Respuesta: `HTTP 200`
 {
   "ui_component": "HITL_DIFF_CARD",
   "proposal": {
-    "proposal_id": "HITL-AEBABB62",
+    "proposal_id": "HITL-D2460E2B",
     "status": "AWAITING_HUMAN_APPROVAL",
     "human_summary": "Agregar A Love Supreme a tu Biblioteca personal.",
     "diffs": [
@@ -315,13 +315,13 @@ Respuesta: `HTTP 200`
           "title": "A Love Supreme",
           "artist": "John Coltrane",
           "added_at": null,
-          "proposal_id": "HITL-AEBABB62"
+          "proposal_id": "HITL-D2460E2B"
         }
       }
     ]
   },
   "response_type": "proposal",
-  "trace_id": "06740104-d88f-44a4-a167-7bcad0e08a69",
+  "trace_id": "b516f75d-1b29-4bfc-a424-5240e55a4ea8",
   "skill": "add_to_library"
 }
 ```
@@ -334,7 +334,7 @@ POST /cowork/approve
 X-Listener-Id: ariel
 
 {
-  "proposal_id": "HITL-AEBABB62",
+  "proposal_id": "HITL-D2460E2B",
   "approved": true,
   "reviewed_by": "ariel"
 }
@@ -345,8 +345,8 @@ Respuesta: `HTTP 200`
 ```json
 {
   "status": "COMMITTED",
-  "proposal_id": "HITL-AEBABB62",
-  "trace_id": "06740104-d88f-44a4-a167-7bcad0e08a69",
+  "proposal_id": "HITL-D2460E2B",
+  "trace_id": "b516f75d-1b29-4bfc-a424-5240e55a4ea8",
   "json_patch": [
     {
       "op": "add",
@@ -354,8 +354,8 @@ Respuesta: `HTTP 200`
       "value": {
         "title": "A Love Supreme",
         "artist": "John Coltrane",
-        "added_at": "2026-12-22T02:31:15.428454Z",
-        "proposal_id": "HITL-AEBABB62"
+        "added_at": "2026-12-22T03:17:02.746011Z",
+        "proposal_id": "HITL-D2460E2B"
       }
     }
   ]
@@ -385,8 +385,8 @@ SELECT count(*) AS rows FROM audit_log;
 
 ```json
 {
-  "ts": "2026-12-22T02:31:14.525326Z",
-  "trace_id": "06740104-d88f-44a4-a167-7bcad0e08a69",
+  "ts": "2026-12-22T03:17:01.770046Z",
+  "trace_id": "b516f75d-1b29-4bfc-a424-5240e55a4ea8",
   "stage": "INTENT_RECEIVED",
   "listener_id": "ariel",
   "skill": null,
@@ -407,8 +407,8 @@ SELECT count(*) AS rows FROM audit_log;
   }
 }
 {
-  "ts": "2026-12-22T02:31:14.577066Z",
-  "trace_id": "06740104-d88f-44a4-a167-7bcad0e08a69",
+  "ts": "2026-12-22T03:17:01.855556Z",
+  "trace_id": "b516f75d-1b29-4bfc-a424-5240e55a4ea8",
   "stage": "SKILL_LOADED",
   "listener_id": "ariel",
   "skill": "add_to_library",
@@ -421,14 +421,14 @@ SELECT count(*) AS rows FROM audit_log;
   "detail": {}
 }
 {
-  "ts": "2026-12-22T02:31:15.128047Z",
-  "trace_id": "06740104-d88f-44a4-a167-7bcad0e08a69",
+  "ts": "2026-12-22T03:17:02.487269Z",
+  "trace_id": "b516f75d-1b29-4bfc-a424-5240e55a4ea8",
   "stage": "HITL_PROPOSAL_CREATED",
   "listener_id": "ariel",
   "skill": "add_to_library",
   "skill_version": "1.0.0",
   "mcp_tool": "propose_add_to_library",
-  "proposal_id": "HITL-AEBABB62",
+  "proposal_id": "HITL-D2460E2B",
   "selected_ids": [
     "a-love-supreme-1965"
   ],
@@ -441,35 +441,35 @@ SELECT count(*) AS rows FROM audit_log;
         "title": "A Love Supreme",
         "artist": "John Coltrane",
         "added_at": null,
-        "proposal_id": "HITL-AEBABB62"
+        "proposal_id": "HITL-D2460E2B"
       }
     }
   ],
   "detail": {}
 }
 {
-  "ts": "2026-12-22T02:31:15.430317Z",
-  "trace_id": "06740104-d88f-44a4-a167-7bcad0e08a69",
+  "ts": "2026-12-22T03:17:02.747172Z",
+  "trace_id": "b516f75d-1b29-4bfc-a424-5240e55a4ea8",
   "stage": "HITL_APPROVED",
   "listener_id": "ariel",
   "skill": "add_to_library",
   "skill_version": null,
   "mcp_tool": "confirm_add_to_library",
-  "proposal_id": "HITL-AEBABB62",
+  "proposal_id": "HITL-D2460E2B",
   "selected_ids": null,
   "reviewed_by": "ariel",
   "json_patch": null,
   "detail": {}
 }
 {
-  "ts": "2026-12-22T02:31:15.432664Z",
-  "trace_id": "06740104-d88f-44a4-a167-7bcad0e08a69",
+  "ts": "2026-12-22T03:17:02.748853Z",
+  "trace_id": "b516f75d-1b29-4bfc-a424-5240e55a4ea8",
   "stage": "MCP_TOOL_COMMITTED",
   "listener_id": "ariel",
   "skill": "add_to_library",
   "skill_version": "1.0.0",
   "mcp_tool": "confirm_add_to_library",
-  "proposal_id": "HITL-AEBABB62",
+  "proposal_id": "HITL-D2460E2B",
   "selected_ids": [
     "a-love-supreme-1965"
   ],
@@ -481,8 +481,8 @@ SELECT count(*) AS rows FROM audit_log;
       "value": {
         "title": "A Love Supreme",
         "artist": "John Coltrane",
-        "added_at": "2026-12-22T02:31:15.428454Z",
-        "proposal_id": "HITL-AEBABB62"
+        "added_at": "2026-12-22T03:17:02.746011Z",
+        "proposal_id": "HITL-D2460E2B"
       }
     }
   ],
@@ -522,6 +522,10 @@ Se buscaron tokens con forma de clave y el valor de las claves configuradas en e
 - ✅ La evidencia de `docs/pruebas/` no contiene claves
 - ✅ Tampoco el resto de los archivos versionados o sin ignorar
 
+## Claves en lo que contestaron los servicios
+
+- ✅ Ninguna respuesta ni fila de la base traía una clave. Se busca antes de ocultarlas
+
 ## Veredicto: APROBADA
 
-Se cumplieron las 44 verificaciones.
+Se cumplieron las 45 verificaciones.

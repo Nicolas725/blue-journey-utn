@@ -51,7 +51,6 @@ def test_running_the_seed_again_restores_the_same_catalog(admin: psycopg.Connect
         UPDATE albums SET title = 'Otro' WHERE id = 'kind-of-blue-1959';
         UPDATE album_styles SET is_main = false;
         DELETE FROM album_relations;
-        DELETE FROM personal_library WHERE listener_id = 'ariel' AND album_id = 'folk-singer-1964';
         INSERT INTO musicians (id, name) VALUES ('intruso', 'Intruso');
         INSERT INTO album_musicians VALUES ('kind-of-blue-1959', 'intruso', 'sideman', 'piano', NULL);
         """
@@ -59,11 +58,18 @@ def test_running_the_seed_again_restores_the_same_catalog(admin: psycopg.Connect
 
     subprocess.run([sys.executable, "-m", "app.seed"], check=True)
 
-    after = snapshot(admin)
-    added_at = -1  # El disco que se volvió a precargar tiene otra fecha de alta.
-    before["personal_library"] = [row[:added_at] for row in before["personal_library"]]
-    after["personal_library"] = [row[:added_at] for row in after["personal_library"]]
-    assert after == before
+    assert snapshot(admin) == before
+
+
+def test_running_the_seed_again_only_gives_the_initial_library_to_a_new_listener(admin: psycopg.Connection) -> None:
+    admin.execute("DELETE FROM personal_library WHERE listener_id IN ('ariel', 'lucas')")
+    admin.execute("DELETE FROM listeners WHERE id = 'lucas'")
+
+    subprocess.run([sys.executable, "-m", "app.seed"], check=True)
+
+    libraries = "SELECT album_id FROM personal_library WHERE listener_id = %s ORDER BY album_id"
+    assert admin.execute(libraries, ["ariel"]).fetchall() == []
+    assert admin.execute(libraries, ["lucas"]).fetchall() == [("folk-singer-1964",), ("kind-of-blue-1959",)]
 
 
 def test_the_seed_never_undoes_what_a_listener_approved(admin: psycopg.Connection) -> None:

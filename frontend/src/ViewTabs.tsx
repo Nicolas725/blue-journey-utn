@@ -7,11 +7,16 @@ const TABS: [View, string][] = [
   ['recommendations', 'Recomendaciones'],
 ]
 
-type Props = { view: View; onSelect: (view: View) => void }
+type Props = {
+  view: View
+  /** Hay una Propuesta abierta: no reciben clics ni foco. */
+  inert: boolean
+  onSelect: (view: View) => void
+}
 
-export function ViewTabs({ view, onSelect }: Props) {
+export function ViewTabs({ view, inert, onSelect }: Props) {
   return (
-    <nav aria-label="Vistas" className="flex flex-wrap gap-1">
+    <nav aria-label="Vistas" inert={inert} className="flex flex-wrap gap-1 inert:opacity-40">
       {TABS.map(([id, label]) => (
         <button
           key={id}

@@ -4,12 +4,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 
 from app.agent.graph import open_agent
 from app.agent.hard_stops import hard_stops
 from app.agent.library_change import ProposalRejected
 from app.agent.providers import configured_chain
 from app.api import agent_status, albums, cowork, demo_llm, library, listeners
+from app.api.errors import answer_invalid_request
 from app.api.mcp import McpDisabled
 from app.api.skills import create_skill_router
 from app.contracts.health import Health
@@ -47,6 +49,7 @@ app.include_router(library.router)
 app.include_router(agent_status.router)
 app.include_router(cowork.router)
 app.include_router(demo_llm.router)
+app.add_exception_handler(RequestValidationError, answer_invalid_request)
 app.add_exception_handler(McpDisabled, cowork.answer_mcp_disabled)
 app.add_exception_handler(ProposalRejected, cowork.answer_rejection)
 

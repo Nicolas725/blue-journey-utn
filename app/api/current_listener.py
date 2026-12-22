@@ -6,15 +6,15 @@ from psycopg.rows import DictRow
 
 from app.api.database import Database
 from app.api.errors import api_error
-from app.contracts.listeners import SeedListener
+from app.contracts.listeners import ListenerProfile
 
 
-async def find_listener(database: AsyncConnection[DictRow], listener_id: str | None) -> SeedListener:
+async def find_listener(database: AsyncConnection[DictRow], listener_id: str | None) -> ListenerProfile:
     """El Oyente de `X-Listener-Id`. Identifica a nombre de quién llega el pedido; no autentica."""
     if listener_id:
         found = await database.execute("SELECT id, display_name, level FROM listeners WHERE id = %s", [listener_id])
         if row := await found.fetchone():
-            return SeedListener(**row)
+            return ListenerProfile(**row)
     raise api_error(400, "unknown_listener", "No sabemos quién sos. Elegí un Oyente en el Selector de Oyente.")
 
 

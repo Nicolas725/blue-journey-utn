@@ -8,7 +8,7 @@ from typing import Any
 from app.api.mcp import call_tool
 from app.contracts.audit import AuditEvent, AuditStage
 from app.contracts.cowork import IntentRequest
-from app.contracts.listeners import SeedListener
+from app.contracts.listeners import ListenerProfile
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +21,7 @@ OUTCOMES: frozenset[AuditStage] = frozenset(
 @dataclass(frozen=True)
 class Turn:
     trace_id: str
-    listener: SeedListener
+    listener: ListenerProfile
     intent: IntentRequest
     # El Hard Stop de la vuelta, corriendo desde que llegó el pedido.
     time_limit: asyncio.Timeout

@@ -3,8 +3,8 @@ import { http, HttpResponse } from 'msw'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { App } from '../src/App'
-import { chooseListener, tab } from './actions'
-import { requests, server } from './server'
+import { chooseListener, panel, select, sentTo, tab } from './actions'
+import { server } from './server'
 
 type User = Awaited<ReturnType<typeof chooseListener>>
 
@@ -17,12 +17,9 @@ const ALBUMS = {
 }
 type AlbumId = keyof typeof ALBUMS
 
-const panel = async () => within(await screen.findByRole('complementary', { name: 'Co-Work' }))
 const modal = async () => within(await screen.findByRole('dialog'))
-const select = (title: string) => screen.findByRole('checkbox', { name: `Seleccionar ${title}` })
 const addButton = async () => (await panel()).queryByRole('button', { name: /^Agregar a mi biblioteca/ })
 const removeButton = async () => (await panel()).queryByRole('button', { name: /^Quitar de mi biblioteca/ })
-const sentTo = (path: string) => requests.filter((request) => new URL(request.url).pathname === path)
 const libraryTitles = async () =>
   within(await screen.findByRole('list', { name: 'Mi Biblioteca' }))
     .getAllByRole('listitem')

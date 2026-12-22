@@ -25,8 +25,8 @@ from llm_stub import LlmStub, running_llm_stub
 ADMIN_URL = os.environ["DATABASE_URL_ADMIN"]
 INIT_DIR = Path(__file__).parent.parent / "db" / "init"
 
-# Para que un `assert` que falla ahí muestre los valores, como en un test.
-pytest.register_assert_rewrite("library_change")
+# Para que un `assert` que falla en esos módulos muestre los valores, como en un test.
+pytest.register_assert_rewrite("library_change", "database_rows")
 
 
 @pytest.fixture(scope="session", autouse=True)

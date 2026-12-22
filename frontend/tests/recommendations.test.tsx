@@ -3,11 +3,9 @@ import { http, HttpResponse } from 'msw'
 import { expect, test } from 'vitest'
 
 import { App } from '../src/App'
-import { chooseListener, tab } from './actions'
+import { chooseListener, panel, select, tab } from './actions'
 import { requests, server } from './server'
 
-const panel = async () => within(await screen.findByRole('complementary', { name: 'Co-Work' }))
-const select = (title: string) => screen.findByRole('checkbox', { name: `Seleccionar ${title}` })
 const card = async (title: string) => {
   const items = within(await screen.findByRole('list', { name: 'Recomendaciones' })).getAllByRole('listitem')
   return within(items.find((item) => within(item).queryByRole('button', { name: title }))!)

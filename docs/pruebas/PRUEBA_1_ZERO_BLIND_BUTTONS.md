@@ -2,7 +2,7 @@
 
 > Lo generó `scripts/proof_1_zero_blind_buttons.py` contra los servicios reales. No se edita a mano.
 
-- **Fecha y hora:** 21/12/2026 23:23:02 (UTC-0300)
+- **Fecha y hora:** 22/12/2026 00:08:49 (UTC-0300)
 - **Veredicto:** **APROBADA**
 
 ## Escrituras de la Entrega 1 y su destino en la Entrega 2
@@ -61,7 +61,7 @@ Respuesta: `HTTP 200`
 {
   "ui_component": "HITL_DIFF_CARD",
   "proposal": {
-    "proposal_id": "HITL-F2ECA9EC",
+    "proposal_id": "HITL-5AED6D2A",
     "status": "AWAITING_HUMAN_APPROVAL",
     "human_summary": "Agregar A Love Supreme a tu Biblioteca personal.",
     "diffs": [
@@ -84,13 +84,13 @@ Respuesta: `HTTP 200`
           "title": "A Love Supreme",
           "artist": "John Coltrane",
           "added_at": null,
-          "proposal_id": "HITL-F2ECA9EC"
+          "proposal_id": "HITL-5AED6D2A"
         }
       }
     ]
   },
   "response_type": "proposal",
-  "trace_id": "1441bba5-124b-4d8b-a4d9-711d20e17ba3",
+  "trace_id": "ce6e7174-66ae-463f-8d6a-1de0950e14da",
   "skill": "add_to_library"
 }
 ```
@@ -112,8 +112,8 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| folk-singer-1964 | NULL | 2026-12-22T02:23:04.389758+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T02:23:04.389758+00:00 |
+| folk-singer-1964 | NULL | 2026-12-22T03:08:51.623038+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-22T03:08:51.623038+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -124,7 +124,7 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-F2ECA9EC | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T02:23:06.2821+00:00 | NULL | NULL |
+| HITL-5AED6D2A | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T03:08:53.456913+00:00 | NULL | NULL |
 
 ## 2. MCP detenido: `docker compose stop mcp`
 
@@ -159,13 +159,13 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:23:04.389758Z",
+      "added_at": "2026-12-22T03:08:51.623038Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:23:04.389758Z",
+      "added_at": "2026-12-22T03:08:51.623038Z",
       "proposal_id": null
     }
   }
@@ -240,7 +240,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "c291d1f6-7f25-469a-98f0-50e2984c52ab"
+    "trace_id": "dd98b50b-c629-4a99-8944-061c210a56be"
   }
 }
 ```
@@ -270,7 +270,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "df16d57c-f934-4828-b272-de8bd8c7b301"
+    "trace_id": "0f776f60-37c5-4ffb-bfb8-cc75990d9dff"
   }
 }
 ```
@@ -300,7 +300,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "76ec65f8-3190-43c4-b1a4-9f569d5c9d9a"
+    "trace_id": "afd8606d-a36d-4a02-8070-535fdcd9beba"
   }
 }
 ```
@@ -312,7 +312,7 @@ POST /cowork/approve
 X-Listener-Id: ariel
 
 {
-  "proposal_id": "HITL-F2ECA9EC",
+  "proposal_id": "HITL-5AED6D2A",
   "approved": true,
   "reviewed_by": "ariel"
 }
@@ -325,7 +325,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "1a5eac87-0e48-45be-ac62-1214618b5e98"
+    "trace_id": "9d72e3a7-f4e0-4a9d-abf7-c4556029c2c1"
   }
 }
 ```
@@ -343,8 +343,8 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| folk-singer-1964 | NULL | 2026-12-22T02:23:04.389758+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T02:23:04.389758+00:00 |
+| folk-singer-1964 | NULL | 2026-12-22T03:08:51.623038+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-22T03:08:51.623038+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -355,7 +355,7 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-F2ECA9EC | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T02:23:06.2821+00:00 | NULL | NULL |
+| HITL-5AED6D2A | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T03:08:53.456913+00:00 | NULL | NULL |
 
 `psql`: todas las filas, de todos los Oyentes, antes y después
 
@@ -407,13 +407,13 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T02:23:04.389758Z",
+      "added_at": "2026-12-22T03:08:51.623038Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T02:23:04.389758Z",
+      "added_at": "2026-12-22T03:08:51.623038Z",
       "proposal_id": null
     }
   }
@@ -488,7 +488,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "f4a3461b-e373-4b7b-abc4-5c09092d33c4"
+    "trace_id": "37554a6d-fd4c-46d2-a3cf-83518e6579c7"
   }
 }
 ```
@@ -518,7 +518,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "46d5594c-0349-431e-a928-b2a0e99aa102"
+    "trace_id": "0dfd0e16-e76a-4768-b3b7-d4693a691ab3"
   }
 }
 ```
@@ -548,7 +548,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "1a5a40e7-184d-45c0-84cd-d6b9ded2a322"
+    "trace_id": "35ef43bd-c548-4e00-8104-6db643da55b4"
   }
 }
 ```
@@ -560,7 +560,7 @@ POST /cowork/approve
 X-Listener-Id: ariel
 
 {
-  "proposal_id": "HITL-F2ECA9EC",
+  "proposal_id": "HITL-5AED6D2A",
   "approved": true,
   "reviewed_by": "ariel"
 }
@@ -573,7 +573,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "f1ba3517-b2a5-4064-8bb2-e4882532b09c"
+    "trace_id": "7177edb3-1c52-40ed-9e61-da3c97996418"
   }
 }
 ```
@@ -584,7 +584,7 @@ Respuesta: `HTTP 503`
 
 ```json
 {
-  "proposal_id": "HITL-F2ECA9EC",
+  "proposal_id": "HITL-5AED6D2A",
   "reviewed_by": "ariel"
 }
 ```
@@ -651,8 +651,8 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| folk-singer-1964 | NULL | 2026-12-22T02:23:04.389758+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T02:23:04.389758+00:00 |
+| folk-singer-1964 | NULL | 2026-12-22T03:08:51.623038+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-22T03:08:51.623038+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -663,7 +663,7 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-F2ECA9EC | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T02:23:06.2821+00:00 | NULL | NULL |
+| HITL-5AED6D2A | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T03:08:53.456913+00:00 | NULL | NULL |
 
 `psql`: todas las filas, de todos los Oyentes, antes y después
 
@@ -700,6 +700,10 @@ Respuesta: `HTTP 200`
 
 - ✅ El agente quedó encendido
 
+## Claves en lo que contestaron los servicios
+
+- ✅ Ninguna respuesta ni fila de la base traía una clave. Se busca antes de ocultarlas
+
 ## Veredicto: APROBADA
 
-Se cumplieron las 27 verificaciones.
+Se cumplieron las 28 verificaciones.

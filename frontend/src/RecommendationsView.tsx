@@ -4,7 +4,7 @@ import { InLibraryBadge } from './InLibraryBadge'
 import { SelectAlbum, type SelectedAlbum, type Selection } from './SelectAlbum'
 
 /** Las últimas Recomendaciones, junto con el pedido que las originó. */
-export type RecommendationsResult = {
+export type LatestRecommendations = {
   humanIntent: string
   selected: SelectedAlbum[]
   recommendations: Recommendation[]
@@ -20,7 +20,7 @@ const CONNECTION: Record<Evidence['connection_type'], string> = {
 
 type Props = {
   /** `null` si el Oyente todavía no recibió ninguna. */
-  result: RecommendationsResult | null
+  latest: LatestRecommendations | null
   /** El Catálogo semilla: de ahí sale la `family` con la que se dibuja cada tapa. */
   albums: Album[]
   isInLibrary: (album: Album) => boolean
@@ -29,7 +29,7 @@ type Props = {
 }
 
 /** Qué se pidió y, abajo, cada disco recomendado con su explicación y su evidencia. */
-export function RecommendationsView({ result, albums, isInLibrary, selection, onOpenAlbum }: Props) {
+export function RecommendationsView({ latest, albums, isInLibrary, selection, onOpenAlbum }: Props) {
   const albumOf = (albumId: string) => albums.find(({ id }) => id === albumId)
 
   return (
@@ -37,7 +37,7 @@ export function RecommendationsView({ result, albums, isInLibrary, selection, on
       <h2 id="recommendations-title" className="text-lg font-bold">
         Recomendaciones
       </h2>
-      {result === null ? (
+      {latest === null ? (
         <p className="mt-1 text-muted">
           Todavía no hay Recomendaciones. Tildá uno o más álbumes y pedíselas al agente en el panel de Co-Work.
         </p>
@@ -45,10 +45,10 @@ export function RecommendationsView({ result, albums, isInLibrary, selection, on
         <>
           <section aria-label="Tu pedido" className="mt-3 max-w-3xl rounded-xl bg-white p-3 shadow-sm">
             <p>
-              Pediste: <q className="font-semibold">{result.humanIntent}</q>
+              Pediste: <q className="font-semibold">{latest.humanIntent}</q>
             </p>
             <ul aria-label="Álbumes del pedido" className="mt-2 flex flex-wrap gap-3">
-              {result.selected.map(({ id, title }) => (
+              {latest.selected.map(({ id, title }) => (
                 <li key={id} className="flex items-center gap-2 text-sm">
                   <Cover album={albumOf(id)} className="w-12" />
                   {title}
@@ -57,7 +57,7 @@ export function RecommendationsView({ result, albums, isInLibrary, selection, on
             </ul>
           </section>
           <ul aria-labelledby="recommendations-title" className="mt-4 grid max-w-3xl gap-3">
-            {result.recommendations.map((recommendation) => {
+            {latest.recommendations.map((recommendation) => {
               const { album_id, title, artist, explanation, evidence } = recommendation
               const album = albumOf(album_id)
               const inLibrary = album !== undefined && isInLibrary(album)
@@ -77,7 +77,7 @@ export function RecommendationsView({ result, albums, isInLibrary, selection, on
                     </div>
                     <p className="text-sm text-muted">{artist}</p>
                     <p className="mt-1.5">{explanation}</p>
-                    <EvidenceList title={title} evidence={evidence} selected={result.selected} />
+                    <EvidenceList title={title} evidence={evidence} selected={latest.selected} />
                     <div className="mt-2">
                       <SelectAlbum album={{ id: album_id, title }} selection={selection} disabled={inLibrary} />
                     </div>

@@ -14,6 +14,7 @@ from fastmcp import Client
 from fastmcp.exceptions import MCPError, ToolError
 
 from app.contracts.listeners import INITIAL_LIBRARY
+from proof_kit.anti_leak import configured_keys, exposed_keys_in
 from proof_kit.output import EVIDENCE_DIR, Output, as_json, markdown_table, use_utf8_console
 from proof_kit.report import Report
 from proof_kit.snapshot import Row, Table, changed_rows, snapshot_query
@@ -76,6 +77,9 @@ class Proof:
         self.evidence = evidence
         self.stack = stack
         self.output = output
+        # Las claves configuradas, y dónde apareció alguna en lo que contestaron los servicios.
+        self.secrets: list[str] = []
+        self.exposed: list[str] = []
 
     # ---------- Reporte y verificaciones ----------
 
@@ -109,6 +113,22 @@ class Proof:
         """Escribe el reporte tal como está. `run_proof` lo llama siempre al final, ya con el veredicto."""
         self.output.save(self.evidence, self.report.render())
 
+    # ---------- Claves expuestas ----------
+
+    def look_for_keys(self, source: str, text: str) -> None:
+        """Busca en lo que contestó un servicio, tal como llegó: en el archivo ya sale oculto, y no se vería."""
+        self.exposed += exposed_keys_in(text, source=source, secrets=self.secrets)
+
+    def check_no_exposed_answers(self) -> None:
+        """`run_proof` lo llama siempre al final. Lo que muestra el reporte se busca en él, también sin ocultar."""
+        self.section("Claves en lo que contestaron los servicios")
+        self.look_for_keys(self.evidence.name, self.report.render())
+        self.check(
+            "Ninguna respuesta ni fila de la base traía una clave. Se busca antes de ocultarlas",
+            not self.exposed,
+            f"Revisá: {', '.join(self.exposed)}.",
+        )
+
     # ---------- API y servidor MCP ----------
 
     def request(
@@ -128,13 +148,18 @@ class Proof:
         if body is not None:
             sent += ["", as_json(body)]
         self.report.add(f"```http\n{'\n'.join(sent)}\n```")
-        self.report.add(f"Respuesta: `HTTP {response.status_code}`\n\n{body_block(response, max_lines)}")
+        language, text = readable_body(response)
+        # Entera, aunque el reporte la recorte.
+        self.look_for_keys(f"respuesta de `{method} {path}`", text)
+        block = f"```{language}\n{first_lines(text, max_lines)}\n```"
+        self.report.add(f"Respuesta: `HTTP {response.status_code}`\n\n{block}")
         return response
 
     def read_resource(self, uri: str, *, max_lines: int = 80) -> Any:
         """Lee un MCP Resource directo del servidor, igual que el agente."""
         [content] = self._ask_mcp(lambda client: client.read_resource(uri))
         value = json.loads(content.text)
+        self.look_for_keys(f"MCP Resource `{uri}`", as_json(value))
         self.report.add(f"**MCP Resource `{uri}`**\n\n```json\n{first_lines(as_json(value), max_lines)}\n```")
         return value
 
@@ -270,7 +295,9 @@ def run_proof(steps: Callable[[Proof], None], *, title: str, evidence: str, intr
     proof = Proof(report, output, stack, EVIDENCE_DIR / evidence)
     output.say(title)
     try:
-        output.hide_values_of(stack.environment())
+        environment = stack.environment()
+        output.hide_values_of(environment)
+        proof.secrets = configured_keys(environment)
         proof._prepare()
         steps(proof)
         report.finished = True
@@ -293,6 +320,10 @@ def run_proof(steps: Callable[[Proof], None], *, title: str, evidence: str, intr
         if stack.altered:
             services = " ".join(stack.altered)
             output.say(f"\nNo se pudo restaurar. Corré: docker compose up -d --force-recreate --no-deps {services}")
+        try:
+            proof.check_no_exposed_answers()
+        except CheckFailed:
+            pass
         proof.save_report()
         output.say(f"\n{report.verdict}: docs/pruebas/{evidence}")
     sys.exit(0 if report.verdict == "APROBADA" else 1)
@@ -310,11 +341,12 @@ def stop_like_ctrl_c() -> None:
         signal.signal(number, signal.default_int_handler)
 
 
-def body_block(response: httpx.Response, max_lines: int) -> str:
+def readable_body(response: httpx.Response) -> tuple[str, str]:
+    """El cuerpo de una respuesta y el lenguaje de su bloque Markdown."""
     try:
-        return f"```json\n{first_lines(as_json(response.json()), max_lines)}\n```"
+        return "json", as_json(response.json())
     except ValueError:
-        return f"```\n{first_lines(response.text, max_lines)}\n```"
+        return "", response.text
 
 
 def first_lines(text: str, maximum: int) -> str:

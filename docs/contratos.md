@@ -3,8 +3,8 @@
 Especificación de los contratos Pydantic, del JSON Patch y de la línea de `audit_trace`. Resuelve el punto **H** de la hoja de ruta ([Definir los contratos Pydantic y el evento de auditoría](https://github.com/Nicolas725/blue-journey-utn/issues/11)).
 
 - **Idioma:** todo el código va en inglés: identificadores, claves y valores del JSON, tablas y columnas de la base, nombres de skills y de Tools. Los textos para humanos van en español: el glosario, el informe, los tickets y los `message` que lee el Oyente.
-- **Dónde va el código:** los modelos Pydantic viven en `app/contracts/` y los comparten FastAPI, el MCP y los scripts de prueba, sin copias.
-- **Validación:** todos los modelos de entrada usan `extra="forbid"`. Un pedido mal formado responde `422` (la validación estándar de FastAPI) sin llamar al LLM.
+- **Dónde va el código:** los modelos Pydantic viven en `app/contracts/` y los comparten FastAPI, el MCP y los scripts de prueba, sin copias. Fuera de ahí solo hay configuración interna de la API, que nadie más lee: los Hard Stops (`HardStops`, en `app/agent/hard_stops.py`) y el frontmatter de una `SKILL.md` (`Skill` y `Triggers`, en `app/api/skills.py`).
+- **Validación:** todos los modelos de entrada usan `extra="forbid"`. Un pedido mal formado responde `422` (la validación estándar de FastAPI) sin llamar al LLM. También si un texto trae algo que PostgreSQL no puede guardar: el carácter nulo (`\u0000`) o un sustituto UTF-16 suelto (`\ud800`).
 
 ## 1. Mapeo dominio → código
 
@@ -47,6 +47,8 @@ El glosario usa los términos del dominio en español. Este es el nombre de cada
 
 Renombra el modelo de [Definir el modelo de datos y el Catálogo semilla](https://github.com/Nicolas725/blue-journey-utn/issues/7). Las columnas marcadas como **(nueva)** las agrega este ticket. Los roles `bj_admin`, `bj_mcp` y `bj_api`, los permisos y los slugs `TEXT` quedan igual.
 
+El contenedor `api` recibe `DATABASE_URL_ADMIN` (`bj_admin`) porque ahí se corre el seed (`docker compose exec api uv run python -m app.seed`), y `app/seed.py` es el único código que la lee. La API y el agente se conectan siempre con `DATABASE_URL_API` (`bj_api`), que no puede escribir datos del dominio ([ADR 0002](adr/0002-mcp-proceso-aparte-unico-escritor.md)).
+
 | Antes | Ahora |
 |---|---|
 | `albumes` (`id`, `titulo`, `anio`, `sello`, `estudio_o_sesion`, `resumen_documental`, `pistas`, `portada_url`, `mbid`, `fuente_url`, `fuente_licencia`) | `albums` (`id`, `title`, `year`, `label`, `studio_or_session`, `documentary_summary`, `tracks`, `cover_url`, `mbid`, `source_url`, `source_license`) |
@@ -74,7 +76,7 @@ En `album_musicians`:
 ## 2. Oyentes y Selector de Oyente
 
 - **Oyentes del seed.** El seed carga 4 Oyentes fijos en `listeners`: `juan-manuel`, `lucas`, `nicolas` y `ariel`, cada uno con su `display_name`. Reemplazan a `oyente-demo`.
-- **Biblioteca inicial.** Los 4 arrancan con la misma Biblioteca personal: `kind-of-blue-1959` y `folk-singer-1964`.
+- **Biblioteca inicial.** Los 4 arrancan con la misma Biblioteca personal: `kind-of-blue-1959` y `folk-singer-1964`. El seed se la da solo a los Oyentes que crea esa corrida: repetirlo actualiza el Catálogo semilla y no cambia la Biblioteca personal de nadie.
 - **No es autenticación.** No hay contraseña. El Selector de Oyente solo dice a nombre de quién se pide, se aprueba y se guarda cada cambio. Cambiar de Oyente no modifica datos, así que no es un Botón ciego.
 - **Header en cada pedido.** El front manda el Oyente elegido en el header `X-Listener-Id` en **todos** los pedidos a `/api/*` y `/cowork/*`. Las excepciones son `GET /api/listeners` y `GET /api/agent-status`, que se piden antes de elegir y no dependen del Oyente.
   - Si el header falta o el Oyente no existe: `400`.
@@ -595,7 +597,7 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
   - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y se puede volver a decidir. Con un error a la vista, el modal ya no dice que no cambió nada: puede no saberse (§6).
   - Si la respuesta es `patch_conflict`, la Biblioteca personal además se vuelve a leer: cambió en otro lado.
   - Si la respuesta es `proposal_already_resolved` o `unknown_proposal`, ya no hay nada que decidir: el modal se cierra, la selección se vacía, el error va al panel y la Biblioteca personal se vuelve a leer.
-  - La barra de arriba queda por encima del fondo del modal, así el Oyente puede cambiar de Oyente sin decidir (§2). El resto de la pantalla no recibe clics ni foco.
+  - La barra de arriba queda por encima del fondo del modal, así el Oyente puede cambiar de Oyente sin decidir (§2). El resto de la pantalla, también las pestañas, no recibe clics ni foco.
 - **Después de `COMMITTED`** la webapp aplica el `json_patch` sobre la Biblioteca personal que tiene en memoria (§7) y pasa a **Mi Biblioteca**.
   - Al agregar, resalta como «Nuevo» los álbumes de los `path` de las operaciones `add` del patch (no los que tenía seleccionados) y la página baja hasta el primero. La marca dura hasta que sale de Mi Biblioteca.
   - Si la Biblioteca personal todavía no cargó o su lectura falló, no hay sobre qué aplicar el patch: se vuelve a leer.
@@ -624,6 +626,7 @@ Resuelve [Definir los escenarios de prueba](https://github.com/Nicolas725/blue-j
 - **0 filas modificadas:** se comparan las tablas enteras, de todos los Oyentes, con el `xmin` de cada fila. Así se ve hasta un `UPDATE` que deja los mismos valores.
 - **Cuota gratuita del proveedor LLM:** antes de cada vuelta que usa el modelo de verdad, el script espera hasta que pasen 60 s desde la última respuesta del modelo registrada en `audit_log`. `PROOF_LLM_PAUSE_SECONDS` cambia esa pausa (`0` si tu proveedor no la necesita).
 - **Sin secretos:** lo que va a la consola y a los archivos pasa por un único punto (`Output`), que oculta los valores de las claves configuradas y los patrones de la auditoría anti-leak.
+- **Ocultar una clave no la aprueba:** al terminar, cada prueba busca claves en lo que contestaron los servicios (las respuestas enteras, los Resources, las filas de `psql` del reporte y, en la Prueba 4, las de `audit_log`) tal como llegó, antes de ocultarlas. Si encuentra una, queda `FALLIDA` y dice en qué respuesta o archivo y en qué línea, nunca cuál es. En `docs/pruebas/` queda oculta igual. Esta verificación corre aunque otra ya haya fallado.
 - **Mocks de fallo bajo `DEMO_MODE=1`:** en `api` se habilitan dos endpoints de prueba solo cuando `DEMO_MODE=1`:
   - `POST /mock-llm/v1/chat/completions` (proveedor `mock429`): responde siempre `429` con `retry-after: 30` y `{"error": {"message": "simulated rate limit", "type": "rate_limit_exceeded"}}`.
   - `POST /mock-slow/v1/chat/completions` (proveedor `mockslow`): tarda 5 s más que `LLM_TIMEOUT_SECONDS`. Con un `TURN_TIMEOUT_SECONDS` menor provoca `503 time_limit`; si no, provoca la rotación por timeout.
@@ -674,7 +677,7 @@ Verifica los 3 flujos HITL (alta aprobada, alta cancelada y baja aprobada) y 2 r
 6. **Auditoría anti-leak automatizada:** verificar con `git ls-files` que ni `.env` ni `Credenciales/` están versionados, que `.gitignore` los excluye, que `.env.example` no le da valor a ninguna credencial y que ningún archivo en `docs/pruebas/` contiene claves (`gsk_`, `sk-or-`, `hf_`, `Bearer `).
    - **Qué es una clave expuesta:** un token con forma de clave, o el valor de una de las claves configuradas (las de `.env` y las que reciben los servicios), tenga la forma que tenga. Nombrar un prefijo en un texto no lo es.
    - **Más allá de la evidencia:** la misma búsqueda pasa por todo lo versionado y lo que `git add` agregaría. Ahí tampoco puede haber un archivo que por su nombre guarde claves (`.env.*` salvo `.env.example`, `*api-key*`, `*.pem`).
-   - **Si encuentra una,** la prueba queda `FALLIDA` e informa archivo y línea, nunca la clave. El reporte de la propia Prueba 4 se guarda antes de buscar, así también se revisa.
+   - **Si encuentra una,** la prueba queda `FALLIDA` e informa archivo y línea, nunca la clave. El reporte de la propia Prueba 4 se guarda antes de buscar, así también se revisa. Como esos archivos ya pasaron por `Output`, las filas de `audit_log` se revisan además antes de ocultarlas (ver «Ocultar una clave no la aprueba»).
 
 ### Formato de la evidencia en `docs/pruebas/`
 

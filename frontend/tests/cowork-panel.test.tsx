@@ -3,11 +3,9 @@ import { http, HttpResponse } from 'msw'
 import { expect, test } from 'vitest'
 
 import { App } from '../src/App'
-import { chooseListener, tab } from './actions'
+import { chooseListener, panel, select, sentTo, tab } from './actions'
 import { requests, server } from './server'
 
-const panel = async () => within(await screen.findByRole('complementary', { name: 'Co-Work' }))
-const select = (title: string) => screen.findByRole('checkbox', { name: `Seleccionar ${title}` })
 const selected = async () =>
   within((await panel()).getByRole('list', { name: /^Selección/ }))
     .queryAllByRole('listitem')
@@ -15,7 +13,7 @@ const selected = async () =>
 
 const intentBar = async () => (await panel()).getByRole('textbox', { name: 'Pedile algo al agente' })
 const sendButton = async () => (await panel()).getByRole('button', { name: 'Pedir al agente' })
-const intents = () => requests.filter((request) => new URL(request.url).pathname === '/cowork/intent')
+const intents = () => sentTo('/cowork/intent')
 
 /** El único pedido al agente que salió, cuando ya salió. */
 async function onlyIntent(): Promise<Request> {

@@ -22,7 +22,7 @@ Hace falta Docker Desktop (abierto), [`uv`](https://docs.astral.sh/uv/) y Node.j
 
    Sin clave todo arranca igual, pero el agente responde `503 llm_unavailable` cuando necesita al modelo.
 
-2. **Servicios y datos.** Levanta `db`, `mcp` (`:8001/mcp`) y `api` (`:8000`), y carga el Catálogo semilla y los 4 Oyentes. El seed se puede repetir.
+2. **Servicios y datos.** Levanta `db`, `mcp` (`:8001/mcp`) y `api` (`:8000`), y carga el Catálogo semilla y los 4 Oyentes. El seed se puede repetir: no cambia la Biblioteca personal de los Oyentes que ya existen.
 
    ```bash
    docker compose up -d --wait

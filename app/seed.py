@@ -6,21 +6,21 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.contracts.listeners import INITIAL_LIBRARY, SeedListener
+from app.contracts.listeners import INITIAL_LIBRARY, ListenerProfile
 from app.contracts.seed_catalog import SeedCatalog
 
 SEED_CATALOG_FILE = Path(__file__).parent.parent / "db" / "seed" / "seed_catalog.json"
 
 LISTENERS = [
-    SeedListener(id="ariel", display_name="Ariel", level="beginner"),
-    SeedListener(id="juan-manuel", display_name="Juan Manuel", level="intermediate"),
-    SeedListener(id="lucas", display_name="Lucas", level="beginner"),
-    SeedListener(id="nicolas", display_name="Nicolás", level="intermediate"),
+    ListenerProfile(id="ariel", display_name="Ariel", level="beginner"),
+    ListenerProfile(id="juan-manuel", display_name="Juan Manuel", level="intermediate"),
+    ListenerProfile(id="lucas", display_name="Lucas", level="beginner"),
+    ListenerProfile(id="nicolas", display_name="Nicolás", level="intermediate"),
 ]
 
 
 def seed(database_url: str) -> SeedCatalog:
-    """Carga los datos iniciales en una sola transacción. Correrlo de nuevo deja el mismo estado."""
+    """Carga los datos iniciales en una sola transacción. Repetirlo no cambia ninguna Biblioteca personal."""
     catalog = SeedCatalog.model_validate_json(SEED_CATALOG_FILE.read_text(encoding="utf-8"))
     with psycopg.connect(database_url) as connection:
         load_catalog(connection.cursor(), catalog)
@@ -93,7 +93,11 @@ def load_catalog(cursor: psycopg.Cursor, catalog: SeedCatalog) -> None:
 
 
 def load_listeners(cursor: psycopg.Cursor) -> None:
-    """Los Oyentes y su Biblioteca inicial. Lo que un Oyente agregó con una Propuesta aprobada no se toca."""
+    """Los Oyentes, y la Biblioteca inicial solo de los que crea esta corrida.
+
+    La de un Oyente que ya estaba no se toca: solo cambia con una Propuesta aprobada, también si quitó un disco inicial.
+    """
+    existing = {listener_id for (listener_id,) in cursor.execute("SELECT id FROM listeners")}
     cursor.executemany(
         """
         INSERT INTO listeners (id, display_name, level)
@@ -103,8 +107,13 @@ def load_listeners(cursor: psycopg.Cursor) -> None:
         [listener.model_dump() for listener in LISTENERS],
     )
     cursor.executemany(
-        "INSERT INTO personal_library (listener_id, album_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-        [(listener.id, album_id) for listener in LISTENERS for album_id in INITIAL_LIBRARY],
+        "INSERT INTO personal_library (listener_id, album_id) VALUES (%s, %s)",
+        [
+            (listener.id, album_id)
+            for listener in LISTENERS
+            if listener.id not in existing
+            for album_id in INITIAL_LIBRARY
+        ],
     )
 
 

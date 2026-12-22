@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.contracts.albums import Family
+from app.contracts.albums import Family, MusicianRole
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -31,7 +31,7 @@ class SeedMusician(SeedModel):
 
 class SeedCredit(SeedModel):
     musician_id: Text
-    role: Literal["leader", "sideman", "producer"]
+    role: MusicianRole
     instrument: Text
     session_date: Text | None = None
 

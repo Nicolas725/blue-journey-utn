@@ -2,12 +2,13 @@
 
 import re
 import subprocess
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from proof_kit.stack import ROOT, StackError
 
-# Solo tokens con forma de clave: nombrar un prefijo en un texto no es una fuga. `Output` oculta más que esto.
+SECRET_VARIABLE = re.compile(r"KEY|TOKEN|SECRET", re.IGNORECASE)
+# Solo tokens con forma de clave: nombrar un prefijo en un texto no es una fuga. `Output` oculta esto y más.
 KEY_SHAPES = {
     "una clave de Groq": re.compile(r"gsk_[\w-]{16,}"),
     "una clave de OpenRouter": re.compile(r"sk-or-v\d+-[\w-]{16,}"),
@@ -30,13 +31,34 @@ def exposed_keys(paths: Iterable[Path], *, secrets: Sequence[str], root: Path = 
     for path in paths:
         # Sin los bytes nulos, un archivo UTF-16 (lo que escribe `>` en PowerShell) se lee igual que uno UTF-8.
         text = path.read_bytes().replace(b"\0", b"").decode("utf-8", errors="replace")
-        for number, line in enumerate(text.split("\n"), start=1):
-            kinds = [kind for kind, shape in KEY_SHAPES.items() if shape.search(line)]
-            if any(secret in line for secret in secrets):
-                kinds.append("el valor de una clave configurada")
-            if kinds:
-                found.append(f"{path.relative_to(root).as_posix()}:{number} ({', '.join(kinds)})")
+        found += exposed_keys_in(text, source=path.relative_to(root).as_posix(), secrets=secrets)
     return found
+
+
+def exposed_keys_in(text: str, *, source: str, secrets: Sequence[str]) -> list[str]:
+    """Lo mismo que `exposed_keys`, en un texto que todavía no se escribió: `source` dice de dónde salió."""
+    found = []
+    for number, line in enumerate(text.split("\n"), start=1):
+        kinds = [kind for kind, shape in KEY_SHAPES.items() if shape.search(line)]
+        if any(secret in line for secret in secrets):
+            kinds.append("el valor de una clave configurada")
+        if kinds:
+            found.append(f"{source}:{number} ({', '.join(kinds)})")
+    return found
+
+
+def configured_keys(environment: Mapping[str, str]) -> list[str]:
+    """Las de `.env` y las que reciben los servicios, que son otras si la terminal define la misma variable."""
+    known = read_env((ROOT / ".env.example").read_text(encoding="utf-8"))
+    in_use = {name: environment.get(name, "") for name in known}
+    return sorted({*secret_values(own_env()), *secret_values(in_use)})
+
+
+def secret_values(environment: Mapping[str, str]) -> list[str]:
+    """Las claves que hay entre unas variables. Primero las más largas, por si una contiene a otra."""
+    # Un valor corto no es una clave, y ocultarlo rompería el reporte (`USE_KEYRING=1` taparía cada `1`).
+    values = {value for name, value in environment.items() if len(value) >= 8 and SECRET_VARIABLE.search(name)}
+    return sorted(values, key=len, reverse=True)
 
 
 def files_meant_for_keys(paths: Iterable[str]) -> list[str]:
@@ -47,6 +69,12 @@ def files_meant_for_keys(paths: Iterable[str]) -> list[str]:
 def filled_credentials(env_text: str) -> list[str]:
     """Las variables de un `.env` que son una credencial y tienen un valor."""
     return [name for name, value in read_env(env_text).items() if value and CREDENTIAL_VARIABLE.search(name)]
+
+
+def own_env() -> dict[str, str]:
+    """El `.env` de esta computadora."""
+    path = ROOT / ".env"
+    return read_env(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def read_env(text: str) -> dict[str, str]:

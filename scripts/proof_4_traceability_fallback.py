@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from app.contracts.cowork import Constraints, IntentRequest
 from app.contracts.proposals import ApprovalRequest
 from export_audit_trace import AUDIT_TRACE, export_audit_trace
 from proof_kit import EVIDENCE_DIR, LISTENER, ROOT, Proof, StackError, run_proof
@@ -16,24 +15,11 @@ from proof_kit.anti_leak import (
     files_meant_for_keys,
     filled_credentials,
     ignored_by_gitignore,
-    read_env,
     versionable_files,
     versioned_files,
 )
-from proof_kit.output import as_json, secret_values
-
-RECOMMEND = IntentRequest(
-    selected_ids=["kind-of-blue-1959"],
-    current_view="album_detail",
-    human_intent="recomendame discos parecidos a este",
-    constraints=Constraints(max_recommendations=3),
-)
-ADD = IntentRequest(
-    selected_ids=["a-love-supreme-1965"],
-    current_view="catalog",
-    human_intent="agregá los discos seleccionados a mi biblioteca",
-    constraints=Constraints(),
-)
+from proof_kit.intents import ADD, RECOMMEND
+from proof_kit.output import as_json
 
 # Los campos de cada línea del archivo exportado (docs/contratos.md §10).
 TRACE_FIELDS = [
@@ -166,7 +152,8 @@ def check_end_to_end_trace(proof: Proof) -> None:
 
 def exported_audit_log(proof: Proof) -> list[dict[str, Any]]:
     proof.note("```bash\nuv run python scripts/export_audit_trace.py\n```")
-    export_audit_trace(proof.stack, proof.output)
+    # El archivo ya las trae ocultas: se buscan en las filas tal como salieron de `audit_log`.
+    proof.look_for_keys(AUDIT_TRACE.name, export_audit_trace(proof.stack, proof.output))
     [total] = proof.query("SELECT count(*) AS rows FROM audit_log")
     with AUDIT_TRACE.open(encoding="utf-8") as file:
         rows = [json.loads(line) for line in file]
@@ -199,7 +186,7 @@ def check_no_exposed_keys(proof: Proof) -> None:
 
     # Así la búsqueda también pasa por este reporte. Después solo se le agregan estas verificaciones.
     proof.save_report()
-    secrets = configured_keys(proof)
+    secrets = proof.secrets
     evidence = exposed_keys(evidence_files(), secrets=secrets)
     proof.note(
         f"Se buscaron tokens con forma de clave y el valor de las claves configuradas en esta computadora "
@@ -212,16 +199,6 @@ def check_no_exposed_keys(proof: Proof) -> None:
 
 def evidence_files() -> list[Path]:
     return sorted(path for path in EVIDENCE_DIR.rglob("*") if path.is_file())
-
-
-def configured_keys(proof: Proof) -> list[str]:
-    """Las de `.env` y las que reciben los servicios, que son otras si la terminal define la misma variable."""
-    own_file = ROOT / ".env"
-    in_file = read_env(own_file.read_text(encoding="utf-8")) if own_file.exists() else {}
-    environment = proof.stack.environment()
-    known = read_env((ROOT / ".env.example").read_text(encoding="utf-8"))
-    in_use = {name: environment.get(name, "") for name in known}
-    return sorted({*secret_values(in_file), *secret_values(in_use)})
 
 
 def listed(findings: list[str]) -> str:

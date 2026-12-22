@@ -9,18 +9,11 @@ from fastapi.testclient import TestClient
 from fastmcp import Client
 from fastmcp.client.client import CallToolResult
 
+from database_rows import audit_after_skill
+
 
 def library_rows(admin: psycopg.Connection) -> list[tuple]:
     return admin.execute("SELECT * FROM personal_library ORDER BY listener_id, album_id").fetchall()
-
-
-def audit_after_skill(admin: psycopg.Connection) -> list[tuple]:
-    rows = admin.execute(
-        "SELECT trace_id::text, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail"
-        " FROM audit_log ORDER BY id"
-    ).fetchall()
-    assert [row[1] for row in rows[:2]] == ["INTENT_RECEIVED", "SKILL_LOADED"]
-    return rows[2:]
 
 
 def assert_there_is_no_proposal(admin: psycopg.Connection) -> None:

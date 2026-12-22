@@ -8,6 +8,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from export_audit_trace import export_audit_trace
+from proof_kit.anti_leak import exposed_keys_in
 from proof_kit.output import HIDDEN, Output
 
 TRACE = "6f1c0a52-3c1e-4d0f-9a51-0d6f5f0e7a11"
@@ -99,6 +100,11 @@ def test_text_from_a_listener_stays_in_one_line_and_without_keys(admin, tmp_path
     key = "gsk_" + "a1B2" * 12
     record(admin, "2026-12-21T15:00:00Z", "INTENT_RECEIVED", detail={"human_intent": f"agregá\nesto {key}"})
 
-    [row] = exported(admin, tmp_path / "audit_trace.jsonl")
+    path = tmp_path / "audit_trace.jsonl"
 
-    assert row["detail"] == {"human_intent": f"agregá\nesto {HIDDEN}"}
+    raw = export_audit_trace(PsqlStandIn(admin), Output(), path)
+
+    [line] = path.read_text(encoding="utf-8").splitlines()
+    assert json.loads(line)["detail"] == {"human_intent": f"agregá\nesto {HIDDEN}"}
+    # Quien la llama puede buscar claves en lo que había antes de ocultarlas.
+    assert exposed_keys_in(raw, source=path.name, secrets=[]) == ["audit_trace.jsonl:1 (una clave de Groq)"]

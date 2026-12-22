@@ -3,9 +3,9 @@
 uv run python scripts/proof_1_zero_blind_buttons.py
 """
 
-from app.contracts.cowork import Constraints, IntentRequest
 from app.contracts.proposals import ApprovalRequest
 from proof_kit import LISTENER, Proof, run_proof
+from proof_kit.intents import ADD, RECOMMEND, REMOVE
 
 # Sale de la tabla de escrituras de la hoja de ruta (sección 4) y de estas partes de la Entrega 1: 1.2 y 2.3.3
 # (biblioteca editable y preferencias), 2.3.1 (alta inmediata y publicación) y 3.3 (políticas de escritura).
@@ -24,25 +24,6 @@ La Entrega 1 fue un diseño, sin código: la segunda columna dice cómo iba a fu
 
 Lo que respondió cada pedido en esta corrida está en los pasos 2 y 3.
 """.strip()
-
-RECOMMEND = IntentRequest(
-    selected_ids=["kind-of-blue-1959"],
-    current_view="album_detail",
-    human_intent="recomendame discos parecidos a este",
-    constraints=Constraints(max_recommendations=3),
-)
-ADD = IntentRequest(
-    selected_ids=["a-love-supreme-1965"],
-    current_view="catalog",
-    human_intent="agregá los discos seleccionados a mi biblioteca",
-    constraints=Constraints(),
-)
-REMOVE = IntentRequest(
-    selected_ids=["folk-singer-1964"],
-    current_view="personal_library",
-    human_intent="quitá los discos seleccionados de mi biblioteca",
-    constraints=Constraints(),
-)
 
 
 def zero_blind_buttons(proof: Proof) -> None:

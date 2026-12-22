@@ -15,6 +15,7 @@ from psycopg.types.json import Jsonb
 from app.catalog import ARTIST
 from app.contracts.audit import AuditEvent, AuditStage
 from app.contracts.proposals import (
+    PENDING,
     CancelledProposal,
     CommittedProposal,
     Diff,
@@ -123,14 +124,15 @@ async def save_proposal(
         skill=operation_type,
         mcp_tool=f"propose_{operation_type}",
         proposal_id=request.proposal_id,
-        detail={
-            "selected_ids": request.selected_ids,
-            "json_patch": proposal.json_patch,
-            "skill_version": request.skill_version,
-        },
+        detail=change_detail(request.selected_ids, proposal.json_patch, request.skill_version),
     )
     await record_event(connection, event)
     return proposal
+
+
+def change_detail(selected_ids: list[str], json_patch: list[dict[str, Any]], skill_version: str) -> dict[str, Any]:
+    """El `detail` de los dos eventos que registran un cambio: el propuesto y el aplicado."""
+    return {"selected_ids": selected_ids, "json_patch": json_patch, "skill_version": skill_version}
 
 
 async def lock_pending_proposal(connection: Connection, proposal_id: str, reviewed_by: str) -> DictRow:
@@ -141,7 +143,7 @@ async def lock_pending_proposal(connection: Connection, proposal_id: str, review
         raise rejection("unknown_proposal")
     if proposal["listener_id"] != reviewed_by:
         raise rejection("forbidden_listener")
-    if proposal["status"] != "AWAITING_HUMAN_APPROVAL":
+    if proposal["status"] != PENDING:
         raise rejection("proposal_already_resolved")
     return proposal
 
@@ -216,11 +218,7 @@ async def confirm(
     await connection.execute(
         "UPDATE proposals SET status = 'COMMITTED', resolved_at = now() WHERE id = %s", [proposal_id]
     )
-    detail = {
-        "selected_ids": proposal["selected_ids"],
-        "json_patch": json_patch,
-        "skill_version": proposal["skill_version"],
-    }
+    detail = change_detail(proposal["selected_ids"], json_patch, proposal["skill_version"])
     await record("MCP_TOOL_COMMITTED", detail)
     return CommittedProposal(proposal_id=proposal_id, trace_id=str(proposal["trace_id"]), json_patch=json_patch)
 
