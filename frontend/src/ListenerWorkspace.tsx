@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { AlbumDetailView } from './AlbumDetailView'
 import { ApiError, fetchAlbums, fetchLibrary, sendIntent, type Album } from './api'
@@ -6,6 +6,7 @@ import { CatalogView } from './CatalogView'
 import { CoWorkPanel, MAX_SELECTED, type Notice } from './CoWorkPanel'
 import { LibraryView } from './LibraryView'
 import { LoadError } from './LoadError'
+import { RecommendationsView, type RecommendationsResult } from './RecommendationsView'
 import type { SelectedAlbum, Selection } from './SelectAlbum'
 import { useLoaded } from './useLoaded'
 import type { View } from './ViewTabs'
@@ -16,6 +17,7 @@ type Props = {
   openAlbumId: string | null
   onOpenAlbum: (albumId: string) => void
   onCloseAlbum: () => void
+  onGoTo: (view: View) => void
   /** El agente rechazó un pedido porque está apagado. */
   onMcpDisabled: () => void
 }
@@ -30,6 +32,7 @@ export function ListenerWorkspace({
   openAlbumId,
   onOpenAlbum,
   onCloseAlbum,
+  onGoTo,
   onMcpDisabled,
 }: Props) {
   const catalog = useLoaded(() => fetchAlbums(listenerId))
@@ -42,6 +45,16 @@ export function ListenerWorkspace({
   const [selected, setSelected] = useState<SelectedAlbum[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [working, setWorking] = useState(false)
+  const [recommendations, setRecommendations] = useState<RecommendationsResult | null>(null)
+
+  // Si se cambia de Oyente mientras el agente trabaja, la respuesta tardía no le mueve la vista al nuevo.
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const isSelected = (albumId: string) => selected.some(({ id }) => id === albumId)
 
@@ -73,7 +86,13 @@ export function ListenerWorkspace({
         human_intent: humanIntent,
         constraints: { max_recommendations: maxRecommendations },
       })
-      setNotice({ kind: 'info', text: response.message })
+      if (response.response_type === 'recommendations') {
+        setRecommendations({ humanIntent: humanIntent.trim(), selected, recommendations: response.recommendations })
+        setSelected([])
+        if (mounted.current) onGoTo('recommendations')
+      } else {
+        setNotice({ kind: 'info', text: response.message })
+      }
     } catch (error) {
       const text =
         error instanceof ApiError ? error.message : 'No pudimos mandarle tu pedido al agente. Probá de nuevo.'
@@ -117,10 +136,13 @@ export function ListenerWorkspace({
     }
 
     return (
-      <section>
-        <h2 className="text-lg font-bold">Recomendaciones</h2>
-        <p className="mt-1 text-muted">Todavía no hay Recomendaciones.</p>
-      </section>
+      <RecommendationsView
+        result={recommendations}
+        albums={albums}
+        isInLibrary={isInLibrary}
+        selection={selection}
+        onOpenAlbum={onOpenAlbum}
+      />
     )
   }
 

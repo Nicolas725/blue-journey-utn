@@ -8,16 +8,17 @@ export type Selection = {
   onToggle: (album: SelectedAlbum) => void
 }
 
-type Props = { album: SelectedAlbum; selection: Selection }
+type Props = { album: SelectedAlbum; selection: Selection; disabled?: boolean }
 
 /** Tilda un álbum para el próximo pedido al agente. No modifica datos. */
-export function SelectAlbum({ album, selection }: Props) {
+export function SelectAlbum({ album, selection, disabled = false }: Props) {
   return (
     // El `z-10` lo deja por encima del botón estirado de la tarjeta.
-    <label className="relative z-10 inline-flex cursor-pointer items-center gap-1.5 text-sm">
+    <label className="relative z-10 inline-flex cursor-pointer items-center gap-1.5 text-sm has-disabled:cursor-not-allowed has-disabled:opacity-50">
       <input
         type="checkbox"
         className="size-4 accent-accent"
+        disabled={disabled}
         checked={selection.isSelected(album.id)}
         onChange={() => selection.onToggle(album)}
       />

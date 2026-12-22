@@ -37,13 +37,28 @@ export type IntentRequest = {
   constraints: { max_recommendations: number }
 }
 
-/** La respuesta de una vuelta. Cada `response_type` nuevo se suma acá como otra variante. */
-export type IntentResponse = {
-  response_type: 'no_skill'
-  trace_id: string
-  cause: 'none' | 'ambiguous'
-  message: string
+/** Un camino del Catálogo semilla que une un álbum seleccionado con el recomendado. */
+export type Evidence = {
+  connection_type: 'documentary_relation' | 'shared_musician' | 'same_style' | 'same_label' | 'bridge_musician'
+  evidence_path: string[]
+  /** El camino en palabras, para el Oyente. */
+  detail: string
+  source_url: string
 }
+
+export type Recommendation = {
+  album_id: string
+  title: string
+  artist: string
+  explanation: string
+  evidence: Evidence[]
+}
+
+/** La respuesta de una vuelta, según `response_type`. Cada variante nueva se suma acá. */
+export type IntentResponse =
+  | { response_type: 'no_skill'; trace_id: string; cause: 'none' | 'ambiguous'; message: string }
+  | { response_type: 'recommendations'; trace_id: string; skill: string; recommendations: Recommendation[] }
+  | { response_type: 'abstention'; trace_id: string; skill: string; reason: string; message: string }
 
 /** Un error propio de la API (docs/contratos.md §9). `message` está escrito para el Oyente. */
 export class ApiError extends Error {
