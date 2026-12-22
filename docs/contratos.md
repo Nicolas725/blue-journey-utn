@@ -585,6 +585,8 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
 - **Propuesta (`HITL_DIFF_CARD`) en un modal.** Mientras el agente trabaja, el botón dice «El agente prepara la Propuesta…». Después se abre un modal con `human_summary`, la tabla de `diffs` y el `json_patch` plegado como "detalle técnico".
   - El modal **solo se cierra con Aprobar o Cancelar**: no tiene ✕, y Esc o un clic afuera no hacen nada.
   - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y la Propuesta sigue pendiente.
+  - Si la respuesta es `proposal_already_resolved` o `unknown_proposal`, ya no hay nada que decidir: el modal se cierra, la selección se vacía, el error va al panel y la Biblioteca personal se vuelve a leer.
+  - La barra de arriba queda por encima del fondo del modal, así el Oyente puede cambiar de Oyente sin decidir (§2). El resto de la pantalla no recibe clics ni foco.
 - **Después de `COMMITTED`** la webapp aplica el `json_patch` sobre la Biblioteca personal que tiene en memoria (§7) y pasa a **Mi Biblioteca**.
   - Al agregar, resalta como «Nuevo» los álbumes de los `path` de las operaciones `add` del patch (no los que tenía seleccionados) y la página baja hasta ellos.
   - Al quitar, muestra un aviso con lo que se quitó.

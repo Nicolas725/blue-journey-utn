@@ -4,6 +4,9 @@ import type { SelectedAlbum } from './SelectAlbum'
 
 export const MAX_SELECTED = 5
 
+/** El pedido del botón «Agregar a mi biblioteca»: el router elige la skill por este texto, como con cualquier otro. */
+const ADD_INTENT = 'agregá los discos seleccionados a mi biblioteca'
+
 const SUGGESTION = 'Recomendame discos parecidos'
 
 export type Notice = { kind: 'info' | 'error'; text: string }
@@ -11,13 +14,16 @@ export type Notice = { kind: 'info' | 'error'; text: string }
 type Props = {
   selected: SelectedAlbum[]
   onUnselect: (album: SelectedAlbum) => void
-  working: boolean
+  /** Cuántos de los seleccionados se pueden agregar. Con 0, el botón no aparece. */
+  addable: number
+  /** El pedido que el agente está resolviendo, si hay uno. */
+  working: string | null
   notice: Notice | null
   onAsk: (humanIntent: string, maxRecommendations: number) => void
 }
 
 /** El lugar desde donde el Oyente le pide algo al agente. No mira si está encendido: eso lo dice la respuesta. */
-export function CoWorkPanel({ selected, onUnselect, working, notice, onAsk }: Props) {
+export function CoWorkPanel({ selected, onUnselect, addable, working, notice, onAsk }: Props) {
   const [humanIntent, setHumanIntent] = useState('')
   const [maxRecommendations, setMaxRecommendations] = useState(3)
 
@@ -58,6 +64,17 @@ export function CoWorkPanel({ selected, onUnselect, working, notice, onAsk }: Pr
         </ul>
       )}
 
+      {addable > 0 && (
+        <button
+          type="button"
+          disabled={working !== null}
+          className="mt-4 w-full cursor-pointer rounded-md bg-accent px-3 py-2 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60"
+          onClick={() => onAsk(ADD_INTENT, maxRecommendations)}
+        >
+          {working === ADD_INTENT ? 'El agente prepara la Propuesta…' : `Agregar a mi biblioteca (${addable})`}
+        </button>
+      )}
+
       <form className="mt-4 grid gap-2" onSubmit={submit}>
         <label htmlFor="human-intent" className="text-sm font-semibold">
           Pedile algo al agente
@@ -92,10 +109,10 @@ export function CoWorkPanel({ selected, onUnselect, working, notice, onAsk }: Pr
         </label>
         <button
           type="submit"
-          disabled={working}
+          disabled={working !== null}
           className="cursor-pointer rounded-md bg-accent px-3 py-2 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60"
         >
-          {working ? 'El agente está trabajando…' : 'Pedir al agente'}
+          {working !== null && working !== ADD_INTENT ? 'El agente está trabajando…' : 'Pedir al agente'}
         </button>
       </form>
 

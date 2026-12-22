@@ -27,7 +27,8 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex items-center justify-between gap-4 bg-navy px-5 py-2.5 text-white">
+      {/* Queda por encima del fondo de una Propuesta: el Selector de Oyente siempre se puede usar. */}
+      <header className="relative z-50 flex items-center justify-between gap-4 bg-navy px-5 py-2.5 text-white">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <span className="text-lg font-extrabold tracking-wide">Blue Journey</span>
           {listener && <ViewTabs view={view} onSelect={goTo} />}

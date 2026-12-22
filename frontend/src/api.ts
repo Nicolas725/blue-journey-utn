@@ -54,11 +54,37 @@ export type Recommendation = {
   evidence: Evidence[]
 }
 
+/** Un cambio que el agente preparó y que espera la decisión del Oyente. */
+export type Proposal = {
+  proposal_id: string
+  status: 'AWAITING_HUMAN_APPROVAL'
+  human_summary: string
+  diffs: {
+    id: string
+    field: 'in_personal_library'
+    current_value: boolean
+    proposed_value: boolean
+    album: { title: string; artist: string }
+  }[]
+  /** Lo que se aplica al aprobar (RFC 6902), sobre el documento de `GET /api/library`. */
+  json_patch: { op: string; path: string; value?: unknown }[]
+}
+
 /** La respuesta de una vuelta, según `response_type`. Cada variante nueva se suma acá. */
 export type IntentResponse =
   | { response_type: 'no_skill'; trace_id: string; cause: 'none' | 'ambiguous'; message: string }
   | { response_type: 'recommendations'; trace_id: string; skill: string; recommendations: Recommendation[] }
+  | {
+      response_type: 'proposal'
+      trace_id: string
+      skill: string
+      ui_component: 'HITL_DIFF_CARD'
+      proposal: Proposal
+    }
   | { response_type: 'abstention'; trace_id: string; skill: string; reason: string; message: string }
+
+/** La respuesta de `POST /cowork/approve`. */
+export type ApprovalResponse = { status: 'CANCELLED_BY_HUMAN'; proposal_id: string; trace_id: string }
 
 /** Un error propio de la API (docs/contratos.md §9). `message` está escrito para el Oyente. */
 export class ApiError extends Error {
@@ -97,19 +123,32 @@ export async function fetchMcpEnabled(): Promise<boolean> {
 
 /** Le manda un pedido al agente. Lanza `ApiError` si la API lo rechaza con un motivo del contrato. */
 export async function sendIntent(listenerId: string, intent: IntentRequest): Promise<IntentResponse> {
-  const response = await fetch('/cowork/intent', {
-    method: 'POST',
-    headers: { ...asListener(listenerId), 'Content-Type': 'application/json' },
-    body: JSON.stringify(intent),
-  })
-  const body = await response.json()
-  if (response.ok) return body
-  if (body.detail?.reason) throw new ApiError(body.detail.reason, body.detail.message)
-  throw new Error(`POST /cowork/intent respondió ${response.status}`)
+  return postJson('/cowork/intent', listenerId, intent)
+}
+
+/** Aprueba o cancela una Propuesta del Oyente. Lanza `ApiError`, igual que `sendIntent`. */
+export async function sendDecision(
+  listenerId: string,
+  proposalId: string,
+  approved: boolean,
+): Promise<ApprovalResponse> {
+  return postJson('/cowork/approve', listenerId, { proposal_id: proposalId, approved, reviewed_by: listenerId })
 }
 
 /** Encabezado que dice a nombre de qué Oyente va el pedido. Lo llevan todos los pedidos protegidos. */
 const asListener = (listenerId: string) => ({ 'X-Listener-Id': listenerId })
+
+async function postJson<T>(path: string, listenerId: string, content: object): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { ...asListener(listenerId), 'Content-Type': 'application/json' },
+    body: JSON.stringify(content),
+  })
+  const body = await response.json()
+  if (response.ok) return body
+  if (body.detail?.reason) throw new ApiError(body.detail.reason, body.detail.message)
+  throw new Error(`POST ${path} respondió ${response.status}`)
+}
 
 async function getJson<T>(path: string, headers?: Record<string, string>): Promise<T> {
   const response = await fetch(path, { headers })
