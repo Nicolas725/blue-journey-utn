@@ -37,10 +37,12 @@ Hace falta Docker Desktop (abierto), [`uv`](https://docs.astral.sh/uv/) y Node.j
    npm run dev
    ```
 
+   Si PowerShell avisa que no puede ejecutar scripts, usá `npm.cmd` en lugar de `npm`.
+
 Para usarla: elegí un Oyente arriba a la derecha, tildá uno o más álbumes y pedile algo al agente en el panel de Co-Work.
 
 - **Varios entornos a la vez:** `COMPOSE_PROJECT_NAME`, `API_PORT`, `MCP_PORT`, `DB_PORT` y `WEB_PORT` cambian el nombre del proyecto y los puertos. Vite usa el mismo `API_PORT` para su proxy.
-- **Apagar el agente:** `docker compose stop mcp`, o `MCP_ENABLED=false docker compose up -d --force-recreate --no-deps mcp` (en PowerShell, `$env:MCP_ENABLED="false"` antes del comando). La webapp pasa a «Agente apagado · solo lectura» y las lecturas siguen. Para encenderlo, quitá la variable y repetí el `up`.
+- **Apagar el agente:** `docker compose stop mcp`, o `MCP_ENABLED=false docker compose up -d --force-recreate --no-deps mcp` (en PowerShell, `$env:MCP_ENABLED="false"` antes del comando). La webapp pasa a «Agente apagado · solo lectura» y las lecturas siguen. Para encenderlo de nuevo, `docker compose up -d mcp`, sin la variable (en PowerShell, antes `Remove-Item Env:MCP_ENABLED`).
 - **Si cambia `db/init/`** (esquema, roles o permisos), hay que recrear la base: `docker compose down -v` y de nuevo los pasos de arriba. Borra los datos locales.
 - **Si cambian las dependencias de Python**, hay que reconstruir la imagen: `docker compose up -d --build`.
 
