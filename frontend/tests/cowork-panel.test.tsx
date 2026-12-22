@@ -231,6 +231,25 @@ test('otro error se muestra como aviso, sin volver a preguntar por el agente', a
 })
 
 test.each([
+  ['llm_unavailable', 'El agente no pudo consultar al modelo de lenguaje. Probá de nuevo en un rato.'],
+  ['time_limit', 'El agente tardó demasiado y cortó la vuelta sin cambiar nada. Probá de nuevo.'],
+])('un 503 %s se muestra como aviso del panel, y se puede volver a pedir', async (reason, message) => {
+  answerError(503, reason, message)
+  render(<App />)
+  const user = await chooseListener('Ariel')
+  await user.click(await select('Kind of Blue'))
+  await user.type(await intentBar(), 'recomendame algo')
+  await user.click(await sendButton())
+
+  expect(await (await panel()).findByRole('alert')).toHaveTextContent(message)
+  // El MCP está encendido: el indicador no cambia, y el pedido queda como estaba.
+  expect(screen.getByText('Agente encendido')).toBeInTheDocument()
+  expect(await selected()).toEqual(['Kind of Blue'])
+  expect(await intentBar()).toHaveValue('recomendame algo')
+  expect(await sendButton()).toBeEnabled()
+})
+
+test.each([
   ['la red falla', () => HttpResponse.error()],
   ['la API responde sin el formato del contrato', () => new HttpResponse('Internal Server Error', { status: 500 })],
   ['la API rechaza la forma del pedido', () => HttpResponse.json({ detail: [{ msg: 'x' }] }, { status: 422 })],
