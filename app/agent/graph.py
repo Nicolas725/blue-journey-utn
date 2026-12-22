@@ -1,6 +1,7 @@
 """El grafo del agente: uno solo para todas las skills, con sus checkpoints en el schema `langgraph`.
 
-El código arma el contexto, comprueba la salida y adjunta la evidencia. El modelo elige y explica, en una llamada.
+El código arma el contexto, valida la salida y adjunta la evidencia. El modelo elige y explica en una llamada, y si
+la salida no sirve tiene una sola oportunidad de corregirse.
 """
 
 import asyncio
@@ -14,10 +15,10 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
-from pydantic import ValidationError
 
 from app.agent.candidates import assemble_candidates, for_the_model
 from app.agent.llm import ask_llm
+from app.agent.validator import InvalidOutput, validate_output
 from app.api.mcp import read_resource
 from app.api.skills import LoadedSkill
 from app.api.turn import Turn
@@ -30,6 +31,9 @@ ABSTENTION_MESSAGES: dict[AbstentionReason, str] = {
     "no_candidates": "No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección.",
     "validation_failed": "No pude armar una respuesta que se apoye en la evidencia del Catálogo semilla. Probá de nuevo.",
 }
+
+# La respuesta inicial y una corrección.
+MAX_ATTEMPTS = 2
 
 OUTPUT_MODELS: dict[str, type[AgentOutput]] = {"RecommendOutput": RecommendOutput}
 
@@ -49,9 +53,15 @@ class AgentState(TypedDict, total=False):
     candidates: list[dict[str, Any]]
     # Lo que recibe el modelo, además de la skill.
     model_context: dict[str, Any]
-    # Lo que contestó el modelo, sin validar.
+    # Los álbumes que el modelo puede elegir, y cuántos como máximo. Cada skill pone los suyos.
+    valid_ids: list[str]
+    max_ids: int
+    # Lo que contestó el modelo, sin validar, y cuántas veces contestó en la vuelta.
     raw_output: str
-    # La salida del modelo que pasó la comprobación.
+    attempt: int
+    # Por qué no sirvió la última respuesta.
+    validation_error: str
+    # La salida del modelo que pasó la validación.
     output: dict[str, Any]
     # Si está, la vuelta termina en una Abstención.
     abstention: AbstentionReason
@@ -85,37 +95,45 @@ async def gather_candidates(state: AgentState, runtime: AgentRuntime) -> AgentSt
             "listener_level": turn.listener.level,
             "max_recommendations": turn.intent.constraints.max_recommendations,
             "human_intent": turn.intent.human_intent,
-        }
+        },
+        "valid_ids": [candidate.album_id for candidate in candidates],
+        "max_ids": turn.intent.constraints.max_recommendations,
     }
 
 
 async def ask_model(state: AgentState, runtime: AgentRuntime) -> AgentState:
-    """La única llamada al LLM de la vuelta."""
+    """Le pide una respuesta al modelo. En la corrección suma la que se rechazó y por qué."""
     loaded = runtime.context.loaded
+    model_context = state["model_context"]
+    if "validation_error" in state:
+        correction = {"rejected_answer": state["raw_output"], "error": state["validation_error"]}
+        model_context = {**model_context, "correction": correction}
     raw_output = await ask_llm(
         system=loaded.prompt,
-        user=json.dumps(state["model_context"], ensure_ascii=False),
+        user=json.dumps(model_context, ensure_ascii=False),
         temperature=loaded.skill.temperature,
         output_model=OUTPUT_MODELS[loaded.skill.output_model],
     )
-    return {"raw_output": raw_output}
+    # PostgreSQL no guarda un `\0`, y el estado va a los checkpoints.
+    return {"raw_output": raw_output.replace("\0", ""), "attempt": state.get("attempt", 0) + 1}
 
 
 async def check_output(state: AgentState, runtime: AgentRuntime) -> AgentState:
-    """Deja pasar solo una salida que se puede entregar tal cual."""
-    max_recommendations = runtime.context.turn.intent.constraints.max_recommendations
+    """Deja pasar solo una salida que se puede entregar tal cual, o la Abstención que declaró el modelo."""
+    turn, skill = runtime.context.turn, runtime.context.loaded.skill
     try:
-        output = RecommendOutput.model_validate_json(state["raw_output"])
-    except ValidationError:
-        return {"abstention": "validation_failed"}
-    picked = [pick.album_id for pick in output.recommendations]
-    deliverable = (
-        output.abstention is None
-        and 1 <= len(picked) <= max_recommendations
-        and len(set(picked)) == len(picked)
-        and set(picked) <= {candidate["album_id"] for candidate in state["candidates"]}
-    )
-    return {"output": output.model_dump()} if deliverable else {"abstention": "validation_failed"}
+        output = validate_output(
+            state["raw_output"],
+            OUTPUT_MODELS[skill.output_model],
+            valid_ids=state["valid_ids"],
+            max_ids=state["max_ids"],
+        )
+    except InvalidOutput as invalid:
+        error, attempt = str(invalid), state["attempt"]
+        await turn.record("VALIDATION_FAILED", skill=skill.name, detail={"attempt": attempt, "error": error})
+        return {"abstention": "validation_failed"} if attempt == MAX_ATTEMPTS else {"validation_error": error}
+    checked: AgentState = {"output": output.model_dump()}
+    return {**checked, "abstention": "llm_abstained"} if output.abstention else checked
 
 
 async def deliver_recommendations(state: AgentState, runtime: AgentRuntime) -> AgentState:
@@ -145,9 +163,8 @@ async def deliver_recommendations(state: AgentState, runtime: AgentRuntime) -> A
 async def abstain(state: AgentState, runtime: AgentRuntime) -> AgentState:
     turn, skill = runtime.context.turn, runtime.context.loaded.skill
     reason = state["abstention"]
-    response = AbstentionResponse(
-        trace_id=turn.trace_id, skill=skill.name, reason=reason, message=ABSTENTION_MESSAGES[reason]
-    )
+    message = state["output"]["abstention"]["reason"] if reason == "llm_abstained" else ABSTENTION_MESSAGES[reason]
+    response = AbstentionResponse(trace_id=turn.trace_id, skill=skill.name, reason=reason, message=message)
     await turn.record("ABSTENTION", skill=skill.name, detail={"reason": reason})
     return {"response": response.model_dump()}
 
@@ -161,15 +178,18 @@ def build_graph() -> StateGraph[AgentState, AgentContext]:
     for node in [gather_candidates, ask_model, check_output, deliver_recommendations, abstain]:
         graph.add_node(node)
 
-    def unless_abstaining(next_node: str) -> Any:
-        return lambda state: "abstain" if "abstention" in state else next_node
+    def after_gathering(state: AgentState) -> str:
+        return "abstain" if "abstention" in state else "ask_model"
+
+    def after_checking(state: AgentState) -> str:
+        if "abstention" in state:
+            return "abstain"
+        return "deliver_recommendations" if "output" in state else "ask_model"
 
     graph.add_edge(START, "gather_candidates")
-    graph.add_conditional_edges("gather_candidates", unless_abstaining("ask_model"), ["ask_model", "abstain"])
+    graph.add_conditional_edges("gather_candidates", after_gathering, ["ask_model", "abstain"])
     graph.add_edge("ask_model", "check_output")
-    graph.add_conditional_edges(
-        "check_output", unless_abstaining("deliver_recommendations"), ["deliver_recommendations", "abstain"]
-    )
+    graph.add_conditional_edges("check_output", after_checking, ["deliver_recommendations", "ask_model", "abstain"])
     graph.add_edge("deliver_recommendations", END)
     graph.add_edge("abstain", END)
     return graph

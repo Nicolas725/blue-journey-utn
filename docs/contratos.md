@@ -287,7 +287,7 @@ Valores de `reason`:
 | `no_candidates` | La consulta KAG no devolvió candidatos. Es una compuerta antes del LLM. |
 | `already_in_library` | `add_to_library`: todos los `selected_ids` ya están en la Biblioteca personal. Es una compuerta antes del LLM. |
 | `not_in_library` | `remove_from_library`: ninguno de los `selected_ids` está en la Biblioteca personal. Es una compuerta antes del LLM. |
-| `llm_abstained` | El LLM declaró `abstention` con un motivo. |
+| `llm_abstained` | El LLM declaró `abstention` con un motivo. Ese motivo es el `message`. |
 | `validation_failed` | El validador falló dos veces. |
 
 Una Abstención nunca crea una Propuesta ni modifica nada. El `message` va en español, porque lo lee el Oyente.
@@ -329,7 +329,15 @@ class RemoveFromLibraryOutput(BaseModel): # skill remove_from_library, T=0
 
 Los textos que lee el Oyente (`explanation`, `human_summary`, `Abstention.reason`) van siempre en español rioplatense, con voseo, aunque `human_intent` venga en otro idioma. Cada `SKILL.md` lo pide de forma explícita.
 
-El validador determinístico ([ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md)) controla que los `album_id` estén entre los candidatos o en `selected_ids`, según la skill. Si falla, pide una corrección, y si vuelve a fallar responde con una Abstención `validation_failed`.
+El validador determinístico ([ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md)) es el mismo para las tres skills. Controla que:
+
+- la salida se pueda leer como el modelo Pydantic de la skill, sin campos de más;
+- venga exactamente uno entre `abstention` y los álbumes elegidos;
+- los `album_id` no se repitan y estén entre los válidos de la skill: los candidatos, o los `selected_ids` que indica el comentario de cada modelo;
+- en `recommend_albums`, no haya más de `max_recommendations`;
+- los textos para el Oyente (`explanation`, `human_summary`, `Abstention.reason`) no estén vacíos, y `explanation` no pase los 400 caracteres.
+
+Si falla, registra `VALIDATION_FAILED` y pide una corrección: el mismo pedido con un campo más, `correction: {rejected_answer, error}`. `rejected_answer` es lo que contestó el modelo, tal cual, y `error` junta todo lo que estuvo mal, en inglés como las `SKILL.md`. Si la corrección también falla, responde con una Abstención `validation_failed`. Nunca hay más de 2 respuestas del modelo por vuelta.
 
 ## 6. `POST /cowork/approve`
 
@@ -433,7 +441,7 @@ Todos los errores siguen la forma de `HTTPException` de FastAPI:
 | `SKILL_LOADED` | FastAPI | `skill_version` |
 | `LLM_FALLBACK` | FastAPI | proveedor que falló, proveedor siguiente |
 | `LLM_UNAVAILABLE` | FastAPI | cadena intentada |
-| `VALIDATION_FAILED` | FastAPI | intento (1 o 2), error |
+| `VALIDATION_FAILED` | FastAPI | `attempt` (1 o 2), `error` |
 | `HARD_STOP` | FastAPI | límite activado |
 | `ABSTENTION` | FastAPI | `reason` |
 | `RECOMMENDATIONS_DELIVERED` | FastAPI | `album_id` recomendados |

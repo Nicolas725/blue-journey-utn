@@ -1,23 +1,58 @@
 """Lo que el LLM devuelve en cada skill (docs/contratos.md §5). Nunca incluye evidencia: la agrega el código."""
 
+from abc import ABC, abstractmethod
+from collections.abc import Iterator
+
 from pydantic import BaseModel, ConfigDict
 
+MAX_EXPLANATION_CHARACTERS = 400
 
-class AgentOutput(BaseModel):
-    """Base de las salidas. Sin campos opcionales ni extras: es lo que pide el modo estricto de los proveedores."""
+
+class StrictOutput(BaseModel):
+    """Sin campos opcionales ni extras: es lo que pide el modo estricto de los proveedores."""
 
     model_config = ConfigDict(extra="forbid")
 
 
-class Abstention(AgentOutput):
+class Abstention(StrictOutput):
     reason: str
 
 
-class RecommendationPick(AgentOutput):
+class AgentOutput(StrictOutput, ABC):
+    """Base de la salida de cada skill: lo que el validador (`app/agent/validator.py`) necesita saber de ella.
+
+    Los límites no van como `Field`: entrarían en el esquema JSON, y el modo estricto no los acepta en todos los
+    proveedores.
+    """
+
+    abstention: Abstention | None
+
+    @abstractmethod
+    def chosen_ids(self) -> list[str]:
+        """Los álbumes que eligió el modelo, tal como los escribió."""
+
+    @abstractmethod
+    def text_errors(self) -> Iterator[str]:
+        """Qué tienen de malo los textos que lee el Oyente, en inglés: lo lee el modelo para corregirse."""
+
+
+class RecommendationPick(StrictOutput):
     album_id: str
     explanation: str
 
 
 class RecommendOutput(AgentOutput):
-    abstention: Abstention | None
     recommendations: list[RecommendationPick]
+
+    def chosen_ids(self) -> list[str]:
+        return [pick.album_id for pick in self.recommendations]
+
+    def text_errors(self) -> Iterator[str]:
+        for index, pick in enumerate(self.recommendations):
+            if not pick.explanation.strip():
+                yield f"recommendations.{index}.explanation is empty"
+            elif len(pick.explanation) > MAX_EXPLANATION_CHARACTERS:
+                yield (
+                    f"recommendations.{index}.explanation has {len(pick.explanation)} characters, "
+                    f"and the maximum is {MAX_EXPLANATION_CHARACTERS}"
+                )
