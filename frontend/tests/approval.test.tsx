@@ -3,8 +3,8 @@ import { http, HttpResponse } from 'msw'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { App } from '../src/App'
-import { chooseListener, tab } from './actions'
-import { requests, server } from './server'
+import { chooseListener, panel, sentTo, tab } from './actions'
+import { server } from './server'
 
 const PROPOSAL_ID = 'HITL-8F3A19C2'
 const TRACE_ID = '6f1c2f0e-5d5b-4c8e-9a53-0d7c1b2a3f44'
@@ -21,10 +21,8 @@ const patch = (albumIds: AlbumId[], added_at: string | null) =>
     value: { ...ALBUMS[id], added_at, proposal_id: PROPOSAL_ID },
   }))
 
-const panel = async () => within(await screen.findByRole('complementary', { name: 'Co-Work' }))
 const modal = async () => within(await screen.findByRole('dialog'))
 const modalIsClosed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-const sentTo = (path: string) => requests.filter((request) => new URL(request.url).pathname === path)
 const libraryCards = async () =>
   within(await screen.findByRole('list', { name: 'Mi Biblioteca' })).getAllByRole('listitem')
 const cardOf = async (list: string, title: string) =>
