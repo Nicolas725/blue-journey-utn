@@ -62,7 +62,7 @@ Renombra el modelo de [Definir el modelo de datos y el Catálogo semilla](https:
 
 Los estados de la Propuesta ya estaban en inglés y no cambian: `AWAITING_HUMAN_APPROVAL`, `APPROVED`, `COMMITTED`, `CANCELLED_BY_HUMAN`.
 
-Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_id, hop, connection_type, evidence_path, source_url}`. La consulta la expone el MCP como el Resource `bluejourney://album/{album_id}/candidates`, y el grafo agrupa esas filas por álbum antes de pasarlas al LLM (ver §11).
+Los candidatos que devuelve la consulta KAG pasan a tener estos campos: `{album_id, hop, connection_type, evidence_path, detail, source_url}`. La consulta la expone el MCP como el Resource `bluejourney://album/{album_id}/candidates`, y el grafo agrupa esas filas por álbum antes de pasarlas al LLM (ver §11).
 
 En `album_musicians`:
 
@@ -214,12 +214,14 @@ Es una unión discriminada por `response_type`, siempre con `200`. Todas las var
       "artist": "John Coltrane",
       "explanation": "Coltrane tocó el saxo tenor en Kind of Blue; …",
       "evidence": [
-        { "connection_type": "shared_musician", "evidence_path": ["kind-of-blue-1959", "john-coltrane", "a-love-supreme-1965"], "source_url": "https://musicbrainz.org/…" }
+        { "connection_type": "shared_musician", "evidence_path": ["kind-of-blue-1959", "john-coltrane", "a-love-supreme-1965"], "detail": "John Coltrane: saxo tenor en Kind of Blue; voz y saxo tenor en A Love Supreme", "source_url": "https://musicbrainz.org/…" }
       ]
     }
   ]
 }
 ```
+
+`evidence` trae **todos** los caminos que unen el disco con la selección, con la forma del §11: los primeros cubren a cada álbum seleccionado con su conexión más fuerte.
 
 Una Recomendación no modifica datos, así que se responde con una lista y no con un JSON Patch.
 
@@ -384,6 +386,8 @@ En los `path`, los slugs con `~` o `/` se escapan como `~0` y `~1`. Los slugs ac
 | `trace_id` (UUID v4) | FastAPI, uno por pedido a `/cowork/intent` | En todas las respuestas, en todo `log_event` y en `proposals.trace_id`. En `/cowork/approve` se reutiliza el de la Propuesta. |
 | `proposal_id` (`^HITL-[0-9A-F]{8}$`) | FastAPI, antes de invocar el grafo | Es el `thread_id` de LangGraph; se pasa a `propose_add_to_library`. |
 
+Una vuelta de `recommend_albums` no crea ninguna Propuesta ni se reanuda: su `thread_id` es el `trace_id`.
+
 La Propuesta guarda `trace_id`, `skill`, `skill_version` y `selected_ids`. Así, la aprobación, que llega en otro pedido HTTP, puede reconstruir la cadena **Selección Humana → Skill cargada → MCP Tool → Aprobación HITL → Estado persistido** que pide la consigna, y puede verificar que el cambio no se salga de lo que el Oyente seleccionó.
 
 ## 9. Errores
@@ -479,7 +483,21 @@ Las palabras clave están solo en español. Para la Entrega 2, todo lo que lee e
 
 ### Resource `bluejourney://album/{album_id}/candidates`
 
-Devuelve los candidatos de la consulta KAG de 1 o 2 saltos **para un solo álbum**, con la forma `{album_id, hop, connection_type, evidence_path, source_url}`: una fila por camino, así que un mismo candidato puede aparecer más de una vez si se conecta por caminos distintos. El Resource no conoce al Oyente: no filtra ni corta. Así el agente recibe el contexto a través de MCP Resources filtrados por `selected_ids`, como pide la Prueba 2, y no con un SQL directo desde FastAPI.
+Devuelve los candidatos de la consulta KAG de 1 o 2 saltos **para un solo álbum**, con la forma `{album_id, hop, connection_type, evidence_path, detail, source_url}`: una fila por camino, así que un mismo candidato puede aparecer más de una vez si se conecta por caminos distintos. El Resource no conoce al Oyente: no filtra ni corta. Así el agente recibe el contexto a través de MCP Resources filtrados por `selected_ids`, como pide la Prueba 2, y no con un SQL directo desde FastAPI.
+
+| `connection_type` | `hop` | `evidence_path` | `detail` |
+|---|---|---|---|
+| `documentary_relation` | 1 | `[seleccionado, candidato]`, aunque el Catálogo guarde la relación al revés | `album_relations.documentary_explanation` |
+| `shared_musician` | 1 | `[seleccionado, músico, candidato]` | el músico y qué toca en cada disco |
+| `same_style` | 1 | `[seleccionado, estilo, candidato]` | el nombre del estilo |
+| `same_label` | 1 | `[seleccionado, sello, candidato]` (el sello no tiene id: va su nombre) | el nombre del sello |
+| `bridge_musician` | 2 | `[seleccionado, músico, disco intermedio, músico puente, candidato]` | qué dos músicos hacen el puente, y en qué discos |
+
+- **`detail`** es el camino en palabras, en español. Sin él, ni el modelo ni el Oyente tendrían el nombre del músico o la explicación documental: `evidence_path` solo lleva ids.
+- **`source_url`** es el de la relación en `documentary_relation`, y el del candidato en las demás.
+- **La producción no cuenta.** Los créditos con `role = 'producer'` no forman caminos `shared_musician` ni `bridge_musician`: compartir productor no es una conexión musical. Alfred Lion produjo 8 discos de Blue Note y repetiría lo que ya dice `same_label`. Quien además toca en el disco sí cuenta.
+- **2 saltos.** Solo es `bridge_musician` si ninguno de los dos músicos está en las dos puntas: si lo está, ese vínculo ya es de 1 salto.
+- **Orden:** por `hop` y, dentro de 1 salto, en el orden de la tabla: de la conexión más fuerte a la más débil. Después, por `album_id` y `evidence_path`.
 
 ### Cómo se arma la lista de candidatos que recibe el LLM
 
@@ -489,10 +507,14 @@ El código del grafo lee el Resource de **cada** álbum de `selected_ids` y la B
 2. **Agrupa por `album_id`.** Cada candidato queda como `{album_id, hop, matches, evidence}`:
    - `hop` es el menor salto entre sus caminos;
    - `matches` es la cantidad de álbumes seleccionados con los que conecta;
-   - `evidence` es la lista de sus caminos `{connection_type, evidence_path, source_url}`, con la misma forma que `evidence` en la respuesta `recommendations` (§4).
+   - `evidence` es la lista de sus caminos `{connection_type, evidence_path, detail, source_url}`, con la misma forma que `evidence` en la respuesta `recommendations` (§4). Va un camino de cada álbum seleccionado por turno, y dentro de cada uno, en el orden del Resource.
 3. **Ordena:** primero los de mayor `matches`; después, los de menor `hop`.
 4. **Corta en 8** (el Hard Stop de candidatos). Los que conectan con más de un álbum seleccionado entran primero. Los demás lugares se reparten **intercalando los álbumes seleccionados**: uno de cada álbum por turno, en el orden de `selected_ids`, y dentro de cada álbum por menor `hop`.
 5. Si la lista queda vacía, la respuesta es la Abstención `no_candidates`, sin llamar al LLM.
+
+A igual `hop` se mantiene el orden del Resource.
+
+**Lo que lee el modelo es más corto.** De cada candidato recibe solo los 3 primeros caminos (o uno por álbum seleccionado, si conecta con más de 3) y sin `source_url`. Con todos, una selección de 5 álbumes pasa los 8.000 tokens por minuto del plan gratuito de Groq, que cuenta también los 1.500 de salida. La respuesta al Oyente lleva la `evidence` completa.
 
 Ejemplos (con candidatos ilustrativos):
 
@@ -516,7 +538,7 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
 - **Los botones no son Botones ciegos.** Mandan el mismo `IntentRequest` que la barra, con un `human_intent` fijo. El router elige la skill por las palabras clave del §11 y el agente arma la Propuesta. `n` cuenta los seleccionados que cambiarían: es una ayuda visual, y la compuerta de verdad sigue siendo la del agente (`already_in_library` / `not_in_library`).
 - **`current_view`** es la vista en la que está el Oyente al tocar el control. La ficha abierta cuenta como `album_detail`.
 - **Selección.** Se mantiene al cambiar de pestaña. Se vacía al recibir Recomendaciones y al resolver una Propuesta. Cambiar de Oyente también la vacía (§2).
-- **Recomendaciones.** La vista muestra arriba sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`. Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
+- **Recomendaciones.** La vista muestra arriba sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`: se ven los 5 primeros caminos y el resto queda plegado. Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
 - **Propuesta (`HITL_DIFF_CARD`) en un modal.** Mientras el agente trabaja, el botón dice «El agente prepara la Propuesta…». Después se abre un modal con `human_summary`, la tabla de `diffs` y el `json_patch` plegado como "detalle técnico".
   - El modal **solo se cierra con Aprobar o Cancelar**: no tiene ✕, y Esc o un clic afuera no hacen nada.
   - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y la Propuesta sigue pendiente.
