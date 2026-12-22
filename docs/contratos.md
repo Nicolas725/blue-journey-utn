@@ -193,7 +193,7 @@ Son los 4 campos que fija la consigna. La identidad del Oyente viaja en el heade
 
 Los 4 campos son obligatorios. Dentro de `constraints`, `max_recommendations` se puede omitir y vale 5.
 
-**Orden de los chequeos.** Cada pedido genera su `trace_id` y pasa por: MCP encendido (`503 mcp_disabled`), Oyente (`400 unknown_listener`), forma del pedido (`422`), álbumes (`404 unknown_album`) y router (§11). `INTENT_RECEIVED` se registra cuando el pedido ya es válido, antes de buscar los álbumes: un `404 unknown_album` también deja traza.
+**Orden de los chequeos.** Cada pedido genera su `trace_id` y pasa por: MCP encendido (`503 mcp_disabled`), Oyente (`400 unknown_listener`), forma del pedido (`422`), álbumes (`404 unknown_album`) y router (§11). `INTENT_RECEIVED` se registra cuando el pedido ya es válido, antes de buscar los álbumes: un `404 unknown_album` también deja traza. La única excepción al orden es un cuerpo que no es JSON: responde `422` antes que nada, también con el MCP apagado.
 
 `selected_ids` dice **sobre qué** se actúa y `human_intent` dice **qué** se quiere hacer. Una Propuesta nunca toca álbumes que no estén en `selected_ids`, diga lo que diga el texto.
 
@@ -486,7 +486,7 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 | `VALIDATION_FAILED` | FastAPI | `attempt` (1 o 2), `error` |
 | `HARD_STOP` | FastAPI | `limit`: `TURN_TIMEOUT_SECONDS`; `seconds` |
 | `ABSTENTION` | FastAPI | `reason` |
-| `RECOMMENDATIONS_DELIVERED` | FastAPI | `album_id` recomendados |
+| `RECOMMENDATIONS_DELIVERED` | FastAPI | `album_ids`: los recomendados |
 | `HITL_PROPOSAL_CREATED` | MCP (`propose_add_to_library`, `propose_remove_from_library`) | `selected_ids`, `json_patch`, `skill_version` |
 | `HITL_APPROVED` | MCP (`confirm_add_to_library`, `confirm_remove_from_library`) | — |
 | `MCP_TOOL_COMMITTED` | MCP (`confirm_add_to_library`, `confirm_remove_from_library`) | `selected_ids`, `json_patch`, `skill_version` |
@@ -512,6 +512,7 @@ Resuelve [Definir las 2 SKILL.md y el AGENT_BOOTSTRAP.md](https://github.com/Nic
 `name`, `version` (semver; va a la auditoría como `skill_version`), `enabled`, `description`, `triggers: {views, keywords}`, `allowed_mcp_resources`, `allowed_mcp_tools`, `requires_hitl`, `temperature` y `output_model`.
 
 - **`description`** es documentación para humanos y para el informe. El router **no** la lee. En Claude Code la `description` sirve para que un LLM elija la skill; acá el router es por reglas ([ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md)), para no gastar una llamada LLM por vuelta y para que la Prueba 2 sea reproducible con cualquier proveedor. Si algún día el router pasa a ser un SLM (línea futura), puede usar `description` sin cambiar el formato.
+- **`allowed_mcp_tools`** se controla en el código antes de cada Tool que modifica datos (§6). **`allowed_mcp_resources`** y **`requires_hitl`** documentan lo que el grafo ya hace: qué Resources lee para esa skill, y que toda Tool `propose_*` termina en `human_gate`. Cambiarlos en la `SKILL.md` no cambia el grafo.
 - **El cuerpo** (todo lo que va después del frontmatter) es el prompt de sistema de la vuelta, con secciones fijas: *When to use*, *Preconditions*, *What you receive*, *Rules*, *Validation criteria* y *Example*. Lo que leen los humanos es lo mismo que lee el modelo.
 - **Los Hard Stops** (2 llamadas, 20 s por proveedor, 60 s por vuelta, 1.500 tokens, 8 candidatos) son globales y viven en `.env`, no en cada skill.
 
