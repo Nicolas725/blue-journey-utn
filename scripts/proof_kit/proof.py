@@ -6,6 +6,7 @@ import sys
 import time
 import traceback
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any, NoReturn
 
 import httpx
@@ -70,15 +71,16 @@ class Proof:
     La primera verificación que falla corta la prueba: lo que sigue dependería de un estado que no es el esperado.
     """
 
-    def __init__(self, report: Report, output: Output, stack: Stack) -> None:
+    def __init__(self, report: Report, output: Output, stack: Stack, evidence: Path) -> None:
         self.report = report
+        self.evidence = evidence
         self.stack = stack
-        self._output = output
+        self.output = output
 
     # ---------- Reporte y verificaciones ----------
 
     def section(self, title: str) -> None:
-        self._output.say(f"\n{title}")
+        self.output.say(f"\n{title}")
         self.report.add_section(title)
 
     def note(self, markdown: str) -> None:
@@ -87,7 +89,7 @@ class Proof:
     def check(self, description: str, passed: bool, detail: str = "") -> None:
         """`detail` dice qué se obtuvo; solo se muestra si no se cumple."""
         detail = "" if passed else detail
-        self._output.say(f"  {'OK   ' if passed else 'FALLA'} {description}{f'. {detail}' if detail else ''}")
+        self.output.say(f"  {'OK   ' if passed else 'FALLA'} {description}{f'. {detail}' if detail else ''}")
         self.report.add_check(description, passed, detail)
         if not passed:
             raise CheckFailed(description)
@@ -102,6 +104,10 @@ class Proof:
         except (ValueError, KeyError, TypeError):
             actual = str(response.status_code)
         self.check_equal(description, actual, f"{status} {reason}")
+
+    def save_report(self) -> None:
+        """Escribe el reporte tal como está. `run_proof` lo llama siempre al final, ya con el veredicto."""
+        self.output.save(self.evidence, self.report.render())
 
     # ---------- API y servidor MCP ----------
 
@@ -161,7 +167,7 @@ class Proof:
         [last] = self.stack.query(SECONDS_SINCE_LAST_LLM_ANSWER)
         remaining = 0 if last["seconds"] is None else pause - last["seconds"]
         if remaining > 0:
-            self._output.say(f"  … espero {remaining:.0f} s por la cuota gratuita del proveedor LLM")
+            self.output.say(f"  … espero {remaining:.0f} s por la cuota gratuita del proveedor LLM")
             time.sleep(remaining)
 
     # ---------- PostgreSQL ----------
@@ -237,7 +243,7 @@ class Proof:
         self.check_equal("El agente quedó encendido", status.json(), {"mcp_enabled": True})
 
     def _run_command(self, command: str) -> None:
-        self._output.say(f"  $ {command}")
+        self.output.say(f"  $ {command}")
         self.note(f"```bash\n{command}\n```")
 
     def _prepare(self) -> None:
@@ -261,7 +267,7 @@ def run_proof(steps: Callable[[Proof], None], *, title: str, evidence: str, intr
     stop_like_ctrl_c()
     output, stack = Output(), Stack()
     report = Report(title, script=os.path.basename(sys.argv[0]), intro=intro)
-    proof = Proof(report, output, stack)
+    proof = Proof(report, output, stack, EVIDENCE_DIR / evidence)
     output.say(title)
     try:
         output.hide_values_of(stack.environment())
@@ -286,7 +292,7 @@ def run_proof(steps: Callable[[Proof], None], *, title: str, evidence: str, intr
         if stack.altered:
             services = " ".join(stack.altered)
             output.say(f"\nNo se pudo restaurar. Corré: docker compose up -d --force-recreate --no-deps {services}")
-        output.save(EVIDENCE_DIR / evidence, report.render())
+        proof.save_report()
         output.say(f"\n{report.verdict}: docs/pruebas/{evidence}")
     sys.exit(0 if report.verdict == "APROBADA" else 1)
 
