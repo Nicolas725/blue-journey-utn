@@ -598,7 +598,7 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
 - **Después de `COMMITTED`** la webapp aplica el `json_patch` sobre la Biblioteca personal que tiene en memoria (§7) y pasa a **Mi Biblioteca**.
   - Al agregar, resalta como «Nuevo» los álbumes de los `path` de las operaciones `add` del patch (no los que tenía seleccionados) y la página baja hasta el primero. La marca dura hasta que sale de Mi Biblioteca.
   - Si la Biblioteca personal todavía no cargó o su lectura falló, no hay sobre qué aplicar el patch: se vuelve a leer.
-  - Al quitar, muestra un aviso con lo que se quitó.
+  - Al quitar, muestra en el panel un aviso con lo que se quitó («Quitaste Folk Singer de tu Biblioteca personal.»). Las marcas «Nuevo» que hubiera siguen.
 - **Abstención, `no_skill` y errores** se muestran como avisos en el panel, nunca en el modal (salvo el error de una aprobación).
 
 ## 13. Escenarios de prueba y evidencia

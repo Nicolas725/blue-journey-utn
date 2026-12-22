@@ -13,6 +13,8 @@ import type { SelectedAlbum, Selection } from './SelectAlbum'
 import { useLoaded } from './useLoaded'
 import type { View } from './ViewTabs'
 
+const titles = new Intl.ListFormat('es')
+
 type Props = {
   listenerId: string
   view: View
@@ -69,10 +71,12 @@ export function ListenerWorkspace({
   const [newAlbumIds, setNewAlbumIds] = useState<string[]>([])
   if (newAlbumIds.length > 0 && currentViewName !== 'personal_library') setNewAlbumIds([])
 
-  const missingInLibrary = selected.filter(({ id }) => {
-    const album = albums.find((candidate) => candidate.id === id)
-    return !album || !isInLibrary(album)
-  })
+  const selectedInLibrary = selected.filter(({ id }) =>
+    library.data ? id in library.data : albums.some((album) => album.id === id && album.in_personal_library),
+  ).length
+  // En qué vistas va cada botón: las mismas donde el router acepta su pedido. En la ficha van los dos.
+  const addable = currentViewName === 'personal_library' ? 0 : selected.length - selectedInLibrary
+  const removable = ['personal_library', 'album_detail'].includes(currentViewName) ? selectedInLibrary : 0
 
   const isSelected = (albumId: string) => selected.some(({ id }) => id === albumId)
 
@@ -124,7 +128,7 @@ export function ListenerWorkspace({
     }
   }
 
-  async function decide({ proposal_id }: Proposal, approved: boolean) {
+  async function decide({ proposal_id, diffs }: Proposal, approved: boolean) {
     // Al reintentar, el error anterior sigue a la vista: hasta que vuelva la respuesta no se sabe nada nuevo.
     setDeciding(true)
     try {
@@ -132,7 +136,13 @@ export function ListenerWorkspace({
       closeProposal()
       if (resolution.status === 'COMMITTED' && mounted.current) {
         library.update((current) => patchLibrary(current, resolution.json_patch))
-        setNewAlbumIds(addedAlbumIds(resolution.json_patch))
+        const added = addedAlbumIds(resolution.json_patch)
+        // Una baja no les saca la marca a los que se acaban de agregar.
+        if (added.length > 0) setNewAlbumIds(added)
+        const removed = diffs.filter(({ proposed_value }) => !proposed_value).map(({ album }) => album.title)
+        if (removed.length > 0) {
+          setNotice({ kind: 'info', text: `Quitaste ${titles.format(removed)} de tu Biblioteca personal.` })
+        }
         onGoTo('personal_library')
       }
     } catch (error) {
@@ -216,7 +226,8 @@ export function ListenerWorkspace({
         <CoWorkPanel
           selected={selected}
           onUnselect={toggle}
-          addable={currentViewName === 'personal_library' ? 0 : missingInLibrary.length}
+          addable={addable}
+          removable={removable}
           working={working}
           notice={notice}
           onAsk={askAgent}

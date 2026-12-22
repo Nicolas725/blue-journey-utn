@@ -4,8 +4,9 @@ import type { SelectedAlbum } from './SelectAlbum'
 
 export const MAX_SELECTED = 5
 
-/** El pedido del botón «Agregar a mi biblioteca»: el router elige la skill por este texto, como con cualquier otro. */
+/** Los pedidos fijos de los botones: el router elige la skill por este texto, como con cualquier otro. */
 const ADD_INTENT = 'agregá los discos seleccionados a mi biblioteca'
+const REMOVE_INTENT = 'quitá los discos seleccionados de mi biblioteca'
 
 const SUGGESTION = 'Recomendame discos parecidos'
 
@@ -16,6 +17,8 @@ type Props = {
   onUnselect: (album: SelectedAlbum) => void
   /** Cuántos de los seleccionados se pueden agregar. Con 0, el botón no aparece. */
   addable: number
+  /** Cuántos se pueden quitar. En la ficha pueden aparecer los dos botones. */
+  removable: number
   /** El pedido que el agente está resolviendo, si hay uno. */
   working: string | null
   notice: Notice | null
@@ -23,9 +26,15 @@ type Props = {
 }
 
 /** El lugar desde donde el Oyente le pide algo al agente. No mira si está encendido: eso lo dice la respuesta. */
-export function CoWorkPanel({ selected, onUnselect, addable, working, notice, onAsk }: Props) {
+export function CoWorkPanel({ selected, onUnselect, addable, removable, working, notice, onAsk }: Props) {
   const [humanIntent, setHumanIntent] = useState('')
   const [maxRecommendations, setMaxRecommendations] = useState(3)
+
+  const changes = [
+    { intent: ADD_INTENT, label: 'Agregar a mi biblioteca', count: addable, color: 'bg-accent text-white' },
+    { intent: REMOVE_INTENT, label: 'Quitar de mi biblioteca', count: removable, color: 'border text-accent' },
+  ].filter(({ count }) => count > 0)
+  const preparesProposal = working === ADD_INTENT || working === REMOVE_INTENT
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -64,15 +73,20 @@ export function CoWorkPanel({ selected, onUnselect, addable, working, notice, on
         </ul>
       )}
 
-      {addable > 0 && (
-        <button
-          type="button"
-          disabled={working !== null}
-          className="mt-4 w-full cursor-pointer rounded-md bg-accent px-3 py-2 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60"
-          onClick={() => onAsk(ADD_INTENT, maxRecommendations)}
-        >
-          {working === ADD_INTENT ? 'El agente prepara la Propuesta…' : `Agregar a mi biblioteca (${addable})`}
-        </button>
+      {changes.length > 0 && (
+        <div className="mt-4 grid gap-2">
+          {changes.map(({ intent, label, count, color }) => (
+            <button
+              key={intent}
+              type="button"
+              disabled={working !== null}
+              className={`cursor-pointer rounded-md px-3 py-2 text-sm font-semibold disabled:cursor-wait disabled:opacity-60 ${color}`}
+              onClick={() => onAsk(intent, maxRecommendations)}
+            >
+              {working === intent ? 'El agente prepara la Propuesta…' : `${label} (${count})`}
+            </button>
+          ))}
+        </div>
       )}
 
       <form className="mt-4 grid gap-2" onSubmit={submit}>
@@ -112,7 +126,7 @@ export function CoWorkPanel({ selected, onUnselect, addable, working, notice, on
           disabled={working !== null}
           className="cursor-pointer rounded-md bg-accent px-3 py-2 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60"
         >
-          {working !== null && working !== ADD_INTENT ? 'El agente está trabajando…' : 'Pedir al agente'}
+          {working !== null && !preparesProposal ? 'El agente está trabajando…' : 'Pedir al agente'}
         </button>
       </form>
 
