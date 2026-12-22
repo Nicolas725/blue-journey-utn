@@ -6,7 +6,9 @@ import re
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import httpx
@@ -16,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from fastmcp import Client
 from fastmcp.client.client import CallToolResult
+from psycopg.types.json import Jsonb
 
 from app.api.main import app
 from failing_mcp import FailingMcp
@@ -358,6 +361,9 @@ def decide(
     return api.post("/cowork/approve", headers={"X-Listener-Id": listener_id}, json=body | change)
 
 
+RESOLVED = {True: "COMMITTED", False: "CANCELLED_BY_HUMAN"}
+
+
 def last_step(admin: psycopg.Connection, thread_id: str) -> tuple:
     return admin.execute(
         "SELECT max((metadata->>'step')::int) FROM langgraph.checkpoints WHERE thread_id = %s", [thread_id]
@@ -392,20 +398,6 @@ def test_cancelling_resolves_the_proposal_and_changes_nothing(
     )
 
 
-def test_approving_is_not_built_yet_and_leaves_the_proposal_pending(
-    api: TestClient, admin: psycopg.Connection, llm: LlmStub
-) -> None:
-    created = create_proposal(api, llm)
-
-    response = decide(api, created["proposal"]["proposal_id"], approved=True)
-
-    # Temporal: lo reemplaza el ticket de la aprobación.
-    assert response.status_code == 501
-    assert response.json()["detail"]["trace_id"] == created["trace_id"]
-    assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
-    assert decide(api, created["proposal"]["proposal_id"]).status_code == 200
-
-
 @pytest.mark.parametrize(
     ("header", "reviewed_by"), [("nicolas", "nicolas"), ("nicolas", "ariel"), ("ariel", "nicolas")]
 )
@@ -431,20 +423,22 @@ def test_an_unknown_proposal_cannot_be_resolved(api: TestClient) -> None:
     assert uuid.UUID(detail["trace_id"]).version == 4
 
 
+@pytest.mark.parametrize("first", [True, False])
 @pytest.mark.parametrize("approved", [True, False])
 def test_a_proposal_is_resolved_only_once(
-    api: TestClient, admin: psycopg.Connection, llm: LlmStub, approved: bool
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, first: bool, approved: bool
 ) -> None:
     created = create_proposal(api, llm)
     proposal_id = created["proposal"]["proposal_id"]
-    decide(api, proposal_id)
+    decide(api, proposal_id, first)
+    resolved = (library_rows(admin), statuses(admin), audit_after_skill(admin))
 
     response = decide(api, proposal_id, approved)
 
     assert response.status_code == 409
     detail = response.json()["detail"]
     assert (detail["reason"], detail["trace_id"]) == ("proposal_already_resolved", created["trace_id"])
-    assert [row[1] for row in audit_after_skill(admin)].count("HITL_CANCELLED") == 1
+    assert (library_rows(admin), statuses(admin), audit_after_skill(admin)) == resolved
 
 
 def test_two_simultaneous_decisions_resolve_it_once(
@@ -503,44 +497,63 @@ def test_with_the_mcp_off_the_proposal_stays_pending_until_it_is_back(
     assert response.status_code == 503
     assert response.json()["detail"]["reason"] == "mcp_disabled"
     assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
-    assert decide(api, proposal_id).status_code == 200
+    assert decide(api, proposal_id, approved).json()["status"] == RESOLVED[approved]
 
 
+@pytest.mark.parametrize("second", [True, False])
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize("checkpoint", ["kept", "lost"])
 def test_if_the_mcp_fails_during_the_decision_it_can_be_taken_again(
-    api: TestClient, admin: psycopg.Connection, llm: LlmStub, mcp_url: str, failing_mcp: FailingMcp
+    api: TestClient,
+    admin: psycopg.Connection,
+    llm: LlmStub,
+    mcp_url: str,
+    failing_mcp: FailingMcp,
+    first: bool,
+    second: bool,
+    checkpoint: str,
 ) -> None:
+    before = library_rows(admin)
     failing_mcp.calls_left = CALLS_BEFORE_PROPOSING + 1
     created = create_proposal(api, llm)
     proposal_id = created["proposal"]["proposal_id"]
 
     # El grafo ya se había reanudado: el freno quedó atrás, y lo que faltó es la Tool.
-    response = decide(api, proposal_id)
+    response = decide(api, proposal_id, first)
 
     assert response.status_code == 503
     assert response.json()["detail"]["trace_id"] == created["trace_id"]
     assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
+    assert library_rows(admin) == before
+    if checkpoint == "lost":
+        lose_checkpoint(admin, proposal_id)
     with pytest.MonkeyPatch.context() as recovered:
         recovered.setenv("MCP_URL", mcp_url)
-        assert decide(api, proposal_id).json()["status"] == "CANCELLED_BY_HUMAN"
-    assert statuses(admin) == ["CANCELLED_BY_HUMAN"]
+        # Vale la decisión de ahora, no la del intento que falló.
+        assert decide(api, proposal_id, second).json()["status"] == RESOLVED[second]
+    assert statuses(admin) == [RESOLVED[second]]
+    assert len(library_rows(admin)) == len(before) + second
 
 
-def test_a_proposal_is_cancelled_even_if_the_graph_lost_its_checkpoint(
-    api: TestClient, admin: psycopg.Connection, llm: LlmStub
-) -> None:
-    created = create_proposal(api, llm)
-    proposal_id = created["proposal"]["proposal_id"]
+def lose_checkpoint(admin: psycopg.Connection, proposal_id: str) -> None:
     for table in ["checkpoints", "checkpoint_blobs", "checkpoint_writes"]:
         deleted = admin.execute(f"DELETE FROM langgraph.{table} WHERE thread_id = %s", [proposal_id])
         assert deleted.rowcount > 0
 
-    response = decide(api, proposal_id)
 
-    assert response.json() == {
-        "status": "CANCELLED_BY_HUMAN", "proposal_id": proposal_id, "trace_id": created["trace_id"],
-    }
-    assert statuses(admin) == ["CANCELLED_BY_HUMAN"]
-    assert audit_after_skill(admin)[-1][1] == "HITL_CANCELLED"
+@pytest.mark.parametrize("approved", [True, False])
+def test_a_proposal_is_resolved_even_if_the_graph_lost_its_checkpoint(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, approved: bool
+) -> None:
+    created = create_proposal(api, llm)
+    proposal_id = created["proposal"]["proposal_id"]
+    lose_checkpoint(admin, proposal_id)
+
+    response = decide(api, proposal_id, approved)
+
+    assert response.json()["status"] == RESOLVED[approved]
+    assert response.json()["trace_id"] == created["trace_id"]
+    assert statuses(admin) == [RESOLVED[approved]]
 
 
 def test_a_proposal_can_be_cancelled_after_its_skill_is_disabled(
@@ -555,6 +568,266 @@ def test_a_proposal_can_be_cancelled_after_its_skill_is_disabled(
 
     with TestClient(app) as restarted:
         assert decide(restarted, proposal_id).status_code == 200
+
+
+# ---------- Aprobar un alta ----------
+
+
+def read_library(api: TestClient, listener_id: str = "ariel") -> dict[str, Any]:
+    return api.get("/api/library", headers={"X-Listener-Id": listener_id}).json()
+
+
+def test_approving_adds_the_albums_in_a_single_change(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    before = read_library(api)
+    created = create_proposal(api, llm)
+    trace_id, proposal_id = created["trace_id"], created["proposal"]["proposal_id"]
+    [paused_at] = last_step(admin, proposal_id)
+
+    response = decide(api, proposal_id, approved=True)
+
+    assert response.status_code == 200
+    body = response.json()
+    added_at = body["json_patch"][0]["value"]["added_at"]
+    json_patch = [
+        {
+            "op": "add",
+            "path": "/library/a-love-supreme-1965",
+            "value": {
+                "title": "A Love Supreme",
+                "artist": "John Coltrane",
+                "added_at": added_at,
+                "proposal_id": proposal_id,
+            },
+        }
+    ]
+    assert body == {
+        "status": "COMMITTED", "proposal_id": proposal_id, "trace_id": trace_id, "json_patch": json_patch,
+    }
+
+    [(status, reviewed_by, resolved_at)] = admin.execute(
+        "SELECT status, reviewed_by, resolved_at FROM proposals"
+    ).fetchall()
+    assert (status, reviewed_by) == ("COMMITTED", "ariel")
+    assert admin.execute(
+        "SELECT listener_id, album_id, added_at FROM personal_library WHERE proposal_id = %s", [proposal_id]
+    ).fetchall() == [("ariel", "a-love-supreme-1965", resolved_at)]
+    assert datetime.fromisoformat(added_at) == resolved_at
+
+    assert jsonpatch.apply_patch(before, body["json_patch"]) == read_library(api)
+
+    assert last_step(admin, proposal_id) == (paused_at + 2,)
+    assert len(llm.requests) == 1
+    [creation, approval, commit] = audit_after_skill(admin)
+    assert creation[1] == "HITL_PROPOSAL_CREATED"
+    who = ("ariel", "add_to_library", "confirm_add_to_library", proposal_id, "ariel")
+    assert approval == (trace_id, "HITL_APPROVED", *who, {})
+    selected_ids = ["a-love-supreme-1965"]
+    detail = {"selected_ids": selected_ids, "json_patch": json_patch, "skill_version": "1.0.0"}
+    assert commit == (trace_id, "MCP_TOOL_COMMITTED", *who, detail)
+
+
+@pytest.mark.parametrize("already_there", [["kind-of-blue-1959", "folk-singer-1964"], []], ids=["some", "none"])
+def test_the_committed_patch_leads_exactly_to_the_next_library(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, already_there: list[str]
+) -> None:
+    admin.execute(
+        "DELETE FROM personal_library WHERE listener_id = 'ariel' AND album_id <> ALL(%s)", [already_there]
+    )
+    before = read_library(api)
+    llm.answers(adds("moanin-1958", "blue-train-1957"))
+    proposal = ask(api, selected_ids=["moanin-1958", "blue-train-1957"]).json()["proposal"]
+
+    json_patch = decide(api, proposal["proposal_id"], approved=True).json()["json_patch"]
+
+    after = read_library(api)
+    assert after["library"].keys() == {*already_there, "moanin-1958", "blue-train-1957"}
+    assert jsonpatch.apply_patch(before, json_patch) == after
+    # Es el mismo patch de la Propuesta: lo único que cambia es `added_at`.
+    for operation in json_patch:
+        assert operation["value"]["added_at"] is not None
+        operation["value"]["added_at"] = None
+    assert json_patch == proposal["json_patch"]
+
+
+def test_simultaneous_approvals_make_a_single_change(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    before = len(library_rows(admin))
+    proposal_id = create_proposal(api, llm)["proposal"]["proposal_id"]
+
+    with ThreadPoolExecutor() as tabs:
+        responses = list(tabs.map(lambda _: decide(api, proposal_id, approved=True), range(4)))
+
+    [*others, winner] = sorted(responses, key=lambda response: response.status_code, reverse=True)
+    assert winner.json()["status"] == "COMMITTED"
+    assert [(other.status_code, other.json()["detail"]["reason"]) for other in others] == [
+        (409, "proposal_already_resolved")
+    ] * 3
+    assert len(library_rows(admin)) == before + 1
+    stages = [row[1] for row in audit_after_skill(admin)]
+    assert (stages.count("HITL_APPROVED"), stages.count("MCP_TOOL_COMMITTED")) == (1, 1)
+
+
+@pytest.mark.parametrize("late", [True, False])
+def test_a_decision_that_arrives_as_another_one_ends_does_not_take_its_result(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, monkeypatch: pytest.MonkeyPatch, late: bool
+) -> None:
+    proposal_id = create_proposal(api, llm)["proposal"]["proposal_id"]
+    agent = app.state.agent
+    read_state, late_has_read, other_ended = agent.aget_state, Event(), Event()
+
+    async def read_state_and_wait(config: Any) -> Any:
+        """La tardía ve el grafo en pausa, y recién sigue cuando la otra ya lo terminó."""
+        state = await read_state(config)
+        if not late_has_read.is_set():
+            late_has_read.set()
+            await asyncio.to_thread(other_ended.wait, 10)
+        return state
+
+    monkeypatch.setattr(agent, "aget_state", read_state_and_wait)
+    with ThreadPoolExecutor() as another_tab:
+        deciding = another_tab.submit(decide, api, proposal_id, late)
+        assert late_has_read.wait(10)
+        assert decide(api, proposal_id, approved=True).json()["status"] == "COMMITTED"
+        other_ended.set()
+        response = deciding.result()
+
+    assert (response.status_code, response.json().get("detail", {}).get("reason")) == (
+        409, "proposal_already_resolved",
+    )
+    assert statuses(admin) == ["COMMITTED"]
+
+
+def test_two_proposals_for_the_same_album_add_it_once(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    before = len(library_rows(admin))
+    proposal_ids = [create_proposal(api, llm)["proposal"]["proposal_id"] for _ in range(2)]
+
+    with ThreadPoolExecutor() as tabs:
+        responses = list(tabs.map(lambda proposal_id: decide(api, proposal_id, approved=True), proposal_ids))
+
+    [committed, conflict] = sorted(responses, key=lambda response: response.status_code)
+    assert committed.json()["status"] == "COMMITTED"
+    assert (conflict.status_code, conflict.json()["detail"]["reason"]) == (409, "patch_conflict")
+    assert sorted(statuses(admin)) == ["AWAITING_HUMAN_APPROVAL", "COMMITTED"]
+    assert len(library_rows(admin)) == before + 1
+
+
+def test_if_an_album_is_already_there_nothing_is_added(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    selected_ids = ["moanin-1958", "blue-train-1957"]
+    llm.answers(adds(*selected_ids))
+    created = ask(api, selected_ids=selected_ids).json()
+    proposal_id = created["proposal"]["proposal_id"]
+    admin.execute("INSERT INTO personal_library (listener_id, album_id) VALUES ('ariel', 'moanin-1958')")
+    before = library_rows(admin)
+
+    response = decide(api, proposal_id, approved=True)
+
+    assert_patch_conflict(admin, response, created["trace_id"], before)
+    # Sigue pendiente: todavía se puede cancelar, o aprobar si el choque desaparece.
+    admin.execute("DELETE FROM personal_library WHERE album_id = 'moanin-1958' AND listener_id = 'ariel'")
+    assert decide(api, proposal_id, approved=True).json()["status"] == "COMMITTED"
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        {"op": "add", "path": "/library/blue-train-1957", "value": {}},
+        {"op": "remove", "path": "/library/kind-of-blue-1959"},
+        {"op": "remove", "path": "/library/a-love-supreme-1965"},
+        {"op": "replace", "path": "/library", "value": {}},
+        {"op": "add", "path": "/library/a-love-supreme-1965/title", "value": "Otro"},
+    ],
+    ids=str,
+)
+def test_a_patch_that_goes_beyond_the_selection_is_not_applied(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, operation: dict[str, Any]
+) -> None:
+    created = create_proposal(api, llm)
+    admin.execute("UPDATE proposals SET json_patch = json_patch || %s", [Jsonb([operation])])
+    before = library_rows(admin)
+
+    response = decide(api, created["proposal"]["proposal_id"], approved=True)
+
+    assert_patch_conflict(admin, response, created["trace_id"], before)
+
+
+def assert_patch_conflict(
+    admin: psycopg.Connection, response: httpx.Response, trace_id: str, library_before: list[tuple]
+) -> None:
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert (detail["reason"], detail["trace_id"]) == ("patch_conflict", trace_id)
+    assert library_rows(admin) == library_before
+    assert admin.execute("SELECT status, reviewed_by, resolved_at FROM proposals").fetchall() == [
+        ("AWAITING_HUMAN_APPROVAL", None, None)
+    ]
+    assert [row[1] for row in audit_after_skill(admin)] == ["HITL_PROPOSAL_CREATED"]
+
+
+@pytest.mark.parametrize("retry", [True, False])
+@pytest.mark.parametrize("failure", ["loses the answer", "loses one answer"])
+def test_an_approval_whose_answer_was_lost_is_not_applied_twice(
+    api: TestClient,
+    admin: psycopg.Connection,
+    llm: LlmStub,
+    mcp_url: str,
+    failing_mcp: FailingMcp,
+    failure: str,
+    retry: bool,
+) -> None:
+    before = read_library(api)
+    failing_mcp.calls_left, failing_mcp.failure = CALLS_BEFORE_PROPOSING + 1, failure
+    created = create_proposal(api, llm)
+    proposal_id = created["proposal"]["proposal_id"]
+
+    response = decide(api, proposal_id, approved=True)
+
+    # El MCP guardó el cambio y se cayó antes de contestar: la API no puede afirmar ni que sí ni que no.
+    assert_unconfirmed(response, created["trace_id"])
+    assert statuses(admin) == ["COMMITTED"]
+    with pytest.MonkeyPatch.context() as recovered:
+        recovered.setenv("MCP_URL", mcp_url)
+        again = decide(api, proposal_id, retry)
+    # Al volver a decidir, la webapp se entera de que ya estaba resuelta y vuelve a leer la Biblioteca personal.
+    assert (again.status_code, again.json()["detail"]["reason"]) == (409, "proposal_already_resolved")
+    assert read_library(api)["library"].keys() == {*before["library"], "a-love-supreme-1965"}
+    assert statuses(admin) == ["COMMITTED"]
+
+
+def test_an_approval_that_takes_too_long_never_contradicts_the_library(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created = create_proposal(api, llm)
+    proposal_id = created["proposal"]["proposal_id"]
+    monkeypatch.setattr("app.api.mcp.CALL_TIMEOUT_SECONDS", 1)
+
+    with admin.transaction():
+        admin.execute("SELECT * FROM proposals FOR UPDATE")
+        response = decide(api, proposal_id, approved=True)
+    assert_unconfirmed(response, created["trace_id"])
+
+    # Al soltarse la fila, la aprobación vieja puede aplicarse sola. El reintento espera a que termine.
+    again = decide(api, proposal_id, approved=True)
+    if again.status_code == 409:
+        assert again.json()["detail"]["reason"] == "proposal_already_resolved"
+    else:
+        assert again.json()["status"] == "COMMITTED"
+    assert statuses(admin) == ["COMMITTED"]
+    assert "a-love-supreme-1965" in read_library(api)["library"]
+    assert [row[1] for row in audit_after_skill(admin)].count("MCP_TOOL_COMMITTED") == 1
+
+
+def assert_unconfirmed(response: httpx.Response, trace_id: str) -> None:
+    assert response.status_code == 503
+    detail = response.json()["detail"]
+    assert (detail["reason"], detail["trace_id"]) == ("mcp_disabled", trace_id)
+    assert "no sabemos si tu decisión llegó a aplicarse" in detail["message"]
 
 
 # ---------- Las Tools, sin FastAPI adelante ----------
@@ -607,3 +880,14 @@ def test_the_tool_only_cancels_for_the_owner(mcp_url: str, admin: psycopg.Connec
 
     assert (result.is_error, result.content[0].text) == (True, "forbidden_listener")
     assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
+
+
+def test_the_tool_only_approves_for_the_owner(mcp_url: str, admin: psycopg.Connection) -> None:
+    before = library_rows(admin)
+    assert not call(mcp_url, "propose_add_to_library", {"request": PROPOSAL_REQUEST}).is_error
+
+    result = call(mcp_url, "confirm_add_to_library", {"proposal_id": "HITL-8F3A19C2", "reviewed_by": "nicolas"})
+
+    assert (result.is_error, result.content[0].text) == (True, "forbidden_listener")
+    assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
+    assert library_rows(admin) == before

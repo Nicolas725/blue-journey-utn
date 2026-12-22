@@ -17,6 +17,10 @@ class McpDisabled(Exception):
     """El MCP está apagado o dejó de contestar. `app.api.cowork` la convierte en `503 mcp_disabled`."""
 
 
+class McpAnswerLost(McpDisabled):
+    """El pedido pudo haberse cumplido: el MCP se cayó o se colgó sin contestar."""
+
+
 async def is_mcp_enabled() -> bool:
     """Pregunta al `/health` del MCP. Detenido, colgado o con `MCP_ENABLED=false`, para la API está apagado."""
     try:
@@ -28,7 +32,10 @@ async def is_mcp_enabled() -> bool:
 
 
 async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
-    """Llama a una Tool y devuelve su JSON. Lanza `McpDisabled` si el MCP se cayó o se apagó."""
+    """Llama a una Tool y devuelve su JSON. Lanza `McpDisabled` si el MCP se cayó o se apagó.
+
+    Si es `McpAnswerLost`, la Tool pudo haber guardado sus cambios.
+    """
     return (await ask_server(lambda client: client.call_tool(name, arguments))).structured_content
 
 
@@ -50,7 +57,8 @@ async def ask_server[Answer](request: Callable[[Client], Awaitable[Answer]]) -> 
         # Contestó con un error: puede ser el freno de `MCP_ENABLED=false` o un rechazo propio de la Tool o el Resource.
         if await is_mcp_enabled():
             raise
-        raise McpDisabled from error
+        # Una Tool que contestó con un error no guardó nada. Un corte del protocolo no dice hasta dónde llegó.
+        raise (McpDisabled if isinstance(error, ToolError) else McpAnswerLost) from error
     except Exception as error:
         # Según el momento de la caída, el cliente lanza tipos de error distintos (RuntimeError, httpx, TimeoutError…).
-        raise McpDisabled from error
+        raise McpAnswerLost from error

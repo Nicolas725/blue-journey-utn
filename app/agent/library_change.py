@@ -112,7 +112,8 @@ async def resolve_proposal(state: AgentState, runtime: Runtime[Decision]) -> Age
 
     No sale del estado: si la Tool falla, el freno ya quedó atrás, y el Oyente puede volver con otra decisión.
     """
-    return {"resolution": await apply_decision(runtime.context)}
+    runtime.context.resolution = await apply_decision(runtime.context)
+    return {"resolution": runtime.context.resolution}
 
 
 async def apply_decision(decision: Decision) -> dict[str, Any]:

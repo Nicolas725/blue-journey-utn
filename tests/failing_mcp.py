@@ -13,8 +13,8 @@ class FailingMcp(ThreadingHTTPServer):
     """El MCP real detrás de un intermediario que lo hace fallar después de `calls_left` llamadas a Tools o lecturas de Resources.
 
     `failure` dice cómo: `drops` corta sin pasar el pedido, `hangs` no contesta, `switches off` responde como con
-    `MCP_ENABLED=false`, `loses the answer` pasa el pedido pero corta antes de contestar, y `slows down` contesta
-    bien, pero `SLOW_SECONDS` después.
+    `MCP_ENABLED=false`, `loses the answer` pasa el pedido pero corta antes de contestar, `loses one answer` hace
+    lo mismo una sola vez y después anda bien, y `slows down` contesta bien, pero `SLOW_SECONDS` después.
     """
 
     calls_left = 0
@@ -54,7 +54,8 @@ class FailingMcpHandler(BaseHTTPRequestHandler):
         upstream = server.disabled if server.failed and server.failure == "switches off" else server.upstream
         headers = {name: value for name, value in self.headers.items() if name.lower() != "host"}
         answer = httpx.request(self.command, f"{upstream}{self.path}", content=body, headers=headers)
-        if server.failed and server.failure == "loses the answer":
+        if server.failed and server.failure in ["loses the answer", "loses one answer"]:
+            server.failed = server.failure == "loses the answer"
             self.close_connection = True
             return
         self.send_response(answer.status_code)

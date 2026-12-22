@@ -17,7 +17,7 @@ from app.agent.library_change import ProposalRejected
 from app.agent.state import Decision
 from app.api.current_listener import find_listener
 from app.api.errors import api_error
-from app.api.mcp import McpDisabled, is_mcp_enabled
+from app.api.mcp import McpAnswerLost, McpDisabled, is_mcp_enabled
 from app.api.skill_flows import resume_with_decision, run_skill_flow
 from app.api.turn import Turn
 from app.contracts.cowork import IntentRequest, IntentResponse, NoSkillResponse
@@ -38,7 +38,10 @@ NO_SKILL_MESSAGES = {
 REJECTIONS: dict[RejectionReason, tuple[int, str]] = {
     "unknown_proposal": (404, "No encontramos esa Propuesta. Volvé a pedirle el cambio al agente."),
     "forbidden_listener": (403, "Esa Propuesta es de otro Oyente: solo su dueño puede aprobarla o cancelarla."),
-    "proposal_already_resolved": (409, "Esa Propuesta ya estaba resuelta. No se cambió nada más."),
+    "proposal_already_resolved": (
+        409,
+        "Esa Propuesta ya estaba resuelta: no se cambió nada más. En Mi Biblioteca ves cómo quedó.",
+    ),
     "patch_conflict": (
         409,
         "Tu Biblioteca personal cambió y esta Propuesta ya no se puede aplicar. Volvé a pedirle el cambio al agente.",
@@ -140,10 +143,6 @@ async def receive_decision(
         raise ProposalRejected("forbidden_listener")
     if proposal["status"] != "AWAITING_HUMAN_APPROVAL":
         raise ProposalRejected("proposal_already_resolved")
-    if approval.approved:
-        # Temporal, hasta que se construya la aprobación.
-        message = "Todavía no aprendí a aplicar una Propuesta. Por ahora solo podés cancelarla."
-        raise api_error(501, "approval_not_implemented", message, proposal["trace_id"])
 
     decision = Decision(
         skill=request.app.state.skill_router.find(proposal["skill"]),
@@ -167,4 +166,10 @@ async def answer_mcp_disabled(request: Request, error: McpDisabled) -> Response:
     event = {"stage": "MCP_DISABLED", "trace_id": trace_id, "path": request.url.path}
     logger.warning("%s", json.dumps(event), exc_info=error.__cause__)
     message = "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos."
+    if isinstance(error, McpAnswerLost) and request.url.path.endswith("/approve"):
+        # Pudo guardarse. No se afirma ninguna de las dos cosas: al volver a decidir, la Tool dice cómo quedó.
+        message = (
+            "El agente dejó de contestar y no sabemos si tu decisión llegó a aplicarse. "
+            "Probá de nuevo: si ya se había aplicado, no se repite y vas a ver tu Biblioteca personal al día."
+        )
     return await http_exception_handler(request, api_error(503, "mcp_disabled", message, trace_id))
