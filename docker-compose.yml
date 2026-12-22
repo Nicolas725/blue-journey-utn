@@ -9,6 +9,8 @@ x-backend: &backend
     - ./db:/code/db:ro
     - ./skills:/code/skills:ro
     - ./tests:/code/tests:ro
+    # Solo para la suite: los scripts de prueba corren nativos.
+    - ./scripts:/code/scripts:ro
   depends_on:
     db:
       condition: service_healthy
