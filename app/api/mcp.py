@@ -1,7 +1,9 @@
 """Todo lo que la API habla con el servidor MCP. Si no contesta, la vuelta termina en `503 mcp_disabled`."""
 
 import asyncio
+import json
 import os
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -27,11 +29,21 @@ async def is_mcp_enabled() -> bool:
 
 async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
     """Llama a una Tool y devuelve su resultado. Lanza `McpDisabled` si el MCP se cayó o se apagó."""
+    return (await ask_server(lambda client: client.call_tool(name, arguments))).data
+
+
+async def read_resource(uri: str) -> Any:
+    """Lee un Resource y devuelve su JSON. Lanza `McpDisabled` si el MCP se cayó o se apagó."""
+    [content] = await ask_server(lambda client: client.read_resource(uri))
+    return json.loads(content.text)
+
+
+async def ask_server[Answer](request: Callable[[Client], Awaitable[Answer]]) -> Answer:
     try:
         async with asyncio.timeout(CALL_TIMEOUT_SECONDS), Client(f"{os.environ['MCP_URL']}/mcp") as client:
-            return (await client.call_tool(name, arguments)).data
+            return await request(client)
     except (ToolError, MCPError) as error:
-        # Contestó con un error: puede ser el freno de `MCP_ENABLED=false` o un rechazo propio de la Tool.
+        # Contestó con un error: puede ser el freno de `MCP_ENABLED=false` o un rechazo propio de la Tool o el Resource.
         if await is_mcp_enabled():
             raise
         raise McpDisabled from error

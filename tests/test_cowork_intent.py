@@ -17,10 +17,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.main import app
+from llm_stub import LlmStub
 
 pytestmark = pytest.mark.usefixtures("mcp_url")
 
 SKILLS_DIR = Path(__file__).parent.parent / "skills"
+SKILL_VERSIONS = {"recommend_albums": "1.1.0", "add_to_library": "1.0.0", "remove_from_library": "1.0.0"}
 INTENT = {
     "selected_ids": ["kind-of-blue-1959"],
     "current_view": "album_detail",
@@ -99,8 +101,22 @@ def test_each_request_has_its_own_trace(api: TestClient) -> None:
         ("personal_library", "recomendame algo para agregar", "recommend_albums"),
     ],
 )
-def test_the_only_matching_skill_is_loaded_and_receives_the_turn(
+def test_only_the_matching_skill_is_loaded(
     api: TestClient, admin: psycopg.Connection, view: str, human_intent: str, skill: str
+) -> None:
+    ask(api, current_view=view, human_intent=human_intent)
+
+    loaded = [(listener_id, name, detail) for _, stage, listener_id, name, detail in audit(admin) if stage == "SKILL_LOADED"]
+    assert loaded == [("ariel", skill, {"skill_version": SKILL_VERSIONS[skill]})]
+    assert stages(admin)[:2] == ["INTENT_RECEIVED", "SKILL_LOADED"]
+
+
+@pytest.mark.parametrize(
+    ("view", "human_intent"),
+    [("catalog", "agregá los discos"), ("personal_library", "quitá los discos")],
+)
+def test_a_skill_that_is_not_built_yet_says_so(
+    api: TestClient, admin: psycopg.Connection, view: str, human_intent: str
 ) -> None:
     response = ask(api, current_view=view, human_intent=human_intent)
 
@@ -108,8 +124,7 @@ def test_the_only_matching_skill_is_loaded_and_receives_the_turn(
     assert response.status_code == 501
     detail = response.json()["detail"]
     assert detail["reason"] == "skill_not_implemented"
-    assert stages(admin) == ["INTENT_RECEIVED", "SKILL_LOADED"]
-    assert audit(admin)[1] == (detail["trace_id"], "SKILL_LOADED", "ariel", skill, {"skill_version": "1.0.0"})
+    assert audit(admin)[-1][:2] == (detail["trace_id"], "SKILL_LOADED")
 
 
 @pytest.mark.parametrize(
@@ -141,21 +156,22 @@ def skills_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_a_disabled_skill_is_never_chosen(skills_dir: Path) -> None:
-    skill_file = skills_dir / "add_to_library" / "SKILL.md"
+    skill_file = skills_dir / "recommend_albums" / "SKILL.md"
     skill_file.write_text(skill_file.read_text(encoding="utf-8").replace("enabled: true", "enabled: false"), "utf-8")
 
     with TestClient(app) as api:
-        assert ask(api, human_intent="agregá este").json()["cause"] == "none"
+        assert ask(api, human_intent="recomendame algo").json()["cause"] == "none"
+        # Con las dos habilitadas sería ambiguo.
         assert ask(api, human_intent="recomendame algo para agregar").status_code == 501
 
 
 def test_only_the_chosen_skill_is_read_during_the_turn(skills_dir: Path) -> None:
     with TestClient(app) as api:
-        shutil.rmtree(skills_dir / "add_to_library")
-        shutil.rmtree(skills_dir / "remove_from_library")
-        assert ask(api, human_intent="recomendame algo").status_code == 501
-
         shutil.rmtree(skills_dir / "recommend_albums")
+        shutil.rmtree(skills_dir / "remove_from_library")
+        assert ask(api, human_intent="agregá este").status_code == 501
+
+        shutil.rmtree(skills_dir / "add_to_library")
         assert ask(api, human_intent="hola").json()["cause"] == "none"
         assert ask(api, human_intent="recomendame y agregá").json()["cause"] == "ambiguous"
 
@@ -248,7 +264,7 @@ def test_with_the_mcp_off_nothing_else_is_checked(
 
 
 class FailingMcp(ThreadingHTTPServer):
-    """El MCP real detrás de un intermediario que lo hace fallar después de `calls_left` llamadas a Tools."""
+    """El MCP real detrás de un intermediario que lo hace fallar después de `calls_left` llamadas a Tools o lecturas de Resources."""
 
     calls_left = 0
     failure = "drops"
@@ -272,7 +288,7 @@ class FailingMcpHandler(BaseHTTPRequestHandler):
     def forward(self) -> None:
         server = self.server
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        if b'"tools/call"' in body:
+        if b'"tools/call"' in body or b'"resources/read"' in body:
             server.failed = server.failed or server.calls_left == 0
             server.calls_left -= 1
         if server.failed and server.failure == "drops":
@@ -311,8 +327,17 @@ def failing_mcp(mcp_url: str, disabled_mcp_url: str, monkeypatch: pytest.MonkeyP
         (0, "recomendame algo", []),
         (1, "recomendame algo", ["INTENT_RECEIVED"]),
         (1, "hola", ["INTENT_RECEIVED"]),
+        # 5 = INTENT_RECEIVED, SKILL_LOADED y las 3 lecturas del grafo: falla al registrar la respuesta ya armada.
+        (2, "recomendame algo", ["INTENT_RECEIVED", "SKILL_LOADED"]),
+        (5, "recomendame algo", ["INTENT_RECEIVED", "SKILL_LOADED"]),
     ],
-    ids=["at the start", "when loading the skill", "when the router found none"],
+    ids=[
+        "at the start",
+        "when loading the skill",
+        "when the router found none",
+        "when reading the resources",
+        "after the model answered",
+    ],
 )
 def test_the_mcp_can_fail_at_any_point_of_the_turn(
     api: TestClient,
@@ -320,6 +345,7 @@ def test_the_mcp_can_fail_at_any_point_of_the_turn(
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
     failing_mcp: FailingMcp,
+    llm: LlmStub,
     failure: str,
     calls_left: int,
     human_intent: str,
@@ -328,6 +354,7 @@ def test_the_mcp_can_fail_at_any_point_of_the_turn(
     monkeypatch.setattr("app.api.mcp.CALL_TIMEOUT_SECONDS", 1)
     failing_mcp.failure = failure
     failing_mcp.calls_left = calls_left
+    llm.answers({"abstention": None, "recommendations": []})
 
     response = ask(api, human_intent=human_intent)
 

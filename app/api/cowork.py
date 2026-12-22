@@ -8,12 +8,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.exception_handlers import http_exception_handler
 
-from app.api.current_listener import require_listener
+from app.api.current_listener import find_listener
 from app.api.errors import api_error
 from app.api.mcp import McpDisabled, is_mcp_enabled
 from app.api.skill_flows import run_skill_flow
 from app.api.turn import Turn
 from app.contracts.cowork import IntentRequest, IntentResponse, NoSkillResponse
+from app.contracts.listeners import SeedListener
 from app.database import Pool
 
 logger = logging.getLogger(__name__)
@@ -44,10 +45,10 @@ async def get_pool(request: Request) -> Pool:
 
 async def require_turn_listener(
     pool: Annotated[Pool, Depends(get_pool)], x_listener_id: Annotated[str | None, Header()] = None
-) -> str:
+) -> SeedListener:
     """Como `CurrentListener`, pero devuelve la conexión enseguida: una vuelta puede esperar al LLM hasta 60 s."""
     async with pool.connection() as database:
-        return await require_listener(database, x_listener_id)
+        return await find_listener(database, x_listener_id)
 
 
 # FastAPI resuelve estas dependencias en orden, antes que las del endpoint.
@@ -59,10 +60,10 @@ async def receive_intent(
     request: Request,
     pool: Annotated[Pool, Depends(get_pool)],
     trace_id: Annotated[str, Depends(start_trace)],
-    listener_id: Annotated[str, Depends(require_turn_listener)],
+    listener: Annotated[SeedListener, Depends(require_turn_listener)],
     intent: IntentRequest,
 ) -> IntentResponse:
-    turn = Turn(trace_id, listener_id, intent)
+    turn = Turn(trace_id, listener, intent)
     await turn.record("INTENT_RECEIVED", detail=intent.model_dump())
     await require_known_albums(pool, turn)
 
@@ -76,7 +77,7 @@ async def receive_intent(
     [skill] = matches
     loaded = skills.load(skill)
     await turn.record("SKILL_LOADED", skill=skill.name, detail={"skill_version": skill.version})
-    return await run_skill_flow(turn, loaded)
+    return await run_skill_flow(request.app.state.agent, turn, loaded)
 
 
 async def require_known_albums(pool: Pool, turn: Turn) -> None:

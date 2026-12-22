@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.agent.graph import open_agent
 from app.api import agent_status, albums, cowork, library, listeners
 from app.api.mcp import McpDisabled
 from app.api.skills import create_skill_router
@@ -26,8 +27,10 @@ logging.config.dictConfig(
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.skill_router = create_skill_router()
-    async with create_pool(os.environ["DATABASE_URL_API"]) as pool:
+    database_url = os.environ["DATABASE_URL_API"]
+    async with create_pool(database_url) as pool, open_agent(database_url) as agent:
         app.state.pool = pool
+        app.state.agent = agent
         yield
 
 

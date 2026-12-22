@@ -3,6 +3,9 @@ from typing import Literal
 from pydantic import BaseModel
 
 
+ListenerLevel = Literal["beginner", "intermediate"]
+
+
 class Listener(BaseModel):
     """Un Oyente, como lo ve el Selector de Oyente."""
 
@@ -19,4 +22,4 @@ class ListenersResponse(BaseModel):
 class SeedListener(Listener):
     """Un Oyente tal como lo carga el seed."""
 
-    level: Literal["beginner", "intermediate"]
+    level: ListenerLevel

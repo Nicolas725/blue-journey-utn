@@ -7,6 +7,7 @@ from typing import Any
 from app.api.mcp import call_tool
 from app.contracts.audit import AuditEvent, AuditStage
 from app.contracts.cowork import IntentRequest
+from app.contracts.listeners import SeedListener
 
 logger = logging.getLogger(__name__)
 
@@ -14,8 +15,12 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Turn:
     trace_id: str
-    listener_id: str
+    listener: SeedListener
     intent: IntentRequest
+
+    @property
+    def listener_id(self) -> str:
+        return self.listener.id
 
     async def record(self, stage: AuditStage, *, skill: str | None = None, detail: dict[str, Any]) -> None:
         """Deja la etapa en el log del servidor y en `audit_log`. Lanza `McpDisabled` si el MCP se cayó."""

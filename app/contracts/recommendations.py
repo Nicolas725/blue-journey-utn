@@ -21,3 +21,23 @@ class CandidatePath(Evidence):
 
     album_id: str
     hop: Literal[1, 2]
+
+
+class Candidate(BaseModel):
+    """Un álbum que el modelo puede recomendar, con todos los caminos que lo unen a la selección."""
+
+    album_id: str
+    hop: Literal[1, 2]
+    # Con cuántos de los álbumes seleccionados conecta.
+    matches: int
+    evidence: list[Evidence]
+
+
+class Recommendation(BaseModel):
+    """Un álbum recomendado, como lo recibe la webapp. Del modelo solo salen la elección y `explanation`."""
+
+    album_id: str
+    title: str
+    artist: str
+    explanation: str
+    evidence: list[Evidence]
