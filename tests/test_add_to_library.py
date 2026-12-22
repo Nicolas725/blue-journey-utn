@@ -636,14 +636,18 @@ def test_the_committed_patch_leads_exactly_to_the_next_library(
         "DELETE FROM personal_library WHERE listener_id = 'ariel' AND album_id <> ALL(%s)", [already_there]
     )
     before = read_library(api)
-    llm.answers(adds("moanin-1958", "blue-train-1957"))
-    proposal = ask(api, selected_ids=["moanin-1958", "blue-train-1957"]).json()["proposal"]
+    # Por título van al revés que por id: el documento tiene que quedar en el orden del patch.
+    selected_ids = ["idle-moments-1963", "i-left-my-blues-in-san-francisco-1967"]
+    llm.answers(adds(*selected_ids))
+    proposal = ask(api, selected_ids=selected_ids).json()["proposal"]
 
     json_patch = decide(api, proposal["proposal_id"], approved=True).json()["json_patch"]
 
     after = read_library(api)
-    assert after["library"].keys() == {*already_there, "moanin-1958", "blue-train-1957"}
-    assert jsonpatch.apply_patch(before, json_patch) == after
+    assert after["library"].keys() == {*already_there, *selected_ids}
+    applied = jsonpatch.apply_patch(before, json_patch)
+    assert applied == after
+    assert list(applied["library"]) == list(after["library"])
     # Es el mismo patch de la Propuesta: lo único que cambia es `added_at`.
     for operation in json_patch:
         assert operation["value"]["added_at"] is not None
