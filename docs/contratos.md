@@ -469,10 +469,10 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 - **Fuente de verdad:** la tabla `audit_log`. FastAPI registra sus eventos con la Tool MCP `log_event` y además en el log del servidor, con `trace_id`.
 - **Entrada de `log_event`:** `{trace_id, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail}`. `id` y `ts` los pone la base. Solo `trace_id` (UUID v4) y `stage` son obligatorios; `stage` es una de las etapas de abajo, salvo `MCP_DISABLED`, y no se aceptan otros campos.
 - **Qué va en `detail`:** lo que no tiene columna propia, como `selected_ids`, `json_patch`, `skill_version`, `human_intent`, `cause`, `reason`, el proveedor LLM y el Hard Stop activado.
-- **Exportación:** el script `export_audit_trace.py` vuelca `docs/pruebas/audit_trace.jsonl`, una línea por fila, con los campos que no tienen dato en `null`:
+- **Exportación:** el script `export_audit_trace.py` vuelca `docs/pruebas/audit_trace.jsonl`, una línea por fila de la tabla entera, en orden cronológico, con los campos que no tienen dato en `null`. `skill_version`, `selected_ids` y `json_patch` salen de `detail`, que conserva el resto. `ts` va en UTC con microsegundos, para que se vea el orden de los eventos de una misma transacción. Corre solo, sin las pruebas, y pasa por el mismo `Output` que ellas:
 
 ```json
-{"ts": "2026-12-21T15:02:11Z", "trace_id": "6f1c…", "stage": "MCP_TOOL_COMMITTED", "listener_id": "ariel", "skill": "add_to_library", "skill_version": "1.0.0", "mcp_tool": "confirm_add_to_library", "proposal_id": "HITL-8F3A19C2", "selected_ids": ["a-love-supreme-1965"], "reviewed_by": "ariel", "json_patch": [{"op": "add", "path": "/library/a-love-supreme-1965", "value": {"…": "…"}}], "detail": {}}
+{"ts": "2026-12-21T15:02:11.482913Z", "trace_id": "6f1c…", "stage": "MCP_TOOL_COMMITTED", "listener_id": "ariel", "skill": "add_to_library", "skill_version": "1.0.0", "mcp_tool": "confirm_add_to_library", "proposal_id": "HITL-8F3A19C2", "selected_ids": ["a-love-supreme-1965"], "reviewed_by": "ariel", "json_patch": [{"op": "add", "path": "/library/a-love-supreme-1965", "value": {"…": "…"}}], "detail": {}}
 ```
 
 ### Etapas (`stage`)
@@ -670,7 +670,10 @@ Verifica los 3 flujos HITL (alta aprobada, alta cancelada y baja aprobada) y 2 r
 3. **Límite de tiempo de vuelta (`503 time_limit`):** recrear `api` con `DEMO_MODE=1`, `FALLBACK_CHAIN=mockslow` y `TURN_TIMEOUT_SECONDS=2`; pedir una Recomendación y verificar `503` con `detail.reason == "time_limit"` + evento `HARD_STOP`.
 4. **Restauración (`finally`):** restaurar `api` con su configuración normal y esperar `/health`.
 5. **Trazabilidad punta a punta y exportación:** ejecutar un ciclo HITL completo (Propuesta + Aprobación), invocar `scripts/export_audit_trace.py` para generar `docs/pruebas/audit_trace.jsonl` y validar que ese `trace_id` encadena `INTENT_RECEIVED` → `SKILL_LOADED` → `HITL_PROPOSAL_CREATED` → `HITL_APPROVED` → `MCP_TOOL_COMMITTED` con `selected_ids`, `skill_version`, `mcp_tool`, `reviewed_by` y `json_patch`.
-6. **Auditoría anti-leak automatizada:** verificar con `git ls-files` que ni `.env` ni `Credenciales/` están versionados, que `.gitignore` los excluye, que `.env.example` solo tiene placeholders y que ningún archivo en `docs/pruebas/` contiene patrones de claves (`gsk_`, `sk-or-`, `hf_`, `Bearer `).
+6. **Auditoría anti-leak automatizada:** verificar con `git ls-files` que ni `.env` ni `Credenciales/` están versionados, que `.gitignore` los excluye, que `.env.example` no le da valor a ninguna credencial y que ningún archivo en `docs/pruebas/` contiene claves (`gsk_`, `sk-or-`, `hf_`, `Bearer `).
+   - **Qué es una clave expuesta:** un token con forma de clave, o el valor de una de las claves configuradas (las de `.env` y las que reciben los servicios), tenga la forma que tenga. Nombrar un prefijo en un texto no lo es.
+   - **Más allá de la evidencia:** la misma búsqueda pasa por todo lo versionado y lo que `git add` agregaría. Ahí tampoco puede haber un archivo que por su nombre guarde claves (`.env.*` salvo `.env.example`, `*api-key*`, `*.pem`).
+   - **Si encuentra una,** la prueba queda `FALLIDA` e informa archivo y línea, nunca la clave. El reporte de la propia Prueba 4 se guarda antes de buscar, así también se revisa.
 
 ### Formato de la evidencia en `docs/pruebas/`
 
