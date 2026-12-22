@@ -26,19 +26,27 @@ def ask(api: TestClient, listener_id: str = "ariel", **change: Any) -> httpx.Res
     return api.post("/cowork/intent", headers={"X-Listener-Id": listener_id}, json=INTENT | change)
 
 
-def picks(*album_ids: str) -> dict[str, Any]:
+def picks(*album_ids: str, explanation: str = EXPLANATION) -> dict[str, Any]:
     """Una salida `RecommendOutput` del modelo."""
     return {
         "abstention": None,
-        "recommendations": [{"album_id": album_id, "explanation": EXPLANATION} for album_id in album_ids],
+        "recommendations": [{"album_id": album_id, "explanation": explanation} for album_id in album_ids],
     }
+
+
+def declares_abstention(reason: str) -> dict[str, Any]:
+    """Una salida `RecommendOutput` en la que el modelo dice que la evidencia no le alcanza."""
+    return {"abstention": {"reason": reason}, "recommendations": []}
 
 
 def context_sent(llm: LlmStub) -> dict[str, Any]:
     """Lo que recibió el modelo en el único pedido de la vuelta."""
-    [request] = llm.requests
-    [_, user] = request["messages"]
-    return json.loads(user["content"])
+    [context] = contexts_sent(llm)
+    return context
+
+
+def contexts_sent(llm: LlmStub) -> list[dict[str, Any]]:
+    return [json.loads(request["messages"][-1]["content"]) for request in llm.requests]
 
 
 def candidate_ids(llm: LlmStub) -> list[str]:
@@ -193,13 +201,13 @@ def test_the_model_reads_the_strongest_paths_and_the_listener_gets_them_all(api:
 
 
 def test_the_heaviest_selection_fits_the_free_quota_of_the_provider(api: TestClient, llm: LlmStub) -> None:
-    llm.answers(picks("a-love-supreme-1965"))
+    llm.answers(picks("giant-steps-1960"))
 
-    # De todas las selecciones de 5, la que más caminos junta. Groq corta en 8.000 tokens, con los 1.500 de salida.
+    # De todas las selecciones de 5, la que arma el pedido más largo. Groq corta en 8.000 tokens, con los 1.500 de salida.
     ask(
         api,
         selected_ids=[
-            "milestones-1958", "somethin-else-1958", "kind-of-blue-1959", "maiden-voyage-1965", "idle-moments-1963",
+            "a-love-supreme-1965", "blue-train-1957", "kind-of-blue-1959", "milestones-1958", "mingus-ah-um-1959",
         ],
         constraints={"max_recommendations": 5},
     )
@@ -243,6 +251,131 @@ def test_the_library_of_another_listener_does_not_hide_candidates(
     assert "a-love-supreme-1965" not in candidate_ids(llm)
 
 
+# ---------- Varios álbumes seleccionados ----------
+
+
+def test_the_albums_that_connect_with_more_of_the_selection_go_first(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(picks("mingus-ah-um-1959"))
+
+    ask(api, selected_ids=["sunday-at-the-village-vanguard-1961", "brilliant-corners-1957"])
+
+    assert [
+        (candidate["album_id"], candidate["matches"], candidate["hop"])
+        for candidate in context_sent(llm)["candidates"]
+    ] == [
+        ("mingus-ah-um-1959", 2, 1),
+        ("speak-no-evil-1966", 2, 1),
+        ("blue-train-1957", 2, 1),
+        ("giant-steps-1960", 2, 1),
+        ("milestones-1958", 2, 1),
+        ("somethin-else-1958", 2, 1),
+        # Está a 2 saltos de los dos, y va antes que uno a 1 salto de un solo seleccionado.
+        ("a-love-supreme-1965", 2, 2),
+        ("maiden-voyage-1965", 1, 1),
+    ]
+
+
+def test_without_albums_in_common_the_places_alternate_between_the_selected_ones(
+    api: TestClient, llm: LlmStub
+) -> None:
+    llm.answers(picks("maiden-voyage-1965"))
+    llm.answers(picks("maiden-voyage-1965"))
+
+    ask(api, selected_ids=["sunday-at-the-village-vanguard-1961", "folk-singer-1964"])
+    # El primero tiene 10 candidatos y el segundo, 4: quedan 4 y 4.
+    assert candidate_ids(llm) == [
+        "maiden-voyage-1965", "i-left-my-blues-in-san-francisco-1967",
+        "mingus-ah-um-1959", "king-of-the-delta-blues-singers-1961",
+        "speak-no-evil-1966", "midnight-blue-1963",
+        "the-real-mccoy-1967", "moanin-in-the-moonlight-1959",
+    ]
+
+    llm.requests.clear()
+    ask(api, selected_ids=["folk-singer-1964", "sunday-at-the-village-vanguard-1961"])
+    assert candidate_ids(llm)[:2] == ["i-left-my-blues-in-san-francisco-1967", "maiden-voyage-1965"]
+
+
+def test_the_turns_follow_the_order_of_the_selection_even_if_the_first_only_has_far_candidates(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    # Con estos en la Biblioteca personal, al primero solo le quedan candidatos a 2 saltos.
+    add_to_library(admin, "ariel", "maiden-voyage-1965", "mingus-ah-um-1959", "speak-no-evil-1966",
+                   "the-real-mccoy-1967", "brilliant-corners-1957")
+    llm.answers(picks("a-love-supreme-1965"))
+
+    ask(api, selected_ids=["sunday-at-the-village-vanguard-1961", "folk-singer-1964"])
+
+    assert [(candidate["album_id"], candidate["hop"]) for candidate in context_sent(llm)["candidates"]][:4] == [
+        ("a-love-supreme-1965", 2),
+        ("i-left-my-blues-in-san-francisco-1967", 1),
+        ("blue-train-1957", 2),
+        ("king-of-the-delta-blues-singers-1961", 1),
+    ]
+
+
+def test_when_an_album_runs_out_the_others_fill_the_places(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(picks("a-love-supreme-1965"))
+
+    ask(api, selected_ids=["live-at-the-regal-1965", "kind-of-blue-1959"])
+
+    assert candidate_ids(llm) == [
+        "i-left-my-blues-in-san-francisco-1967", "a-love-supreme-1965",
+        "moanin-in-the-moonlight-1959", "giant-steps-1960",
+        # Live at the Regal no tiene más.
+        "milestones-1958", "mingus-ah-um-1959", "sunday-at-the-village-vanguard-1961", "blue-train-1957",
+    ]
+
+
+def test_an_album_without_candidates_leaves_every_place_to_the_others(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    add_to_library(admin, "ariel", "moanin-in-the-moonlight-1959", "i-left-my-blues-in-san-francisco-1967")
+    llm.answers(picks("a-love-supreme-1965"))
+
+    ask(api, selected_ids=["live-at-the-regal-1965", "kind-of-blue-1959"])
+
+    assert candidate_ids(llm) == [
+        "a-love-supreme-1965", "giant-steps-1960", "milestones-1958", "mingus-ah-um-1959",
+        "sunday-at-the-village-vanguard-1961", "blue-train-1957", "brilliant-corners-1957", "somethin-else-1958",
+    ]
+
+
+def test_the_same_request_builds_the_same_list(api: TestClient, llm: LlmStub) -> None:
+    selected_ids = ["kind-of-blue-1959", "king-of-the-delta-blues-singers-1961", "sunday-at-the-village-vanguard-1961"]
+    llm.answers(picks("milestones-1958"))
+    llm.answers(picks("milestones-1958"))
+
+    ask(api, selected_ids=selected_ids)
+    ask(api, selected_ids=selected_ids)
+
+    first, second = (request["messages"][1]["content"] for request in llm.requests)
+    assert first == second
+    # Y con 3 seleccionados, el que conecta con todos va antes que los que conectan con 2.
+    matches = [(candidate["album_id"], candidate["matches"]) for candidate in json.loads(first)["candidates"]]
+    assert matches[:2] == [("milestones-1958", 3), ("mingus-ah-um-1959", 3)]
+    assert {count for _, count in matches[2:]} == {2}
+
+
+def test_an_album_in_common_brings_the_paths_of_both_to_the_model_and_to_the_listener(
+    api: TestClient, llm: LlmStub
+) -> None:
+    llm.answers(picks("mingus-ah-um-1959"))
+
+    [recommendation] = ask(
+        api, selected_ids=["kind-of-blue-1959", "king-of-the-delta-blues-singers-1961"]
+    ).json()["recommendations"]
+
+    [mingus] = [
+        candidate for candidate in context_sent(llm)["candidates"] if candidate["album_id"] == "mingus-ah-um-1959"
+    ]
+    assert mingus["matches"] == 2
+    for evidence in (mingus["evidence"], recommendation["evidence"]):
+        assert [path["evidence_path"][0] for path in evidence[:2]] == [
+            "kind-of-blue-1959", "king-of-the-delta-blues-singers-1961",
+        ]
+        assert {path["evidence_path"][-1] for path in evidence} == {"mingus-ah-um-1959"}
+
+
 # ---------- Abstención ----------
 
 
@@ -270,35 +403,154 @@ def test_without_candidates_it_abstains_without_calling_the_model(
     assert domain_data(admin) == before
 
 
-@pytest.mark.parametrize(
-    "output",
-    [
-        pytest.param(picks("thriller-1982"), id="an invented album"),
-        pytest.param(picks("a-love-supreme-1965", "thriller-1982"), id="an invented album among valid ones"),
-        pytest.param(picks("folk-singer-1964"), id="an album already in the library"),
-        pytest.param(picks("a-love-supreme-1965", "a-love-supreme-1965"), id="a repeated album"),
-        pytest.param(
-            picks("a-love-supreme-1965", "milestones-1958", "giant-steps-1960", "mingus-ah-um-1959"), id="too many"
-        ),
-        pytest.param(picks(), id="nothing"),
-        pytest.param('{"abstention": null, "recommendations": [{"album_id": "a-lo', id="truncated json"),
-        pytest.param({"recommendations": "a-love-supreme-1965"}, id="another shape"),
-    ],
-)
-def test_an_invalid_output_never_reaches_the_listener_as_a_recommendation(
-    api: TestClient, admin: psycopg.Connection, llm: LlmStub, output: Any
+def test_when_the_model_abstains_the_listener_reads_its_reason(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
 ) -> None:
-    llm.answers(output)
+    before = domain_data(admin)
+    llm.answers(declares_abstention("Ninguno de estos discos es más blusero que el que elegiste."))
 
     response = ask(api)
 
     assert response.status_code == 200
     body = response.json()
-    assert (body["response_type"], body["reason"]) == ("abstention", "validation_failed")
-    assert "thriller-1982" not in response.text
-    assert audit_after_skill(admin)[-1][1:] == (
-        "ABSTENTION", "ariel", "recommend_albums", {"reason": "validation_failed"}
+    assert body == {
+        "response_type": "abstention",
+        "trace_id": body["trace_id"],
+        "skill": "recommend_albums",
+        "reason": "llm_abstained",
+        "message": "Ninguno de estos discos es más blusero que el que elegiste.",
+    }
+    assert len(llm.requests) == 1
+    assert audit_after_skill(admin) == [
+        (body["trace_id"], "ABSTENTION", "ariel", "recommend_albums", {"reason": "llm_abstained"})
+    ]
+    assert domain_data(admin) == before
+
+
+# ---------- Validación y corrección ----------
+
+
+def test_the_model_can_correct_itself_once(api: TestClient, admin: psycopg.Connection, llm: LlmStub) -> None:
+    llm.answers(picks("thriller-1982"))
+    llm.answers(picks("a-love-supreme-1965"))
+
+    body = ask(api).json()
+
+    assert body["response_type"] == "recommendations"
+    assert [recommendation["album_id"] for recommendation in body["recommendations"]] == ["a-love-supreme-1965"]
+
+    # La corrección lleva el mismo contexto, más lo que contestó y qué estuvo mal.
+    first, second = contexts_sent(llm)
+    correction = second.pop("correction")
+    assert second == first
+    assert json.loads(correction["rejected_answer"]) == picks("thriller-1982")
+    assert "thriller-1982" in correction["error"]
+
+    [failed, delivered] = audit_after_skill(admin)
+    assert failed == (
+        body["trace_id"],
+        "VALIDATION_FAILED",
+        "ariel",
+        "recommend_albums",
+        {"attempt": 1, "error": correction["error"]},
     )
+    assert delivered[1] == "RECOMMENDATIONS_DELIVERED"
+
+
+def test_a_null_character_in_the_reason_does_not_break_the_turn(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(declares_abstention("No me\x00 alcanza."))
+
+    assert ask(api).json()["reason"] == "llm_abstained"
+
+
+def test_the_correction_can_be_an_abstention(api: TestClient, admin: psycopg.Connection, llm: LlmStub) -> None:
+    llm.answers(picks())
+    llm.answers(declares_abstention("La evidencia no me alcanza."))
+
+    body = ask(api).json()
+
+    assert (body["reason"], body["message"]) == ("llm_abstained", "La evidencia no me alcanza.")
+    assert [row[1] for row in audit_after_skill(admin)] == ["VALIDATION_FAILED", "ABSTENTION"]
+
+
+def test_after_two_invalid_answers_it_abstains(api: TestClient, admin: psycopg.Connection, llm: LlmStub) -> None:
+    before = domain_data(admin)
+    llm.answers(picks("thriller-1982"))
+    llm.answers(picks("a-love-supreme-1965", "a-love-supreme-1965"))
+    # Si hubiera una tercera llamada, recibiría esta.
+    llm.answers(picks("a-love-supreme-1965"))
+
+    response = ask(api)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body == {
+        "response_type": "abstention",
+        "trace_id": body["trace_id"],
+        "skill": "recommend_albums",
+        "reason": "validation_failed",
+        "message": "No pude armar una respuesta que se apoye en la evidencia del Catálogo semilla. Probá de nuevo.",
+    }
+    assert len(llm.requests) == 2
+    [first, second, abstention] = audit_after_skill(admin)
+    assert [(row[1], row[4]["attempt"]) for row in (first, second)] == [
+        ("VALIDATION_FAILED", 1),
+        ("VALIDATION_FAILED", 2),
+    ]
+    assert "thriller-1982" in first[4]["error"]
+    assert "a-love-supreme-1965" in second[4]["error"]
+    assert abstention[1:] == ("ABSTENTION", "ariel", "recommend_albums", {"reason": "validation_failed"})
+    assert domain_data(admin) == before
+
+
+@pytest.mark.parametrize(
+    ("output", "error"),
+    [
+        pytest.param(picks("a-love-supreme-1965", "thriller-1982"), "thriller-1982", id="an invented album"),
+        pytest.param(picks("folk-singer-1964"), "folk-singer-1964", id="an album already in the library"),
+        pytest.param(picks("a-love-supreme-1965", "a-love-supreme-1965"), "repeated", id="a repeated album"),
+        pytest.param(
+            picks("a-love-supreme-1965", "milestones-1958", "giant-steps-1960", "mingus-ah-um-1959"),
+            "at most 3",
+            id="too many",
+        ),
+        pytest.param(picks(), "exactly one", id="neither abstention nor result"),
+        pytest.param(
+            picks("a-love-supreme-1965") | {"abstention": {"reason": "No me alcanza."}},
+            "exactly one",
+            id="abstention and result",
+        ),
+        pytest.param(declares_abstention("  "), "reason", id="an abstention without a reason"),
+        pytest.param(picks("a-love-supreme-1965", explanation=" \n"), "empty", id="an empty explanation"),
+        pytest.param(picks("a-love-supreme-1965", explanation="a" * 401), "400", id="a long explanation"),
+        pytest.param('{"abstention": null, "recommendations": [{"album_id": "a-lo', "JSON", id="truncated json"),
+        pytest.param("", "JSON", id="an empty answer"),
+        pytest.param("\x00", "JSON", id="a null character"),
+        pytest.param(picks("thriller\x00"), "thriller", id="a null character inside an id"),
+        pytest.param({"recommendations": "a-love-supreme-1965"}, "recommendations", id="another shape"),
+        pytest.param(picks("a-love-supreme-1965") | {"source_url": "https://x"}, "source_url", id="an extra field"),
+    ],
+)
+def test_an_invalid_output_is_audited_and_sent_back_to_the_model(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, output: Any, error: str
+) -> None:
+    llm.answers(output)
+    llm.answers(picks("milestones-1958"))
+
+    body = ask(api).json()
+
+    assert [recommendation["album_id"] for recommendation in body["recommendations"]] == ["milestones-1958"]
+    [failed, _] = audit_after_skill(admin)
+    assert (failed[1], failed[4]["attempt"]) == ("VALIDATION_FAILED", 1)
+    assert error in failed[4]["error"]
+    assert contexts_sent(llm)[1]["correction"]["error"] == failed[4]["error"]
+
+
+def test_the_limits_themselves_are_valid(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(picks("a-love-supreme-1965", "milestones-1958", "giant-steps-1960", explanation="a" * 400))
+
+    assert len(ask(api).json()["recommendations"]) == 3
+    assert len(llm.requests) == 1
 
 
 # ---------- El proveedor y los checkpoints ----------

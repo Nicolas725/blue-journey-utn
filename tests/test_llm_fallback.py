@@ -239,6 +239,36 @@ def test_a_provider_without_a_key_does_not_take_part(
     assert [len(stub.requests) for stub in providers.values()] == [1, 0, 0, 1]
 
 
+INVENTED = {"abstention": None, "recommendations": [{"album_id": "thriller-1982", "explanation": "Suena parecido."}]}
+
+
+def test_rotating_does_not_use_up_the_correction(
+    api: TestClient, admin: psycopg.Connection, providers: dict[str, LlmStub]
+) -> None:
+    providers["groq"].responds(429, RATE_LIMIT)
+    providers["openrouter"].answers(INVENTED)
+    providers["groq"].responds(429, RATE_LIMIT)
+    providers["openrouter"].answers(PICK)
+
+    assert ask(api).json()["response_type"] == "recommendations"
+
+    stages = [stage for stage, _ in audit_after_skill(admin)]
+    assert stages == ["LLM_FALLBACK", "VALIDATION_FAILED", "LLM_FALLBACK", "RECOMMENDATIONS_DELIVERED"]
+    correction = json.loads(providers["openrouter"].requests[1]["messages"][1]["content"])["correction"]
+    assert "thriller-1982" in correction["rejected_answer"]
+
+
+def test_the_number_of_calls_comes_from_the_environment(
+    api: TestClient, llm: LlmStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MAX_LLM_CALLS", "1")
+    llm.answers(INVENTED)
+    llm.answers(PICK)
+
+    assert ask(api).json()["reason"] == "validation_failed"
+    assert len(llm.requests) == 1
+
+
 @pytest.mark.parametrize(
     ("variable", "value"), [("FALLBACK_CHAIN", "grok,ollama"), ("TURN_TIMEOUT_SECONDS", "sesenta"), ("MAX_CANDIDATES", "0")]
 )
@@ -393,6 +423,17 @@ def test_the_time_of_the_turn_is_shared_by_every_rotation(
     assert stages[0] == "LLM_FALLBACK"
     assert stages[-1] == "HARD_STOP"
     assert not providers["ollama"].requests
+
+
+def test_the_time_of_the_turn_is_shared_by_the_correction(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TURN_TIMEOUT_SECONDS", "2")
+    llm.answers(INVENTED, after_seconds=1.2)
+    llm.answers(PICK, after_seconds=1.2)
+
+    assert ask(api).json()["detail"]["reason"] == "time_limit"
+    assert [stage for stage, _ in audit_after_skill(admin)] == ["VALIDATION_FAILED", "HARD_STOP"]
 
 
 def test_a_turn_that_already_has_its_outcome_is_not_cut(

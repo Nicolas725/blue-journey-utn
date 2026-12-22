@@ -96,6 +96,33 @@ test('al recibir Recomendaciones pasa a esa vista, con el pedido y cada disco co
   expect(evidence[1]).toHaveTextContent('Músico puente: Willie Dixon tocó en Folk Singer')
 })
 
+test('un disco que conecta con dos álbumes del pedido muestra los dos caminos y de cuál sale cada uno', async () => {
+  const sameStyle = (selectedId: string) => ({
+    connection_type: 'same_style',
+    evidence_path: [selectedId, 'blues-electrico', 'idle-moments-1963'],
+    detail: 'Blues eléctrico',
+    source_url: 'https://musicbrainz.org/release-group/b65889f6-1a7a-3233-b42c-6382fac570b1',
+  })
+  answerRecommendations({ ...IDLE_MOMENTS, evidence: [sameStyle('folk-singer-1964'), sameStyle('kind-of-blue-1959')] })
+  render(<App />)
+  await askAbout(await chooseListener('Ariel'), 'Folk Singer', 'Kind of Blue')
+
+  const evidence = within(
+    (await card('Idle Moments')).getByRole('list', { name: 'Evidencia de Idle Moments' }),
+  ).getAllByRole('listitem')
+  expect(evidence).toHaveLength(2)
+  expect(evidence[0]).toHaveTextContent('Con Folk Singer · Mismo estilo: Blues eléctrico')
+  expect(evidence[1]).toHaveTextContent('Con Kind of Blue · Mismo estilo: Blues eléctrico')
+})
+
+test('con un solo álbum en el pedido, la evidencia no repite con cuál conecta', async () => {
+  answerRecommendations(IDLE_MOMENTS)
+  render(<App />)
+  await askAbout(await chooseListener('Ariel'), 'Folk Singer')
+
+  expect((await card('Idle Moments')).queryByText(/Con Folk Singer/)).not.toBeInTheDocument()
+})
+
 test('al recibir Recomendaciones se vacía la selección, y los discos recomendados se pueden tildar', async () => {
   answerRecommendations(IDLE_MOMENTS)
   render(<App />)
@@ -169,15 +196,18 @@ test('pedidas desde la ficha, la ficha se cierra para mostrarlas', async () => {
   expect(screen.queryByRole('article')).not.toBeInTheDocument()
 })
 
-test('una Abstención se muestra como aviso del panel, sin cambiar de vista ni perder la selección', async () => {
-  const message = 'No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección.'
+test.each([
+  ['no_candidates', 'No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección.'],
+  ['llm_abstained', 'Ninguno de estos discos es más blusero que el que elegiste.'],
+  ['validation_failed', 'No pude armar una respuesta que se apoye en la evidencia del Catálogo semilla. Probá de nuevo.'],
+])('una Abstención (%s) se muestra como aviso del panel, sin cambiar de vista ni perder la selección', async (reason, message) => {
   server.use(
     http.post('/cowork/intent', () =>
       HttpResponse.json({
         response_type: 'abstention',
         trace_id: '6f1c2f0e-5d5b-4c8e-9a53-0d7c1b2a3f44',
         skill: 'recommend_albums',
-        reason: 'no_candidates',
+        reason,
         message,
       }),
     ),

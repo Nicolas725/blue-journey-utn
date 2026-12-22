@@ -287,7 +287,7 @@ Valores de `reason`:
 | `no_candidates` | La consulta KAG no devolvió candidatos. Es una compuerta antes del LLM. |
 | `already_in_library` | `add_to_library`: todos los `selected_ids` ya están en la Biblioteca personal. Es una compuerta antes del LLM. |
 | `not_in_library` | `remove_from_library`: ninguno de los `selected_ids` está en la Biblioteca personal. Es una compuerta antes del LLM. |
-| `llm_abstained` | El LLM declaró `abstention` con un motivo. |
+| `llm_abstained` | El LLM declaró `abstention` con un motivo. Ese motivo es el `message`. |
 | `validation_failed` | El validador falló dos veces. |
 
 Una Abstención nunca crea una Propuesta ni modifica nada. El `message` va en español, porque lo lee el Oyente.
@@ -329,7 +329,15 @@ class RemoveFromLibraryOutput(BaseModel): # skill remove_from_library, T=0
 
 Los textos que lee el Oyente (`explanation`, `human_summary`, `Abstention.reason`) van siempre en español rioplatense, con voseo, aunque `human_intent` venga en otro idioma. Cada `SKILL.md` lo pide de forma explícita.
 
-El validador determinístico ([ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md)) controla que los `album_id` estén entre los candidatos o en `selected_ids`, según la skill. Si falla, pide una corrección, y si vuelve a fallar responde con una Abstención `validation_failed`.
+El validador determinístico ([ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md)) es el mismo para las tres skills. Controla que:
+
+- la salida se pueda leer como el modelo Pydantic de la skill, sin campos de más;
+- venga exactamente uno entre `abstention` y los álbumes elegidos;
+- los `album_id` no se repitan y estén entre los válidos de la skill: los candidatos, o los `selected_ids` que indica el comentario de cada modelo;
+- en `recommend_albums`, no haya más de `max_recommendations`;
+- los textos para el Oyente (`explanation`, `human_summary`, `Abstention.reason`) no estén vacíos, y `explanation` no pase los 400 caracteres.
+
+Si falla, registra `VALIDATION_FAILED` y pide una corrección: el mismo pedido con un campo más, `correction: {rejected_answer, error}`. `rejected_answer` es lo que contestó el modelo, tal cual, y `error` junta todo lo que estuvo mal, en inglés como las `SKILL.md`. Si la corrección también falla, responde con una Abstención `validation_failed`. Nunca hay más de 2 respuestas del modelo por vuelta.
 
 ## 6. `POST /cowork/approve`
 
@@ -455,7 +463,7 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 | `SKILL_LOADED` | FastAPI | `skill_version` |
 | `LLM_FALLBACK` | FastAPI | `failed_provider`, `next_provider`, `cause` y `status` (`null` si no hubo respuesta) |
 | `LLM_UNAVAILABLE` | FastAPI | `reason`: `chain_exhausted` \| `configuration_error`; `attempts`: `provider`, `cause` y `status` de cada intento; `without_key`: los que no tenían clave |
-| `VALIDATION_FAILED` | FastAPI | intento (1 o 2), error |
+| `VALIDATION_FAILED` | FastAPI | `attempt` (1 o 2), `error` |
 | `HARD_STOP` | FastAPI | `limit`: `TURN_TIMEOUT_SECONDS`; `seconds` |
 | `ABSTENTION` | FastAPI | `reason` |
 | `RECOMMENDATIONS_DELIVERED` | FastAPI | `album_id` recomendados |
@@ -534,7 +542,7 @@ El código del grafo lee el Resource de **cada** álbum de `selected_ids` y la B
 4. **Corta en 8** (el Hard Stop de candidatos). Los que conectan con más de un álbum seleccionado entran primero. Los demás lugares se reparten **intercalando los álbumes seleccionados**: uno de cada álbum por turno, en el orden de `selected_ids`, y dentro de cada álbum por menor `hop`.
 5. Si la lista queda vacía, la respuesta es la Abstención `no_candidates`, sin llamar al LLM.
 
-A igual `hop` se mantiene el orden del Resource.
+A igual `matches` y `hop` se mantiene el orden de lectura: el de `selected_ids` y, dentro de cada álbum, el del Resource. Si un álbum seleccionado se queda sin candidatos, los demás completan los lugares. Por eso el mismo pedido sobre el mismo estado arma siempre la misma lista.
 
 **Lo que lee el modelo es más corto.** De cada candidato recibe solo los 3 primeros caminos (o uno por álbum seleccionado, si conecta con más de 3) y sin `source_url`. Con todos, una selección de 5 álbumes pasa los 8.000 tokens por minuto del plan gratuito de Groq, que cuenta también los 1.500 de salida. La respuesta al Oyente lleva la `evidence` completa.
 
@@ -560,7 +568,7 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
 - **Los botones no son Botones ciegos.** Mandan el mismo `IntentRequest` que la barra, con un `human_intent` fijo. El router elige la skill por las palabras clave del §11 y el agente arma la Propuesta. `n` cuenta los seleccionados que cambiarían: es una ayuda visual, y la compuerta de verdad sigue siendo la del agente (`already_in_library` / `not_in_library`).
 - **`current_view`** es la vista en la que está el Oyente al tocar el control. La ficha abierta cuenta como `album_detail`.
 - **Selección.** Se mantiene al cambiar de pestaña. Se vacía al recibir Recomendaciones y al resolver una Propuesta. Cambiar de Oyente también la vacía (§2).
-- **Recomendaciones.** La vista muestra arriba sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`: se ven los 5 primeros caminos y el resto queda plegado. Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
+- **Recomendaciones.** La vista muestra arriba sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`: se ven los 5 primeros caminos y el resto queda plegado. Si se pidieron sobre más de un álbum, cada camino dice de cuál sale («Con Kind of Blue · …»). Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
 - **Propuesta (`HITL_DIFF_CARD`) en un modal.** Mientras el agente trabaja, el botón dice «El agente prepara la Propuesta…». Después se abre un modal con `human_summary`, la tabla de `diffs` y el `json_patch` plegado como "detalle técnico".
   - El modal **solo se cierra con Aprobar o Cancelar**: no tiene ✕, y Esc o un clic afuera no hacen nada.
   - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y la Propuesta sigue pendiente.

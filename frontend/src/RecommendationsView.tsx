@@ -77,7 +77,7 @@ export function RecommendationsView({ result, albums, isInLibrary, selection, on
                     </div>
                     <p className="text-sm text-muted">{artist}</p>
                     <p className="mt-1.5">{explanation}</p>
-                    <EvidenceList title={title} evidence={evidence} />
+                    <EvidenceList title={title} evidence={evidence} selected={result.selected} />
                     <div className="mt-2">
                       <SelectAlbum album={{ id: album_id, title }} selection={selection} disabled={inLibrary} />
                     </div>
@@ -99,7 +99,12 @@ function Cover({ album, className }: { album: Album | undefined; className: stri
 /** Cuántos caminos se ven sin desplegar. La API manda primero uno por cada álbum del pedido, que son hasta 5. */
 const VISIBLE_EVIDENCE = 5
 
-function EvidenceList({ title, evidence }: { title: string; evidence: Evidence[] }) {
+type EvidenceListProps = { title: string; evidence: Evidence[]; selected: SelectedAlbum[] }
+
+function EvidenceList({ title, evidence, selected }: EvidenceListProps) {
+  // Con un solo álbum en el pedido, todos los caminos salen de él y no hace falta decirlo.
+  const connectsWith = ({ evidence_path: [selectedId] }: Evidence) =>
+    selected.length > 1 ? selected.find(({ id }) => id === selectedId)?.title : undefined
   const visible = evidence.slice(0, VISIBLE_EVIDENCE)
   const folded = evidence.slice(VISIBLE_EVIDENCE)
 
@@ -107,7 +112,7 @@ function EvidenceList({ title, evidence }: { title: string; evidence: Evidence[]
     <div className="mt-2 border-l-2 border-paper pl-3 text-sm">
       <ul aria-label={`Evidencia de ${title}`} className="grid gap-1">
         {visible.map((path) => (
-          <EvidenceItem key={path.evidence_path.join(' ')} path={path} />
+          <EvidenceItem key={path.evidence_path.join(' ')} path={path} connectsWith={connectsWith(path)} />
         ))}
       </ul>
       {folded.length > 0 && (
@@ -115,7 +120,7 @@ function EvidenceList({ title, evidence }: { title: string; evidence: Evidence[]
           <summary className="cursor-pointer text-muted">Ver toda la evidencia ({folded.length} más)</summary>
           <ul aria-label={`Más evidencia de ${title}`} className="mt-1 grid gap-1">
             {folded.map((path) => (
-              <EvidenceItem key={path.evidence_path.join(' ')} path={path} />
+              <EvidenceItem key={path.evidence_path.join(' ')} path={path} connectsWith={connectsWith(path)} />
             ))}
           </ul>
         </details>
@@ -124,9 +129,10 @@ function EvidenceList({ title, evidence }: { title: string; evidence: Evidence[]
   )
 }
 
-function EvidenceItem({ path }: { path: Evidence }) {
+function EvidenceItem({ path, connectsWith }: { path: Evidence; connectsWith: string | undefined }) {
   return (
     <li>
+      {connectsWith && <span className="text-muted">Con {connectsWith} · </span>}
       <span className="font-semibold">{CONNECTION[path.connection_type]}:</span> {path.detail}{' '}
       <a className="text-accent underline" href={path.source_url} target="_blank" rel="noreferrer">
         fuente
