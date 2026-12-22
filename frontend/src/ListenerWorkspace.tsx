@@ -8,7 +8,7 @@ import { addedAlbumIds, patchLibrary } from './libraryPatch'
 import { LibraryView } from './LibraryView'
 import { LoadError } from './LoadError'
 import { ProposalDialog } from './ProposalDialog'
-import { RecommendationsView, type RecommendationsResult } from './RecommendationsView'
+import { RecommendationsView, type LatestRecommendations } from './RecommendationsView'
 import type { SelectedAlbum, Selection } from './SelectAlbum'
 import { useLoaded } from './useLoaded'
 import type { View } from './ViewTabs'
@@ -47,12 +47,13 @@ export function ListenerWorkspace({
   const albums = catalog.data ?? []
 
   // La Biblioteca personal manda. La marca que trae cada álbum solo cubre mientras no haya cargado.
-  const isInLibrary = (album: Album) => (library.data ? album.id in library.data : album.in_personal_library)
+  const isInLoadedLibrary = (albumId: string) => (library.data ? albumId in library.data : null)
+  const isInLibrary = ({ id, in_personal_library }: Album) => isInLoadedLibrary(id) ?? in_personal_library
 
   const [selected, setSelected] = useState<SelectedAlbum[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [working, setWorking] = useState<string | null>(null)
-  const [recommendations, setRecommendations] = useState<RecommendationsResult | null>(null)
+  const [recommendations, setRecommendations] = useState<LatestRecommendations | null>(null)
 
   // Mientras hay una Propuesta, el modal está abierto.
   const [proposal, setProposal] = useState<Proposal | null>(null)
@@ -79,8 +80,8 @@ export function ListenerWorkspace({
   const [newAlbumIds, setNewAlbumIds] = useState<string[]>([])
   if (newAlbumIds.length > 0 && currentViewName !== 'personal_library') setNewAlbumIds([])
 
-  const selectedInLibrary = selected.filter(({ id }) =>
-    library.data ? id in library.data : albums.some((album) => album.id === id && album.in_personal_library),
+  const selectedInLibrary = selected.filter(
+    ({ id }) => isInLoadedLibrary(id) ?? albums.some((album) => album.id === id && album.in_personal_library),
   ).length
   // En qué vistas va cada botón: las mismas donde el router acepta su pedido. En la ficha van los dos.
   const addable = currentViewName === 'personal_library' ? 0 : selected.length - selectedInLibrary
@@ -221,7 +222,7 @@ export function ListenerWorkspace({
 
     return (
       <RecommendationsView
-        result={recommendations}
+        latest={recommendations}
         albums={albums}
         isInLibrary={isInLibrary}
         selection={selection}
