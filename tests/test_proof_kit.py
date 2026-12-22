@@ -3,11 +3,16 @@
 Lo demás de `scripts/proof_kit` lo ejercita cada prueba, en vivo.
 """
 
+import os
+import signal
+from threading import Timer
+
 import pytest
 
 from proof_kit.output import HIDDEN, Output
 from proof_kit.report import Report
 from proof_kit.snapshot import changed_rows
+from proof_kit.stack import Stack
 
 # Las claves de mentira se arman por partes: así ningún buscador de credenciales las confunde con una real.
 GROQ_KEY = "gsk_" + "a1B2" * 12
@@ -129,3 +134,38 @@ def test_rows_of_two_listeners_with_the_same_album_are_different_rows():
     ariel, nicolas = {**row, "listener_id": "ariel"}, {**row, "listener_id": "nicolas"}
 
     assert changed_rows("personal_library", [ariel, nicolas], [ariel]) == 1
+
+
+# ---------- Interrupciones ----------
+
+
+@pytest.fixture
+def slow_docker(tmp_path, monkeypatch):
+    """Un `docker` que tarda. Devuelve el archivo que crea al terminar."""
+    finished = tmp_path / "finished"
+    docker = tmp_path / "docker"
+    docker.write_text(f"#!/bin/sh\nsleep 0.6\ntouch {finished}\n")
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    return finished
+
+
+def test_ctrl_c_waits_for_docker_compose_to_finish(slow_docker):
+    """Cortado por la mitad, `docker compose up` deja un contenedor que después no se puede restaurar."""
+    Timer(0.2, os.kill, (os.getpid(), signal.SIGINT)).start()
+
+    with pytest.raises(KeyboardInterrupt):
+        Stack().compose("up")
+
+    assert slow_docker.exists()
+
+
+def test_an_ignored_ctrl_c_stays_ignored_while_restoring(slow_docker):
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        Timer(0.2, os.kill, (os.getpid(), signal.SIGINT)).start()
+        Stack().compose("up")
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+    assert slow_docker.exists()
