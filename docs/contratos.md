@@ -74,7 +74,7 @@ En `album_musicians`:
 ## 2. Oyentes y Selector de Oyente
 
 - **Oyentes del seed.** El seed carga 4 Oyentes fijos en `listeners`: `juan-manuel`, `lucas`, `nicolas` y `ariel`, cada uno con su `display_name`. Reemplazan a `oyente-demo`.
-- **Biblioteca inicial.** Los 4 arrancan con la misma Biblioteca personal: `kind-of-blue-1959` y `folk-singer-1964`.
+- **Biblioteca inicial.** Los 4 arrancan con la misma Biblioteca personal: `kind-of-blue-1959` y `folk-singer-1964`. El seed se la da solo a los Oyentes que crea esa corrida: repetirlo actualiza el Catálogo semilla y no cambia la Biblioteca personal de nadie.
 - **No es autenticación.** No hay contraseña. El Selector de Oyente solo dice a nombre de quién se pide, se aprueba y se guarda cada cambio. Cambiar de Oyente no modifica datos, así que no es un Botón ciego.
 - **Header en cada pedido.** El front manda el Oyente elegido en el header `X-Listener-Id` en **todos** los pedidos a `/api/*` y `/cowork/*`. Las excepciones son `GET /api/listeners` y `GET /api/agent-status`, que se piden antes de elegir y no dependen del Oyente.
   - Si el header falta o el Oyente no existe: `400`.

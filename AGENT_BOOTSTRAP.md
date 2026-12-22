@@ -44,7 +44,7 @@ Prerequisites: Docker Desktop (running), [`uv`](https://docs.astral.sh/uv/), Nod
 
 1. `cp .env.example .env` and ask the user to fill in at least one LLM provider key (`GROQ_API_KEY` is the main one). Never fill it in yourself with a key you found elsewhere.
 2. `docker compose up -d --wait` starts `db`, `mcp` and `api`, and returns once they are healthy.
-3. `docker compose exec api uv run python -m app.seed` loads the Seed Catalog and the 4 listeners. It is idempotent.
+3. `docker compose exec api uv run python -m app.seed` loads the Seed Catalog and the 4 listeners. It is idempotent, and never changes the personal library of a listener that already exists.
 4. In `frontend/`, run `npm install` and then `npm run dev`. It keeps running in that terminal. Open `http://localhost:5173`.
 
 The stack also starts with no `.env`, but every turn that needs the model answers `503 llm_unavailable`. Host ports and project name are overridable with `API_PORT`, `MCP_PORT`, `DB_PORT`, `WEB_PORT` and `COMPOSE_PROJECT_NAME`. After a change in `db/init/`, recreate the database with `docker compose down -v` (it deletes local data).
