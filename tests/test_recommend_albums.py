@@ -193,13 +193,13 @@ def test_the_model_reads_the_strongest_paths_and_the_listener_gets_them_all(api:
 
 
 def test_the_heaviest_selection_fits_the_free_quota_of_the_provider(api: TestClient, llm: LlmStub) -> None:
-    llm.answers(picks("a-love-supreme-1965"))
+    llm.answers(picks("giant-steps-1960"))
 
-    # De todas las selecciones de 5, la que más caminos junta. Groq corta en 8.000 tokens, con los 1.500 de salida.
+    # De todas las selecciones de 5, la que arma el pedido más largo. Groq corta en 8.000 tokens, con los 1.500 de salida.
     ask(
         api,
         selected_ids=[
-            "milestones-1958", "somethin-else-1958", "kind-of-blue-1959", "maiden-voyage-1965", "idle-moments-1963",
+            "a-love-supreme-1965", "blue-train-1957", "kind-of-blue-1959", "milestones-1958", "mingus-ah-um-1959",
         ],
         constraints={"max_recommendations": 5},
     )
@@ -241,6 +241,131 @@ def test_the_library_of_another_listener_does_not_hide_candidates(
     llm.requests.clear()
     ask(api, "lucas")
     assert "a-love-supreme-1965" not in candidate_ids(llm)
+
+
+# ---------- Varios álbumes seleccionados ----------
+
+
+def test_the_albums_that_connect_with_more_of_the_selection_go_first(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(picks("mingus-ah-um-1959"))
+
+    ask(api, selected_ids=["sunday-at-the-village-vanguard-1961", "brilliant-corners-1957"])
+
+    assert [
+        (candidate["album_id"], candidate["matches"], candidate["hop"])
+        for candidate in context_sent(llm)["candidates"]
+    ] == [
+        ("mingus-ah-um-1959", 2, 1),
+        ("speak-no-evil-1966", 2, 1),
+        ("blue-train-1957", 2, 1),
+        ("giant-steps-1960", 2, 1),
+        ("milestones-1958", 2, 1),
+        ("somethin-else-1958", 2, 1),
+        # Está a 2 saltos de los dos, y va antes que uno a 1 salto de un solo seleccionado.
+        ("a-love-supreme-1965", 2, 2),
+        ("maiden-voyage-1965", 1, 1),
+    ]
+
+
+def test_without_albums_in_common_the_places_alternate_between_the_selected_ones(
+    api: TestClient, llm: LlmStub
+) -> None:
+    llm.answers(picks("maiden-voyage-1965"))
+    llm.answers(picks("maiden-voyage-1965"))
+
+    ask(api, selected_ids=["sunday-at-the-village-vanguard-1961", "folk-singer-1964"])
+    # El primero tiene 10 candidatos y el segundo, 4: quedan 4 y 4.
+    assert candidate_ids(llm) == [
+        "maiden-voyage-1965", "i-left-my-blues-in-san-francisco-1967",
+        "mingus-ah-um-1959", "king-of-the-delta-blues-singers-1961",
+        "speak-no-evil-1966", "midnight-blue-1963",
+        "the-real-mccoy-1967", "moanin-in-the-moonlight-1959",
+    ]
+
+    llm.requests.clear()
+    ask(api, selected_ids=["folk-singer-1964", "sunday-at-the-village-vanguard-1961"])
+    assert candidate_ids(llm)[:2] == ["i-left-my-blues-in-san-francisco-1967", "maiden-voyage-1965"]
+
+
+def test_the_turns_follow_the_order_of_the_selection_even_if_the_first_only_has_far_candidates(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    # Con estos en la Biblioteca personal, al primero solo le quedan candidatos a 2 saltos.
+    add_to_library(admin, "ariel", "maiden-voyage-1965", "mingus-ah-um-1959", "speak-no-evil-1966",
+                   "the-real-mccoy-1967", "brilliant-corners-1957")
+    llm.answers(picks("a-love-supreme-1965"))
+
+    ask(api, selected_ids=["sunday-at-the-village-vanguard-1961", "folk-singer-1964"])
+
+    assert [(candidate["album_id"], candidate["hop"]) for candidate in context_sent(llm)["candidates"]][:4] == [
+        ("a-love-supreme-1965", 2),
+        ("i-left-my-blues-in-san-francisco-1967", 1),
+        ("blue-train-1957", 2),
+        ("king-of-the-delta-blues-singers-1961", 1),
+    ]
+
+
+def test_when_an_album_runs_out_the_others_fill_the_places(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(picks("a-love-supreme-1965"))
+
+    ask(api, selected_ids=["live-at-the-regal-1965", "kind-of-blue-1959"])
+
+    assert candidate_ids(llm) == [
+        "i-left-my-blues-in-san-francisco-1967", "a-love-supreme-1965",
+        "moanin-in-the-moonlight-1959", "giant-steps-1960",
+        # Live at the Regal no tiene más.
+        "milestones-1958", "mingus-ah-um-1959", "sunday-at-the-village-vanguard-1961", "blue-train-1957",
+    ]
+
+
+def test_an_album_without_candidates_leaves_every_place_to_the_others(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    add_to_library(admin, "ariel", "moanin-in-the-moonlight-1959", "i-left-my-blues-in-san-francisco-1967")
+    llm.answers(picks("a-love-supreme-1965"))
+
+    ask(api, selected_ids=["live-at-the-regal-1965", "kind-of-blue-1959"])
+
+    assert candidate_ids(llm) == [
+        "a-love-supreme-1965", "giant-steps-1960", "milestones-1958", "mingus-ah-um-1959",
+        "sunday-at-the-village-vanguard-1961", "blue-train-1957", "brilliant-corners-1957", "somethin-else-1958",
+    ]
+
+
+def test_the_same_request_builds_the_same_list(api: TestClient, llm: LlmStub) -> None:
+    selected_ids = ["kind-of-blue-1959", "king-of-the-delta-blues-singers-1961", "sunday-at-the-village-vanguard-1961"]
+    llm.answers(picks("milestones-1958"))
+    llm.answers(picks("milestones-1958"))
+
+    ask(api, selected_ids=selected_ids)
+    ask(api, selected_ids=selected_ids)
+
+    first, second = (request["messages"][1]["content"] for request in llm.requests)
+    assert first == second
+    # Y con 3 seleccionados, el que conecta con todos va antes que los que conectan con 2.
+    matches = [(candidate["album_id"], candidate["matches"]) for candidate in json.loads(first)["candidates"]]
+    assert matches[:2] == [("milestones-1958", 3), ("mingus-ah-um-1959", 3)]
+    assert {count for _, count in matches[2:]} == {2}
+
+
+def test_an_album_in_common_brings_the_paths_of_both_to_the_model_and_to_the_listener(
+    api: TestClient, llm: LlmStub
+) -> None:
+    llm.answers(picks("mingus-ah-um-1959"))
+
+    [recommendation] = ask(
+        api, selected_ids=["kind-of-blue-1959", "king-of-the-delta-blues-singers-1961"]
+    ).json()["recommendations"]
+
+    [mingus] = [
+        candidate for candidate in context_sent(llm)["candidates"] if candidate["album_id"] == "mingus-ah-um-1959"
+    ]
+    assert mingus["matches"] == 2
+    for evidence in (mingus["evidence"], recommendation["evidence"]):
+        assert [path["evidence_path"][0] for path in evidence[:2]] == [
+            "kind-of-blue-1959", "king-of-the-delta-blues-singers-1961",
+        ]
+        assert {path["evidence_path"][-1] for path in evidence} == {"mingus-ah-um-1959"}
 
 
 # ---------- Abstención ----------

@@ -96,6 +96,33 @@ test('al recibir Recomendaciones pasa a esa vista, con el pedido y cada disco co
   expect(evidence[1]).toHaveTextContent('Músico puente: Willie Dixon tocó en Folk Singer')
 })
 
+test('un disco que conecta con dos álbumes del pedido muestra los dos caminos y de cuál sale cada uno', async () => {
+  const sameStyle = (selectedId: string) => ({
+    connection_type: 'same_style',
+    evidence_path: [selectedId, 'blues-electrico', 'idle-moments-1963'],
+    detail: 'Blues eléctrico',
+    source_url: 'https://musicbrainz.org/release-group/b65889f6-1a7a-3233-b42c-6382fac570b1',
+  })
+  answerRecommendations({ ...IDLE_MOMENTS, evidence: [sameStyle('folk-singer-1964'), sameStyle('kind-of-blue-1959')] })
+  render(<App />)
+  await askAbout(await chooseListener('Ariel'), 'Folk Singer', 'Kind of Blue')
+
+  const evidence = within(
+    (await card('Idle Moments')).getByRole('list', { name: 'Evidencia de Idle Moments' }),
+  ).getAllByRole('listitem')
+  expect(evidence).toHaveLength(2)
+  expect(evidence[0]).toHaveTextContent('Con Folk Singer · Mismo estilo: Blues eléctrico')
+  expect(evidence[1]).toHaveTextContent('Con Kind of Blue · Mismo estilo: Blues eléctrico')
+})
+
+test('con un solo álbum en el pedido, la evidencia no repite con cuál conecta', async () => {
+  answerRecommendations(IDLE_MOMENTS)
+  render(<App />)
+  await askAbout(await chooseListener('Ariel'), 'Folk Singer')
+
+  expect((await card('Idle Moments')).queryByText(/Con Folk Singer/)).not.toBeInTheDocument()
+})
+
 test('al recibir Recomendaciones se vacía la selección, y los discos recomendados se pueden tildar', async () => {
   answerRecommendations(IDLE_MOMENTS)
   render(<App />)
