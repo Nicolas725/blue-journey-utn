@@ -6,7 +6,7 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.contracts.listeners import SeedListener
+from app.contracts.listeners import INITIAL_LIBRARY, SeedListener
 from app.contracts.seed_catalog import SeedCatalog
 
 SEED_CATALOG_FILE = Path(__file__).parent.parent / "db" / "seed" / "seed_catalog.json"
@@ -17,8 +17,6 @@ LISTENERS = [
     SeedListener(id="lucas", display_name="Lucas", level="beginner"),
     SeedListener(id="nicolas", display_name="Nicolás", level="intermediate"),
 ]
-
-INITIAL_LIBRARY = ["kind-of-blue-1959", "folk-singer-1964"]
 
 
 def seed(database_url: str) -> SeedCatalog:
