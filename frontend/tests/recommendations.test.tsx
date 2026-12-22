@@ -252,3 +252,17 @@ test('si se cambia de Oyente mientras el agente trabaja, el nuevo no recibe las 
   await user.click(tab('Recomendaciones'))
   expect(screen.getByText(/Todavía no hay Recomendaciones/)).toBeInTheDocument()
 })
+
+test('al llegar Recomendaciones la página vuelve arriba, aunque el pedido se haya hecho desde el final del Catálogo', async () => {
+  answerRecommendations(IDLE_MOMENTS)
+  render(<App />)
+  const user = await chooseListener('Ariel')
+  await user.click(await select('Folk Singer'))
+  expect(window.scrollTo).not.toHaveBeenCalled()
+
+  await user.type((await panel()).getByRole('textbox', { name: 'Pedile algo al agente' }), 'recomendame algo parecido')
+  await user.click((await panel()).getByRole('button', { name: 'Pedir al agente' }))
+
+  await screen.findByRole('list', { name: 'Recomendaciones' })
+  expect(window.scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
+})

@@ -12,16 +12,37 @@ Repositorio de trabajo del equipo **Blue Journey** para la **Entrega 2 ("Co-Work
 
 ## Levantar el entorno
 
-Hace falta Docker Desktop, [`uv`](https://docs.astral.sh/uv/) y Node.js 22.13 o superior. El `.env` es opcional: sin él, todo arranca con los valores por defecto (para pedir Recomendaciones hace falta al menos un proveedor LLM, por ejemplo con `GROQ_API_KEY`: copiá `.env.example`).
+Hace falta Docker Desktop (abierto), [`uv`](https://docs.astral.sh/uv/) y Node.js 22.13 o superior. Los comandos son los mismos en PowerShell, Git Bash, Linux y macOS, y salvo aclaración se corren desde la raíz del repo.
 
-```bash
-docker compose up -d --wait                            # db, mcp (:8001/mcp) y api (:8000)
-docker compose exec api uv run python -m app.seed      # idempotente
-cd frontend && npm install && npm run dev              # http://localhost:5173
-```
+1. **Clave del proveedor LLM.** Copiá el ejemplo y completá `GROQ_API_KEY` en `.env` ([se crea gratis en Groq](https://console.groq.com/keys)). `.env` nunca se versiona.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Sin clave todo arranca igual, pero el agente responde `503 llm_unavailable` cuando necesita al modelo.
+
+2. **Servicios y datos.** Levanta `db`, `mcp` (`:8001/mcp`) y `api` (`:8000`), y carga el Catálogo semilla y los 4 Oyentes. El seed se puede repetir.
+
+   ```bash
+   docker compose up -d --wait
+   docker compose exec api uv run python -m app.seed
+   ```
+
+3. **Webapp.** Queda corriendo en esa terminal; abrí <http://localhost:5173>.
+
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Si PowerShell avisa que no puede ejecutar scripts, usá `npm.cmd` en lugar de `npm`.
+
+Para usarla: elegí un Oyente arriba a la derecha, tildá uno o más álbumes y pedile algo al agente en el panel de Co-Work.
 
 - **Varios entornos a la vez:** `COMPOSE_PROJECT_NAME`, `API_PORT`, `MCP_PORT`, `DB_PORT` y `WEB_PORT` cambian el nombre del proyecto y los puertos. Vite usa el mismo `API_PORT` para su proxy.
-- **Apagar el agente:** `docker compose stop mcp`, o `MCP_ENABLED=false docker compose up -d --force-recreate --no-deps mcp` (en PowerShell, `$env:MCP_ENABLED="false"` antes del comando). La webapp pasa a «Agente apagado · solo lectura» y las lecturas siguen. Para encenderlo, quitá la variable y repetí el `up`.
+- **Apagar el agente:** `docker compose stop mcp`, o `MCP_ENABLED=false docker compose up -d --force-recreate --no-deps mcp` (en PowerShell, `$env:MCP_ENABLED="false"` antes del comando). La webapp pasa a «Agente apagado · solo lectura» y las lecturas siguen. Para encenderlo de nuevo, `docker compose up -d mcp`, sin la variable (en PowerShell, antes `Remove-Item Env:MCP_ENABLED`).
 - **Si cambia `db/init/`** (esquema, roles o permisos), hay que recrear la base: `docker compose down -v` y de nuevo los pasos de arriba. Borra los datos locales.
 - **Si cambian las dependencias de Python**, hay que reconstruir la imagen: `docker compose up -d --build`.
 
@@ -30,9 +51,31 @@ cd frontend && npm install && npm run dev              # http://localhost:5173
 | Suite | Comando | Qué usa |
 |---|---|---|
 | Backend (`pytest`) | `docker compose run --rm --build tests` | PostgreSQL real con los 3 roles y un proceso MCP real |
-| Frontend (Vitest + Testing Library) | `cd frontend && npm test` | La webapp completa; solo se intercepta la red |
+| Frontend (Vitest + Testing Library) | `npm test`, desde `frontend/` y después de `npm install` | La webapp completa; solo se intercepta la red |
 
 La suite de backend crea de cero su propia base (`blue_journey_test`) y levanta su propio MCP, así que no toca los datos de la demo. Para correr una parte: `docker compose run --rm --build tests pytest -p no:cacheprovider tests/test_listeners.py`.
+
+## Pruebas del Filtro Gandalf
+
+Con los servicios levantados, el seed cargado y una `GROQ_API_KEY` real en `.env`, desde la raíz del repo:
+
+```bash
+uv run python scripts/run_all_proofs.py
+```
+
+Corre las 4 pruebas contra los servicios y el proveedor LLM reales, corta en la primera que falla y sale con `0` solo si las 4 quedan `APROBADA`. No hace falta tener abierta la webapp. Tarda unos 10 minutos: antes de cada vuelta con el modelo espera que se renueve la cuota gratuita de Groq (`PROOF_LLM_PAUSE_SECONDS` cambia esa pausa).
+
+| Prueba | Script | Evidencia en [`docs/pruebas/`](docs/pruebas/) |
+|---|---|---|
+| 1. Cero Botones ciegos y apagado del MCP | `scripts/proof_1_zero_blind_buttons.py` | `PRUEBA_1_ZERO_BLIND_BUTTONS.md` |
+| 2. Selección contextual y carga de skills | `scripts/proof_2_contextual_skills.py` | `PRUEBA_2_SELECCION_Y_SKILL.md` |
+| 3. Freno HITL, diff exacto y JSON Patch | `scripts/proof_3_hitl_diff_patch.py` | `PRUEBA_3_FRENO_HITL_DIFF.md` |
+| 4. Trazabilidad, varios proveedores y ninguna clave expuesta | `scripts/proof_4_traceability_fallback.py` | `PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md` |
+
+- **Qué modifican:** reinician la Biblioteca personal y las Propuestas del Oyente `ariel`, detienen y recrean `mcp` y `api` por un rato, y los dejan como estaban, también si fallan o las cortás con Ctrl+C. No tocan a los otros Oyentes ni `.env`.
+- **La evidencia se reescribe en cada corrida.** La versionada es de una corrida completa. Para descartar la tuya: `git restore docs/pruebas`.
+- **Una sola prueba:** `uv run python scripts/proof_1_zero_blind_buttons.py`. La auditoría completa también se exporta aparte, a `docs/pruebas/audit_trace.jsonl`: `uv run python scripts/export_audit_trace.py`.
+- **Una `FALLIDA` puede no ser un error de Blue Journey:** el modelo puede abstenerse o el proveedor quedarse sin cuota diaria. El reporte dice qué verificación falló. Volvé a correr las 4.
 
 ---
 

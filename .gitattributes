@@ -8,3 +8,6 @@
 uv.lock     text eol=lf
 Dockerfile  text eol=lf
 SKILL.md    text eol=lf
+
+# La evidencia queda byte a byte como la escribieron las pruebas.
+docs/pruebas/* text eol=lf

@@ -76,7 +76,7 @@ En `album_musicians`:
 - **Oyentes del seed.** El seed carga 4 Oyentes fijos en `listeners`: `juan-manuel`, `lucas`, `nicolas` y `ariel`, cada uno con su `display_name`. Reemplazan a `oyente-demo`.
 - **Biblioteca inicial.** Los 4 arrancan con la misma Biblioteca personal: `kind-of-blue-1959` y `folk-singer-1964`.
 - **No es autenticación.** No hay contraseña. El Selector de Oyente solo dice a nombre de quién se pide, se aprueba y se guarda cada cambio. Cambiar de Oyente no modifica datos, así que no es un Botón ciego.
-- **Header en cada pedido.** El front manda el Oyente elegido en el header `X-Listener-Id` en **todos** los pedidos a `/api/*` y `/cowork/*`. La única excepción es `GET /api/listeners`, que se pide antes de elegir.
+- **Header en cada pedido.** El front manda el Oyente elegido en el header `X-Listener-Id` en **todos** los pedidos a `/api/*` y `/cowork/*`. Las excepciones son `GET /api/listeners` y `GET /api/agent-status`, que se piden antes de elegir y no dependen del Oyente.
   - Si el header falta o el Oyente no existe: `400`.
   - El día que haya un login de verdad, solo cambia de dónde sale el header.
 - **Aislamiento.** Cada Oyente ve y modifica solo su propia Biblioteca personal.
@@ -193,7 +193,7 @@ Son los 4 campos que fija la consigna. La identidad del Oyente viaja en el heade
 
 Los 4 campos son obligatorios. Dentro de `constraints`, `max_recommendations` se puede omitir y vale 5.
 
-**Orden de los chequeos.** Cada pedido genera su `trace_id` y pasa por: MCP encendido (`503 mcp_disabled`), Oyente (`400 unknown_listener`), forma del pedido (`422`), álbumes (`404 unknown_album`) y router (§11). `INTENT_RECEIVED` se registra cuando el pedido ya es válido, antes de buscar los álbumes: un `404 unknown_album` también deja traza.
+**Orden de los chequeos.** Cada pedido genera su `trace_id` y pasa por: MCP encendido (`503 mcp_disabled`), Oyente (`400 unknown_listener`), forma del pedido (`422`), álbumes (`404 unknown_album`) y router (§11). `INTENT_RECEIVED` se registra cuando el pedido ya es válido, antes de buscar los álbumes: un `404 unknown_album` también deja traza. La única excepción al orden es un cuerpo que no es JSON: responde `422` antes que nada, también con el MCP apagado.
 
 `selected_ids` dice **sobre qué** se actúa y `human_intent` dice **qué** se quiere hacer. Una Propuesta nunca toca álbumes que no estén en `selected_ids`, diga lo que diga el texto.
 
@@ -486,7 +486,7 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 | `VALIDATION_FAILED` | FastAPI | `attempt` (1 o 2), `error` |
 | `HARD_STOP` | FastAPI | `limit`: `TURN_TIMEOUT_SECONDS`; `seconds` |
 | `ABSTENTION` | FastAPI | `reason` |
-| `RECOMMENDATIONS_DELIVERED` | FastAPI | `album_id` recomendados |
+| `RECOMMENDATIONS_DELIVERED` | FastAPI | `album_ids`: los recomendados |
 | `HITL_PROPOSAL_CREATED` | MCP (`propose_add_to_library`, `propose_remove_from_library`) | `selected_ids`, `json_patch`, `skill_version` |
 | `HITL_APPROVED` | MCP (`confirm_add_to_library`, `confirm_remove_from_library`) | — |
 | `MCP_TOOL_COMMITTED` | MCP (`confirm_add_to_library`, `confirm_remove_from_library`) | `selected_ids`, `json_patch`, `skill_version` |
@@ -512,6 +512,7 @@ Resuelve [Definir las 2 SKILL.md y el AGENT_BOOTSTRAP.md](https://github.com/Nic
 `name`, `version` (semver; va a la auditoría como `skill_version`), `enabled`, `description`, `triggers: {views, keywords}`, `allowed_mcp_resources`, `allowed_mcp_tools`, `requires_hitl`, `temperature` y `output_model`.
 
 - **`description`** es documentación para humanos y para el informe. El router **no** la lee. En Claude Code la `description` sirve para que un LLM elija la skill; acá el router es por reglas ([ADR 0003](adr/0003-agente-una-llamada-estructurada-router-por-reglas.md)), para no gastar una llamada LLM por vuelta y para que la Prueba 2 sea reproducible con cualquier proveedor. Si algún día el router pasa a ser un SLM (línea futura), puede usar `description` sin cambiar el formato.
+- **`allowed_mcp_tools`** se controla en el código antes de cada Tool que modifica datos (§6). **`allowed_mcp_resources`** y **`requires_hitl`** documentan lo que el grafo ya hace: qué Resources lee para esa skill, y que toda Tool `propose_*` termina en `human_gate`. Cambiarlos en la `SKILL.md` no cambia el grafo.
 - **El cuerpo** (todo lo que va después del frontmatter) es el prompt de sistema de la vuelta, con secciones fijas: *When to use*, *Preconditions*, *What you receive*, *Rules*, *Validation criteria* y *Example*. Lo que leen los humanos es lo mismo que lee el modelo.
 - **Los Hard Stops** (2 llamadas, 20 s por proveedor, 60 s por vuelta, 1.500 tokens, 8 candidatos) son globales y viven en `.env`, no en cada skill.
 
@@ -588,7 +589,7 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
 - **Los botones no son Botones ciegos.** Mandan el mismo `IntentRequest` que la barra, con un `human_intent` fijo. El router elige la skill por las palabras clave del §11 y el agente arma la Propuesta. `n` cuenta los seleccionados que cambiarían: es una ayuda visual, y la compuerta de verdad sigue siendo la del agente (`already_in_library` / `not_in_library`).
 - **`current_view`** es la vista en la que está el Oyente al tocar el control. La ficha abierta cuenta como `album_detail`.
 - **Selección.** Se mantiene al cambiar de pestaña. Se vacía al recibir Recomendaciones y al resolver una Propuesta. Cambiar de Oyente también la vacía (§2).
-- **Recomendaciones.** La vista muestra arriba sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`: se ven los 5 primeros caminos y el resto queda plegado. Si se pidieron sobre más de un álbum, cada camino dice de cuál sale («Con Kind of Blue · …»). Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
+- **Recomendaciones.** Al llegar, la webapp pasa a esa vista y la página vuelve arriba. La vista muestra primero sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`: se ven los 5 primeros caminos y el resto queda plegado. Si se pidieron sobre más de un álbum, cada camino dice de cuál sale («Con Kind of Blue · …»). Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
 - **Propuesta (`HITL_DIFF_CARD`) en un modal.** Mientras el agente trabaja, el botón dice «El agente prepara la Propuesta…». Después se abre un modal con `human_summary`, la tabla de `diffs` y el `json_patch` plegado como "detalle técnico".
   - El modal **solo se cierra con Aprobar o Cancelar**: no tiene ✕, y Esc o un clic afuera no hacen nada.
   - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y se puede volver a decidir. Con un error a la vista, el modal ya no dice que no cambió nada: puede no saberse (§6).
@@ -613,7 +614,7 @@ Resuelve [Definir los escenarios de prueba](https://github.com/Nicolas725/blue-j
   - `scripts/proof_3_hitl_diff_patch.py`
   - `scripts/proof_4_traceability_fallback.py`
   - `scripts/export_audit_trace.py` (vuelca `audit_log` a `docs/pruebas/audit_trace.jsonl`)
-  - `scripts/run_all_proofs.py` (opcional: ejecuta los 4 scripts en secuencia y corta si alguno falla)
+  - `scripts/run_all_proofs.py` (borra la evidencia de la corrida anterior, ejecuta los 4 scripts en secuencia, corta si alguno falla y sale con `0` solo si los 4 quedan `APROBADA`)
   - `scripts/proof_kit/`: lo que comparten las 4 pruebas (preparación y reseteo, pedidos, consultas, servicios, reporte y veredicto)
 - **Ejecución nativa sin driver de PostgreSQL:** corren con `uv run python scripts/<script>.py` fuera de Docker ([ADR 0002](adr/0002-mcp-proceso-aparte-unico-escritor.md)). Usan `httpx` para llamar a la API, `jsonpatch` para verificar parches y `docker compose exec -T db psql` para comprobar la base.
 - **Oyente y aislamiento de estado:** los 4 scripts actúan como el Oyente `ariel` (`X-Listener-Id: ariel`). Cada script es autocontenido y puede correr solo o en cualquier orden: al arrancar resetea únicamente la `personal_library` (a `kind-of-blue-1959` y `folk-singer-1964`) y las `proposals` de `ariel` vía `docker compose exec -T db psql`, sin borrar `audit_log`; las verificaciones de auditoría filtran por los `trace_id` de la propia corrida.

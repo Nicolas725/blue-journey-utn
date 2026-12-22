@@ -111,7 +111,11 @@ export function ListenerWorkspace({
       if (response.response_type === 'recommendations') {
         setRecommendations({ humanIntent: humanIntent.trim(), selected, recommendations: response.recommendations })
         setSelected([])
-        if (mounted.current) onGoTo('recommendations')
+        if (mounted.current) {
+          onGoTo('recommendations')
+          // El pedido pudo hacerse desde el final del Catálogo.
+          window.scrollTo(0, 0)
+        }
       } else if (response.response_type === 'proposal') {
         setDecisionError(null)
         setProposal(response.proposal)
