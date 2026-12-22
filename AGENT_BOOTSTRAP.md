@@ -20,7 +20,8 @@ If you are an AI assistant (Claude Code, Cursor, Copilot, ChatGPT, Antigravity o
 |---|---|---|
 | PostgreSQL 16 + pgvector (Seed Catalog, personal libraries, proposals, `audit_log`) | `db/` | `docker compose` service `db` |
 | FastMCP server: MCP Resources and Tools, the only writer of domain data | `app/mcp_server/` | `docker compose` service `mcp`, `:8001/mcp` with `/health` |
-| FastAPI backend with the agent (rule-based router, LangGraph graph, LLM client with `FALLBACK_CHAIN`) | `app/api/` | `docker compose` service `api`, `:8000` |
+| FastAPI backend: HTTP endpoints, rule-based skill router, MCP client | `app/api/` | `docker compose` service `api`, `:8000` |
+| Agent: LangGraph graph, output validator, LLM client with `FALLBACK_CHAIN`, Hard Stops | `app/agent/` | inside the `api` service |
 | Shared Pydantic contracts | `app/contracts/` | imported by `api`, `mcp` and `scripts/` |
 | Skills (`SKILL.md` with YAML frontmatter, loaded on demand by the router) | `skills/<name>/SKILL.md` | read by `api` |
 | React + TypeScript webapp | `frontend/` | native Vite, `:5173`, proxies `/api` and `/cowork` to `:8000` |

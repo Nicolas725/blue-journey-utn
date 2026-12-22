@@ -3,7 +3,7 @@
 Especificación de los contratos Pydantic, del JSON Patch y de la línea de `audit_trace`. Resuelve el punto **H** de la hoja de ruta ([Definir los contratos Pydantic y el evento de auditoría](https://github.com/Nicolas725/blue-journey-utn/issues/11)).
 
 - **Idioma:** todo el código va en inglés: identificadores, claves y valores del JSON, tablas y columnas de la base, nombres de skills y de Tools. Los textos para humanos van en español: el glosario, el informe, los tickets y los `message` que lee el Oyente.
-- **Dónde va el código:** los modelos Pydantic viven en `app/contracts/` y los comparten FastAPI, el MCP y los scripts de prueba, sin copias.
+- **Dónde va el código:** los modelos Pydantic viven en `app/contracts/` y los comparten FastAPI, el MCP y los scripts de prueba, sin copias. Fuera de ahí solo hay configuración interna de la API, que nadie más lee: los Hard Stops (`HardStops`, en `app/agent/hard_stops.py`) y el frontmatter de una `SKILL.md` (`Skill` y `Triggers`, en `app/api/skills.py`).
 - **Validación:** todos los modelos de entrada usan `extra="forbid"`. Un pedido mal formado responde `422` (la validación estándar de FastAPI) sin llamar al LLM. También si un texto trae algo que PostgreSQL no puede guardar: el carácter nulo (`\u0000`) o un sustituto UTF-16 suelto (`\ud800`).
 
 ## 1. Mapeo dominio → código
@@ -46,6 +46,8 @@ El glosario usa los términos del dominio en español. Este es el nombre de cada
 ### Tablas y columnas
 
 Renombra el modelo de [Definir el modelo de datos y el Catálogo semilla](https://github.com/Nicolas725/blue-journey-utn/issues/7). Las columnas marcadas como **(nueva)** las agrega este ticket. Los roles `bj_admin`, `bj_mcp` y `bj_api`, los permisos y los slugs `TEXT` quedan igual.
+
+El contenedor `api` recibe `DATABASE_URL_ADMIN` (`bj_admin`) porque ahí se corre el seed (`docker compose exec api uv run python -m app.seed`), y `app/seed.py` es el único código que la lee. La API y el agente se conectan siempre con `DATABASE_URL_API` (`bj_api`), que no puede escribir datos del dominio ([ADR 0002](adr/0002-mcp-proceso-aparte-unico-escritor.md)).
 
 | Antes | Ahora |
 |---|---|
