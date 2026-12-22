@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from functools import partial
 from typing import Any
 
 import httpx
@@ -9,6 +10,8 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+import database_rows
+from database_rows import domain_data
 from llm_stub import LlmStub
 
 pytestmark = pytest.mark.usefixtures("mcp_url")
@@ -53,17 +56,7 @@ def candidate_ids(llm: LlmStub) -> list[str]:
     return [candidate["album_id"] for candidate in context_sent(llm)["candidates"]]
 
 
-def audit_after_skill(admin: psycopg.Connection) -> list[tuple]:
-    rows = admin.execute("SELECT trace_id::text, stage, listener_id, skill, detail FROM audit_log ORDER BY id").fetchall()
-    assert [row[1] for row in rows[:2]] == ["INTENT_RECEIVED", "SKILL_LOADED"]
-    return rows[2:]
-
-
-def domain_data(admin: psycopg.Connection) -> list[tuple]:
-    return [
-        *admin.execute("SELECT * FROM personal_library ORDER BY listener_id, album_id").fetchall(),
-        *admin.execute("SELECT * FROM proposals").fetchall(),
-    ]
+audit_after_skill = partial(database_rows.audit_after_skill, columns="trace_id::text, stage, listener_id, skill, detail")
 
 
 def add_to_library(admin: psycopg.Connection, listener_id: str, *album_ids: str) -> None:

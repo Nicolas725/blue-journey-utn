@@ -19,11 +19,11 @@ from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
 from app.api.main import app
+from database_rows import audit_after_skill
 from failing_mcp import FailingMcp
 from library_change import (
     assert_patch_conflict,
     assert_there_is_no_proposal,
-    audit_after_skill,
     call_tool,
     decide,
     library_rows,

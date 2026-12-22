@@ -10,6 +10,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
+from functools import partial
 from typing import Any
 
 import httpx
@@ -19,7 +20,9 @@ from fastapi.testclient import TestClient
 
 from app.api import turn
 from app.api.main import app
+import database_rows
 from conftest import wait_until_it_answers
+from database_rows import domain_data
 from llm_stub import LlmStub, running_llm_stub
 
 pytestmark = pytest.mark.usefixtures("mcp_url")
@@ -62,17 +65,7 @@ PICK = {
 }
 
 
-def audit_after_skill(admin: psycopg.Connection) -> list[tuple[str, Any]]:
-    rows = admin.execute("SELECT stage, detail, skill FROM audit_log ORDER BY id").fetchall()
-    assert [stage for stage, *_ in rows[:2]] == ["INTENT_RECEIVED", "SKILL_LOADED"]
-    return [(stage, detail) for stage, detail, _ in rows[2:]]
-
-
-def domain_data(admin: psycopg.Connection) -> list[tuple]:
-    return [
-        *admin.execute("SELECT * FROM personal_library ORDER BY listener_id, album_id").fetchall(),
-        *admin.execute("SELECT * FROM proposals").fetchall(),
-    ]
+audit_after_skill = partial(database_rows.audit_after_skill, columns="stage, detail")
 
 
 DELIVERED = ("RECOMMENDATIONS_DELIVERED", {"album_ids": ["a-love-supreme-1965"]})
