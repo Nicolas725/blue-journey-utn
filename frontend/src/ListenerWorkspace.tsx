@@ -4,6 +4,7 @@ import { AlbumDetailView } from './AlbumDetailView'
 import { ApiError, fetchAlbums, fetchLibrary, sendDecision, sendIntent, type Album, type Proposal } from './api'
 import { CatalogView } from './CatalogView'
 import { CoWorkPanel, MAX_SELECTED, type Notice } from './CoWorkPanel'
+import { addedAlbumIds, patchLibrary } from './libraryPatch'
 import { LibraryView } from './LibraryView'
 import { LoadError } from './LoadError'
 import { ProposalDialog } from './ProposalDialog'
@@ -63,6 +64,11 @@ export function ListenerWorkspace({
   }, [])
 
   const currentViewName = openAlbumId ? 'album_detail' : view
+
+  // Los álbumes de la última alta aprobada, que Mi Biblioteca resalta como «Nuevo» hasta que el Oyente sale de ahí.
+  const [newAlbumIds, setNewAlbumIds] = useState<string[]>([])
+  if (newAlbumIds.length > 0 && currentViewName !== 'personal_library') setNewAlbumIds([])
+
   const missingInLibrary = selected.filter(({ id }) => {
     const album = albums.find((candidate) => candidate.id === id)
     return !album || !isInLibrary(album)
@@ -119,13 +125,18 @@ export function ListenerWorkspace({
   }
 
   async function decide({ proposal_id }: Proposal, approved: boolean) {
-    setDecisionError(null)
+    // Al reintentar, el error anterior sigue a la vista: hasta que vuelva la respuesta no se sabe nada nuevo.
     setDeciding(true)
     try {
-      await sendDecision(listenerId, proposal_id, approved)
+      const resolution = await sendDecision(listenerId, proposal_id, approved)
       closeProposal()
+      if (resolution.status === 'COMMITTED' && mounted.current) {
+        library.update((current) => patchLibrary(current, resolution.json_patch))
+        setNewAlbumIds(addedAlbumIds(resolution.json_patch))
+        onGoTo('personal_library')
+      }
     } catch (error) {
-      const text = error instanceof ApiError ? error.message : 'No pudimos mandar tu decisión. Probá de nuevo.'
+      const text = error instanceof ApiError ? error.message : 'No pudimos confirmar tu decisión. Probá de nuevo.'
       const reason = error instanceof ApiError ? error.reason : null
       if (reason === 'proposal_already_resolved' || reason === 'unknown_proposal') {
         // Ya no hay nada que decidir. Pudo resolverse en otra pestaña del navegador, y haber cambiado la Biblioteca.
@@ -134,6 +145,8 @@ export function ListenerWorkspace({
         setNotice({ kind: 'error', text })
       } else {
         setDecisionError(text)
+        // La Biblioteca cambió en otro lado: la que está en memoria quedó vieja.
+        if (reason === 'patch_conflict') library.reload()
       }
       if (reason === 'mcp_disabled') onMcpDisabled()
     } finally {
@@ -174,7 +187,13 @@ export function ListenerWorkspace({
       return library.failed ? (
         <LoadError message="No pudimos cargar tu Biblioteca personal. Probá de nuevo." onRetry={library.reload} />
       ) : (
-        <LibraryView library={library.data} albums={albums} selection={selection} onOpenAlbum={onOpenAlbum} />
+        <LibraryView
+          library={library.data}
+          albums={albums}
+          newAlbumIds={newAlbumIds}
+          selection={selection}
+          onOpenAlbum={onOpenAlbum}
+        />
       )
     }
 

@@ -1,6 +1,6 @@
 """La Propuesta: lo que el agente prepara, lo que lee el Oyente y lo que contesta (docs/contratos.md §4 y §6)."""
 
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import UUID4, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
@@ -82,5 +82,12 @@ class CancelledProposal(BaseModel):
     trace_id: str
 
 
-# Con la aprobación se suma la variante `COMMITTED`, con su `json_patch`.
-ApprovalResponse = CancelledProposal
+class CommittedProposal(BaseModel):
+    status: Literal["COMMITTED"] = "COMMITTED"
+    proposal_id: ProposalId
+    trace_id: str
+    # El de la Propuesta, con el `added_at` real: lleva la Biblioteca personal de antes a la de ahora.
+    json_patch: list[dict[str, Any]]
+
+
+ApprovalResponse = Annotated[CommittedProposal | CancelledProposal, Field(discriminator="status")]

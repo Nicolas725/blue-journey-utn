@@ -3,18 +3,20 @@
 Cada función trabaja en la transacción de quien llama. Si rechaza el pedido, no queda nada escrito.
 """
 
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 from fastmcp.exceptions import ToolError
-from jsonpatch import make_patch
+from jsonpatch import JsonPointer, make_patch
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from app.catalog import ARTIST
-from app.contracts.audit import AuditEvent
+from app.contracts.audit import AuditEvent, AuditStage
 from app.contracts.proposals import (
     CancelledProposal,
+    CommittedProposal,
     Diff,
     DiffAlbum,
     OperationType,
@@ -133,6 +135,103 @@ async def lock_pending_proposal(connection: Connection, proposal_id: str, review
     if proposal["status"] != "AWAITING_HUMAN_APPROVAL":
         raise rejection("proposal_already_resolved")
     return proposal
+
+
+@dataclass(frozen=True)
+class LibraryWrite:
+    """Cómo se aplica una Propuesta aprobada, según su `operation_type`."""
+
+    # La única operación que puede traer su JSON Patch.
+    patch_operation: Literal["add", "remove"]
+    # Escribe solo los álbumes que se pueden cambiar. Si son menos que los del patch, no se aplica ninguno.
+    statement: str
+
+
+LIBRARY_WRITES: dict[OperationType, LibraryWrite] = {
+    "add_to_library": LibraryWrite(
+        patch_operation="add",
+        # Con otra alta simultánea del mismo álbum, espera a que termine y no escribe nada.
+        statement="""
+        INSERT INTO personal_library (listener_id, album_id, proposal_id)
+        SELECT %(listener_id)s, unnest(%(album_ids)s::text[]), %(proposal_id)s
+        ON CONFLICT DO NOTHING
+        """,
+    ),
+}
+
+
+async def confirm(
+    connection: Connection, operation_type: OperationType, proposal_id: str, reviewed_by: str
+) -> CommittedProposal:
+    """Aplica una Propuesta aprobada: el paso por `APPROVED`, el cambio en la Biblioteca personal y `COMMITTED`."""
+    proposal = await lock_pending_proposal(connection, proposal_id, reviewed_by)
+    if proposal["operation_type"] != operation_type:
+        raise ToolError(f"{proposal_id} no es una Propuesta de {operation_type}")
+    write = LIBRARY_WRITES[operation_type]
+    album_ids = patched_albums(proposal, write.patch_operation)
+
+    async def record(stage: AuditStage, detail: dict[str, Any]) -> None:
+        event = AuditEvent(
+            trace_id=proposal["trace_id"],
+            stage=stage,
+            listener_id=proposal["listener_id"],
+            skill=proposal["skill"],
+            mcp_tool=f"confirm_{operation_type}",
+            proposal_id=proposal_id,
+            reviewed_by=reviewed_by,
+            detail=detail,
+        )
+        await record_event(connection, event)
+
+    await connection.execute(
+        "UPDATE proposals SET status = 'APPROVED', reviewed_by = %s WHERE id = %s", [reviewed_by, proposal_id]
+    )
+    await record("HITL_APPROVED", {})
+
+    written = await connection.execute(
+        write.statement,
+        {"listener_id": proposal["listener_id"], "album_ids": album_ids, "proposal_id": proposal_id},
+    )
+    if written.rowcount != len(album_ids):
+        raise rejection("patch_conflict")
+
+    json_patch = with_added_at(proposal["json_patch"], await library_document(connection, proposal["listener_id"]))
+    await connection.execute(
+        "UPDATE proposals SET status = 'COMMITTED', resolved_at = now() WHERE id = %s", [proposal_id]
+    )
+    detail = {
+        "selected_ids": proposal["selected_ids"],
+        "json_patch": json_patch,
+        "skill_version": proposal["skill_version"],
+    }
+    await record("MCP_TOOL_COMMITTED", detail)
+    return CommittedProposal(proposal_id=proposal_id, trace_id=str(proposal["trace_id"]), json_patch=json_patch)
+
+
+def patched_albums(proposal: DictRow, patch_operation: str) -> list[str]:
+    """Los álbumes que toca el JSON Patch guardado. Lo rechaza si hace algo más que lo que el Oyente seleccionó."""
+    album_ids = []
+    for operation in proposal["json_patch"]:
+        match JsonPointer(operation["path"]).parts:
+            case ["library", album_id] if (
+                operation["op"] == patch_operation and album_id in proposal["selected_ids"]
+            ):
+                album_ids.append(album_id)
+            case _:
+                raise rejection("patch_conflict")
+    return album_ids
+
+
+def with_added_at(json_patch: list[dict[str, Any]], after: dict[str, Any]) -> list[dict[str, Any]]:
+    """El mismo patch, con la fecha de alta tal como la muestra `GET /api/library`. Una baja no lleva `value`."""
+    dated = []
+    for operation in json_patch:
+        if "value" in operation:
+            _, album_id = JsonPointer(operation["path"]).parts
+            added_at = after["library"][album_id]["added_at"]
+            operation = {**operation, "value": {**operation["value"], "added_at": added_at}}
+        dated.append(operation)
+    return dated
 
 
 async def cancel(connection: Connection, proposal_id: str, reviewed_by: str) -> CancelledProposal:

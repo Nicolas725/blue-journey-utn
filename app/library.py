@@ -6,12 +6,13 @@ from psycopg.rows import DictRow
 from app.catalog import ARTIST
 from app.contracts.library import LibraryAlbum, LibraryDocument
 
+# Los que se agregaron juntos van por id, igual que en su JSON Patch: aplicarlo deja el mismo documento.
 LIBRARY = f"""
 SELECT albums.id, albums.title, {ARTIST} AS artist, personal_library.added_at, personal_library.proposal_id
 FROM personal_library
 JOIN albums ON albums.id = personal_library.album_id
 WHERE personal_library.listener_id = %s
-ORDER BY personal_library.added_at, albums.title
+ORDER BY personal_library.added_at, albums.id COLLATE "C"
 """
 
 

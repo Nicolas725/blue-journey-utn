@@ -1,3 +1,5 @@
+import type { Operation } from 'fast-json-patch'
+
 /** Un Oyente, como lo entrega `GET /api/listeners`. */
 export type Listener = { id: string; display_name: string }
 
@@ -67,7 +69,7 @@ export type Proposal = {
     album: { title: string; artist: string }
   }[]
   /** Lo que se aplica al aprobar (RFC 6902), sobre el documento de `GET /api/library`. */
-  json_patch: { op: string; path: string; value?: unknown }[]
+  json_patch: Operation[]
 }
 
 /** La respuesta de una vuelta, según `response_type`. Cada variante nueva se suma acá. */
@@ -84,7 +86,15 @@ export type IntentResponse =
   | { response_type: 'abstention'; trace_id: string; skill: string; reason: string; message: string }
 
 /** La respuesta de `POST /cowork/approve`. */
-export type ApprovalResponse = { status: 'CANCELLED_BY_HUMAN'; proposal_id: string; trace_id: string }
+export type ApprovalResponse =
+  | {
+      status: 'COMMITTED'
+      proposal_id: string
+      trace_id: string
+      /** El de la Propuesta, con el `added_at` real. */
+      json_patch: Operation[]
+    }
+  | { status: 'CANCELLED_BY_HUMAN'; proposal_id: string; trace_id: string }
 
 /** Un error propio de la API (docs/contratos.md §9). `message` está escrito para el Oyente. */
 export class ApiError extends Error {

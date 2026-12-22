@@ -17,6 +17,7 @@ from app.contracts.cowork import IntentResponse
 from app.contracts.proposals import ApprovalResponse
 
 RESPONSE = TypeAdapter(IntentResponse)
+RESOLUTION = TypeAdapter(ApprovalResponse)
 
 
 async def run_skill_flow(agent: Agent, turn: Turn, loaded: LoadedSkill) -> IntentResponse:
@@ -54,11 +55,11 @@ async def resume_with_decision(agent: Agent, decision: Decision) -> ApprovalResp
     # `resolve_proposal` es un intento anterior que no llegó a terminar, por ejemplo porque se cayó el MCP.
     if waiting in [(human_gate.__name__,), (resolve_proposal.__name__,)]:
         answer = {"approved": decision.approved, "reviewed_by": decision.reviewed_by}
-        result = await agent.ainvoke(Command(resume=answer), config, context=decision, version="v2")
-        resolution = result.value["resolution"]
-    else:
-        resolution = await apply_decision(decision)
-    return ApprovalResponse.model_validate(resolution)
+        await agent.ainvoke(Command(resume=answer), config, context=decision, version="v2")
+    # Si otra decisión terminó el hilo justo antes, reanudarlo no ejecuta nada: la Tool todavía no opinó sobre esta.
+    if decision.resolution is None:
+        decision.resolution = await apply_decision(decision)
+    return RESOLUTION.validate_python(decision.resolution)
 
 
 def thread(thread_id: str) -> dict[str, Any]:

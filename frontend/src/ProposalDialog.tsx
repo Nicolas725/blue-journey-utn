@@ -23,9 +23,12 @@ export function ProposalDialog({ proposal, deciding, error, onDecide }: Props) {
         <Dialog.Popup className="fixed top-1/2 left-1/2 z-40 max-h-[calc(100vh-9rem)] w-[min(38rem,92vw)] -translate-1/2 overflow-y-auto rounded-xl border-t-4 border-accent bg-white p-6 shadow-2xl outline-none">
           <p className="text-xs font-semibold text-muted">Propuesta · espera tu decisión</p>
           <Dialog.Title className="mt-1 text-lg font-bold">{proposal.human_summary}</Dialog.Title>
-          <Dialog.Description className="mt-1 text-sm text-muted">
-            Todavía no cambió nada en tu Biblioteca personal.
-          </Dialog.Description>
+          {/* Después de un error no siempre se sabe si el cambio llegó a guardarse: lo dice el aviso de abajo. */}
+          {!error && (
+            <Dialog.Description className="mt-1 text-sm text-muted">
+              Todavía no cambió nada en tu Biblioteca personal.
+            </Dialog.Description>
+          )}
 
           <table className="mt-4 w-full text-left text-sm">
             <thead className="text-xs text-muted">

@@ -22,7 +22,7 @@ class AgentContext:
     proposal_id: ProposalId
 
 
-@dataclass(frozen=True)
+@dataclass
 class Decision:
     """Lo que contestó el Oyente. Es el contexto al reanudar, en lugar de `AgentContext`: la vuelta ya terminó."""
 
@@ -32,6 +32,8 @@ class Decision:
     operation_type: OperationType
     approved: bool
     reviewed_by: str
+    # Lo que contestó la Tool a esta decisión. El `resolution` del estado puede ser el de otra que llegó a la par.
+    resolution: dict[str, Any] | None = None
 
 
 class AgentState(TypedDict, total=False):
