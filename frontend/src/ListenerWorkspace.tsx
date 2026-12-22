@@ -24,6 +24,8 @@ type Props = {
   onGoTo: (view: View) => void
   /** El agente rechazó un pedido porque está apagado. */
   onMcpDisabled: () => void
+  /** Se abrió o se cerró una Propuesta. También se cierra al cambiar de Oyente. */
+  onAwaitingDecision: (awaiting: boolean) => void
 }
 
 /**
@@ -38,6 +40,7 @@ export function ListenerWorkspace({
   onCloseAlbum,
   onGoTo,
   onMcpDisabled,
+  onAwaitingDecision,
 }: Props) {
   const catalog = useLoaded(() => fetchAlbums(listenerId))
   const library = useLoaded(() => fetchLibrary(listenerId))
@@ -53,6 +56,11 @@ export function ListenerWorkspace({
 
   // Mientras hay una Propuesta, el modal está abierto.
   const [proposal, setProposal] = useState<Proposal | null>(null)
+  const awaitingDecision = proposal !== null
+  useEffect(() => {
+    onAwaitingDecision(awaitingDecision)
+    return () => onAwaitingDecision(false)
+  }, [awaitingDecision, onAwaitingDecision])
   const [deciding, setDeciding] = useState(false)
   const [decisionError, setDecisionError] = useState<string | null>(null)
 
@@ -225,7 +233,7 @@ export function ListenerWorkspace({
   return (
     <>
       {/* Con una Propuesta abierta, lo de atrás no recibe clics ni foco. */}
-      <div inert={proposal !== null} className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
+      <div inert={awaitingDecision} className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
         {currentView()}
         <CoWorkPanel
           selected={selected}

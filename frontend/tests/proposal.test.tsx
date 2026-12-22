@@ -161,6 +161,29 @@ test('el modal solo se cierra con Aprobar o Cancelar', async () => {
   expect(sentTo('/cowork/approve')).toHaveLength(0)
 })
 
+test('con el modal abierto, afuera solo se puede usar el Selector de Oyente', async () => {
+  const user = await openProposal()
+
+  // jsdom no aplica `inert`: alcanza con que esté puesto, porque el navegador bloquea clics y foco.
+  const outside = [...document.querySelectorAll('button, input, select, a, summary')].filter(
+    (control) => !control.closest('[role=dialog]'),
+  )
+  const usable = outside.filter((control) => !control.closest('[inert]'))
+  expect(usable).toEqual([screen.getByRole('combobox', { name: 'Oyente' })])
+
+  await user.click(within(await modal()).getByRole('button', { name: 'Cancelar' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(document.querySelector('[inert]')).toBeNull()
+})
+
+test('al cambiar de Oyente con el modal abierto, las pestañas vuelven a funcionar', async () => {
+  await openProposal()
+
+  await chooseListener('Lucas')
+
+  expect(tab('Mi Biblioteca').closest('[inert]')).toBeNull()
+})
+
 test('cancelar manda la decisión, cierra el modal y vacía la selección', async () => {
   const user = await openProposal()
   await user.click(within(await modal()).getByRole('button', { name: 'Cancelar' }))

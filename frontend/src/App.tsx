@@ -19,6 +19,7 @@ export function App() {
   const [view, setView] = useState<View>('catalog')
   const [openAlbumId, setOpenAlbumId] = useState<string | null>(null)
   const closeAlbum = () => setOpenAlbumId(null)
+  const [awaitingDecision, setAwaitingDecision] = useState(false)
 
   function goTo(nextView: View) {
     setView(nextView)
@@ -27,11 +28,11 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Queda por encima del fondo de una Propuesta: el Selector de Oyente siempre se puede usar. */}
+      {/* Queda por encima del fondo de una Propuesta: el Selector de Oyente siempre se puede usar. Las pestañas, no. */}
       <header className="relative z-50 flex items-center justify-between gap-4 bg-navy px-5 py-2.5 text-white">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <span className="text-lg font-extrabold tracking-wide">Blue Journey</span>
-          {listener && <ViewTabs view={view} onSelect={goTo} />}
+          {listener && <ViewTabs view={view} inert={awaitingDecision} onSelect={goTo} />}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
           <AgentStatus enabled={agentStatus.enabled} />
@@ -58,6 +59,7 @@ export function App() {
                 onCloseAlbum={closeAlbum}
                 onGoTo={goTo}
                 onMcpDisabled={agentStatus.refresh}
+                onAwaitingDecision={setAwaitingDecision}
               />
             </div>
           </>

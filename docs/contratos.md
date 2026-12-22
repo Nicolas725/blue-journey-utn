@@ -595,7 +595,7 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
   - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y se puede volver a decidir. Con un error a la vista, el modal ya no dice que no cambió nada: puede no saberse (§6).
   - Si la respuesta es `patch_conflict`, la Biblioteca personal además se vuelve a leer: cambió en otro lado.
   - Si la respuesta es `proposal_already_resolved` o `unknown_proposal`, ya no hay nada que decidir: el modal se cierra, la selección se vacía, el error va al panel y la Biblioteca personal se vuelve a leer.
-  - La barra de arriba queda por encima del fondo del modal, así el Oyente puede cambiar de Oyente sin decidir (§2). El resto de la pantalla no recibe clics ni foco.
+  - La barra de arriba queda por encima del fondo del modal, así el Oyente puede cambiar de Oyente sin decidir (§2). El resto de la pantalla, también las pestañas, no recibe clics ni foco.
 - **Después de `COMMITTED`** la webapp aplica el `json_patch` sobre la Biblioteca personal que tiene en memoria (§7) y pasa a **Mi Biblioteca**.
   - Al agregar, resalta como «Nuevo» los álbumes de los `path` de las operaciones `add` del patch (no los que tenía seleccionados) y la página baja hasta el primero. La marca dura hasta que sale de Mi Biblioteca.
   - Si la Biblioteca personal todavía no cargó o su lectura falló, no hay sobre qué aplicar el patch: se vuelve a leer.
