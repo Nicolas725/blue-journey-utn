@@ -21,8 +21,9 @@ from app.api.mcp import McpAnswerLost, McpDisabled, is_mcp_enabled
 from app.api.skill_flows import resume_with_decision, run_skill_flow
 from app.api.turn import Turn
 from app.contracts.cowork import IntentRequest, IntentResponse, NoSkillResponse
-from app.contracts.listeners import SeedListener
-from app.contracts.proposals import ApprovalRequest, ApprovalResponse, RejectionReason
+from app.contracts.errors import MCP_DISABLED_MESSAGE
+from app.contracts.listeners import ListenerProfile
+from app.contracts.proposals import PENDING, ApprovalRequest, ApprovalResponse, RejectionReason
 from app.database import Pool
 
 logger = logging.getLogger(__name__)
@@ -66,7 +67,7 @@ async def get_pool(request: Request) -> Pool:
 
 async def require_turn_listener(
     pool: Annotated[Pool, Depends(get_pool)], x_listener_id: Annotated[str | None, Header()] = None
-) -> SeedListener:
+) -> ListenerProfile:
     """Como `CurrentListener`, pero devuelve la conexión enseguida: una vuelta puede esperar al LLM hasta 60 s."""
     async with pool.connection() as database:
         return await find_listener(database, x_listener_id)
@@ -81,7 +82,7 @@ async def receive_intent(
     request: Request,
     pool: Annotated[Pool, Depends(get_pool)],
     trace_id: Annotated[str, Depends(start_trace)],
-    listener: Annotated[SeedListener, Depends(require_turn_listener)],
+    listener: Annotated[ListenerProfile, Depends(require_turn_listener)],
     intent: IntentRequest,
 ) -> IntentResponse:
     seconds = hard_stops().turn_timeout_seconds
@@ -126,7 +127,7 @@ async def require_known_albums(pool: Pool, turn: Turn) -> None:
 async def receive_decision(
     request: Request,
     pool: Annotated[Pool, Depends(get_pool)],
-    listener: Annotated[SeedListener, Depends(require_turn_listener)],
+    listener: Annotated[ListenerProfile, Depends(require_turn_listener)],
     approval: ApprovalRequest,
 ) -> ApprovalResponse:
     async with pool.connection() as database:
@@ -141,7 +142,7 @@ async def receive_decision(
     request.state.trace_id = proposal["trace_id"]
     if not approval.reviewed_by == listener.id == proposal["listener_id"]:
         raise ProposalRejected("forbidden_listener")
-    if proposal["status"] != "AWAITING_HUMAN_APPROVAL":
+    if proposal["status"] != PENDING:
         raise ProposalRejected("proposal_already_resolved")
 
     decision = Decision(
@@ -165,7 +166,7 @@ async def answer_mcp_disabled(request: Request, error: McpDisabled) -> Response:
     trace_id = request.state.trace_id
     event = {"stage": "MCP_DISABLED", "trace_id": trace_id, "path": request.url.path}
     logger.warning("%s", json.dumps(event), exc_info=error.__cause__)
-    message = "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos."
+    message = MCP_DISABLED_MESSAGE
     if isinstance(error, McpAnswerLost) and request.url.path.endswith("/approve"):
         # Pudo guardarse. No se afirma ninguna de las dos cosas: al volver a decidir, la Tool dice cómo quedó.
         message = (

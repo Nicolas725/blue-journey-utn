@@ -10,6 +10,12 @@ from app.contracts.text import StorableText
 # El nombre de la skill que la creó. También nombra sus Tools: `propose_X` y `confirm_X`.
 OperationType = Literal["add_to_library", "remove_from_library"]
 
+# `APPROVED` dura lo que la transacción que aplica el cambio: nunca queda como estado final.
+ProposalStatus = Literal["AWAITING_HUMAN_APPROVAL", "APPROVED", "COMMITTED", "CANCELLED_BY_HUMAN"]
+
+# El único estado en el que el Oyente todavía puede decidir.
+PENDING: ProposalStatus = "AWAITING_HUMAN_APPROVAL"
+
 # Por qué no se pudo crear o resolver una Propuesta: el `reason` de docs/contratos.md §9.
 # Es también el texto con el que las Tools del MCP rechazan el pedido.
 RejectionReason = Literal["unknown_proposal", "forbidden_listener", "proposal_already_resolved", "patch_conflict"]

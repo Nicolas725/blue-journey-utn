@@ -6,16 +6,16 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.contracts.listeners import INITIAL_LIBRARY, SeedListener
+from app.contracts.listeners import INITIAL_LIBRARY, ListenerProfile
 from app.contracts.seed_catalog import SeedCatalog
 
 SEED_CATALOG_FILE = Path(__file__).parent.parent / "db" / "seed" / "seed_catalog.json"
 
 LISTENERS = [
-    SeedListener(id="ariel", display_name="Ariel", level="beginner"),
-    SeedListener(id="juan-manuel", display_name="Juan Manuel", level="intermediate"),
-    SeedListener(id="lucas", display_name="Lucas", level="beginner"),
-    SeedListener(id="nicolas", display_name="Nicolás", level="intermediate"),
+    ListenerProfile(id="ariel", display_name="Ariel", level="beginner"),
+    ListenerProfile(id="juan-manuel", display_name="Juan Manuel", level="intermediate"),
+    ListenerProfile(id="lucas", display_name="Lucas", level="beginner"),
+    ListenerProfile(id="nicolas", display_name="Nicolás", level="intermediate"),
 ]
 
 

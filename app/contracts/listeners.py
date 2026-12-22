@@ -22,7 +22,7 @@ class ListenersResponse(BaseModel):
     listeners: list[Listener]
 
 
-class SeedListener(Listener):
-    """Un Oyente tal como lo carga el seed."""
+class ListenerProfile(Listener):
+    """Un Oyente con su nivel, como lo carga el seed y como lo conoce el agente. `GET /api/listeners` no lo muestra."""
 
     level: ListenerLevel
