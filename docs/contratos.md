@@ -76,7 +76,7 @@ En `album_musicians`:
 - **Oyentes del seed.** El seed carga 4 Oyentes fijos en `listeners`: `juan-manuel`, `lucas`, `nicolas` y `ariel`, cada uno con su `display_name`. Reemplazan a `oyente-demo`.
 - **Biblioteca inicial.** Los 4 arrancan con la misma Biblioteca personal: `kind-of-blue-1959` y `folk-singer-1964`.
 - **No es autenticación.** No hay contraseña. El Selector de Oyente solo dice a nombre de quién se pide, se aprueba y se guarda cada cambio. Cambiar de Oyente no modifica datos, así que no es un Botón ciego.
-- **Header en cada pedido.** El front manda el Oyente elegido en el header `X-Listener-Id` en **todos** los pedidos a `/api/*` y `/cowork/*`. La única excepción es `GET /api/listeners`, que se pide antes de elegir.
+- **Header en cada pedido.** El front manda el Oyente elegido en el header `X-Listener-Id` en **todos** los pedidos a `/api/*` y `/cowork/*`. Las excepciones son `GET /api/listeners` y `GET /api/agent-status`, que se piden antes de elegir y no dependen del Oyente.
   - Si el header falta o el Oyente no existe: `400`.
   - El día que haya un login de verdad, solo cambia de dónde sale el header.
 - **Aislamiento.** Cada Oyente ve y modifica solo su propia Biblioteca personal.
@@ -613,7 +613,7 @@ Resuelve [Definir los escenarios de prueba](https://github.com/Nicolas725/blue-j
   - `scripts/proof_3_hitl_diff_patch.py`
   - `scripts/proof_4_traceability_fallback.py`
   - `scripts/export_audit_trace.py` (vuelca `audit_log` a `docs/pruebas/audit_trace.jsonl`)
-  - `scripts/run_all_proofs.py` (opcional: ejecuta los 4 scripts en secuencia y corta si alguno falla)
+  - `scripts/run_all_proofs.py` (borra la evidencia de la corrida anterior, ejecuta los 4 scripts en secuencia, corta si alguno falla y sale con `0` solo si los 4 quedan `APROBADA`)
   - `scripts/proof_kit/`: lo que comparten las 4 pruebas (preparación y reseteo, pedidos, consultas, servicios, reporte y veredicto)
 - **Ejecución nativa sin driver de PostgreSQL:** corren con `uv run python scripts/<script>.py` fuera de Docker ([ADR 0002](adr/0002-mcp-proceso-aparte-unico-escritor.md)). Usan `httpx` para llamar a la API, `jsonpatch` para verificar parches y `docker compose exec -T db psql` para comprobar la base.
 - **Oyente y aislamiento de estado:** los 4 scripts actúan como el Oyente `ariel` (`X-Listener-Id: ariel`). Cada script es autocontenido y puede correr solo o en cualquier orden: al arrancar resetea únicamente la `personal_library` (a `kind-of-blue-1959` y `folk-singer-1964`) y las `proposals` de `ariel` vía `docker compose exec -T db psql`, sin borrar `audit_log`; las verificaciones de auditoría filtran por los `trace_id` de la propia corrida.
