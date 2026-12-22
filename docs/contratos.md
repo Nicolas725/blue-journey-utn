@@ -436,7 +436,6 @@ Todos los errores siguen la forma de `HTTPException` de FastAPI:
 | `409` | `patch_conflict` | El patch no aplica sobre el estado actual, o toca álbumes fuera de `selected_ids`. También en `/cowork/intent`, si la Biblioteca personal cambió mientras el modelo contestaba y la Propuesta ya no se puede crear. |
 | `422` | (de FastAPI) | El pedido no cumple el contrato. |
 | `503` | `mcp_disabled` | `/health` del MCP no responde o el MCP está apagado. Se chequea antes del LLM y de la base. También si el MCP se cae, se cuelga (5 s por llamada) o se apaga en medio de la vuelta. En `/cowork/approve`, eso no asegura que no se haya aplicado (§6). |
-| `501` | `skill_not_implemented` | **Temporal:** el router eligió una skill que todavía no se construyó. Lo reemplaza el ticket de cada skill. |
 | `503` | `llm_unavailable` | Se agotó la `FALLBACK_CHAIN`, o un proveedor rechazó el pedido por un error de configuración (abajo). |
 | `503` | `time_limit` | La vuelta pasó los 60 s (`TURN_TIMEOUT_SECONDS`). |
 
@@ -599,7 +598,7 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
 - **Después de `COMMITTED`** la webapp aplica el `json_patch` sobre la Biblioteca personal que tiene en memoria (§7) y pasa a **Mi Biblioteca**.
   - Al agregar, resalta como «Nuevo» los álbumes de los `path` de las operaciones `add` del patch (no los que tenía seleccionados) y la página baja hasta el primero. La marca dura hasta que sale de Mi Biblioteca.
   - Si la Biblioteca personal todavía no cargó o su lectura falló, no hay sobre qué aplicar el patch: se vuelve a leer.
-  - Al quitar, muestra un aviso con lo que se quitó.
+  - Al quitar, muestra en el panel un aviso con lo que se quitó («Quitaste Folk Singer de tu Biblioteca personal.»). Las marcas «Nuevo» que hubiera siguen.
 - **Abstención, `no_skill` y errores** se muestran como avisos en el panel, nunca en el modal (salvo el error de una aprobación).
 
 ## 13. Escenarios de prueba y evidencia

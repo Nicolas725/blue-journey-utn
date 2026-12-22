@@ -30,6 +30,7 @@ class LibraryOperation:
 # Por nombre de skill, que es también el `operation_type` de sus Propuestas.
 LIBRARY_OPERATIONS = {
     "add_to_library": LibraryOperation(on_albums_in_library=False, nothing_to_do="already_in_library"),
+    "remove_from_library": LibraryOperation(on_albums_in_library=True, nothing_to_do="not_in_library"),
 }
 
 

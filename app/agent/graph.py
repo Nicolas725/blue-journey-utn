@@ -21,7 +21,7 @@ from app.agent.llm import ask_llm
 from app.agent.state import AgentContext, AgentRuntime, AgentState
 from app.agent.validator import InvalidOutput, validate_output
 from app.api.mcp import read_albums, read_resource
-from app.contracts.agent_output import AddToLibraryOutput, AgentOutput, RecommendOutput
+from app.contracts.agent_output import AddToLibraryOutput, AgentOutput, RecommendOutput, RemoveFromLibraryOutput
 from app.contracts.cowork import AbstentionReason, AbstentionResponse, RecommendationsResponse
 from app.contracts.recommendations import CandidatePath, Recommendation
 from app.database import create_pool
@@ -29,13 +29,15 @@ from app.database import create_pool
 ABSTENTION_MESSAGES: dict[AbstentionReason, str] = {
     "no_candidates": "No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección.",
     "already_in_library": "Los discos que seleccionaste ya están en tu Biblioteca personal.",
+    "not_in_library": "Ninguno de los discos que seleccionaste está en tu Biblioteca personal.",
     "validation_failed": "No pude armar una respuesta que se apoye en la evidencia del Catálogo semilla. Probá de nuevo.",
 }
 
-# Las skills cuyo `output_model` no está acá todavía no se construyeron.
+# Por el `output_model` de cada `SKILL.md`.
 OUTPUT_MODELS: dict[str, type[AgentOutput]] = {
     "RecommendOutput": RecommendOutput,
     "AddToLibraryOutput": AddToLibraryOutput,
+    "RemoveFromLibraryOutput": RemoveFromLibraryOutput,
 }
 
 

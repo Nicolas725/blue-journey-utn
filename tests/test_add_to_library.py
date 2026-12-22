@@ -16,12 +16,20 @@ import jsonpatch
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from fastmcp import Client
-from fastmcp.client.client import CallToolResult
 from psycopg.types.json import Jsonb
 
 from app.api.main import app
 from failing_mcp import FailingMcp
+from library_change import (
+    assert_patch_conflict,
+    assert_there_is_no_proposal,
+    audit_after_skill,
+    call_tool,
+    decide,
+    library_rows,
+    read_library,
+    statuses,
+)
 from llm_stub import LlmStub
 
 pytestmark = pytest.mark.usefixtures("mcp_url")
@@ -43,19 +51,6 @@ def ask(api: TestClient, listener_id: str = "ariel", **change: Any) -> httpx.Res
 def adds(*album_ids: str, summary: str = SUMMARY) -> dict[str, Any]:
     """Una salida `AddToLibraryOutput` del modelo."""
     return {"abstention": None, "album_ids": list(album_ids), "human_summary": summary}
-
-
-def library_rows(admin: psycopg.Connection) -> list[tuple]:
-    return admin.execute("SELECT * FROM personal_library ORDER BY listener_id, album_id").fetchall()
-
-
-def audit_after_skill(admin: psycopg.Connection) -> list[tuple]:
-    rows = admin.execute(
-        "SELECT trace_id::text, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail"
-        " FROM audit_log ORDER BY id"
-    ).fetchall()
-    assert [row[1] for row in rows[:2]] == ["INTENT_RECEIVED", "SKILL_LOADED"]
-    return rows[2:]
 
 
 # ---------- La Propuesta ----------
@@ -194,11 +189,6 @@ def test_the_model_receives_the_selection_and_the_library(api: TestClient, llm: 
 
 
 # ---------- Cuando no hay Propuesta ----------
-
-
-def assert_there_is_no_proposal(admin: psycopg.Connection) -> None:
-    assert admin.execute("SELECT id FROM proposals").fetchall() == []
-    assert "HITL_PROPOSAL_CREATED" not in [row[1] for row in audit_after_skill(admin)]
 
 
 def test_with_everything_already_in_the_library_it_abstains_without_calling_the_model(
@@ -342,23 +332,12 @@ def test_a_proposal_the_listener_never_saw_is_not_presented_as_a_success(
 # ---------- La decisión del Oyente ----------
 
 
-def statuses(admin: psycopg.Connection) -> list[str]:
-    return [status for (status,) in admin.execute("SELECT status FROM proposals").fetchall()]
-
-
 def create_proposal(api: TestClient, llm: LlmStub) -> dict[str, Any]:
     """La respuesta `proposal` de una vuelta de `ariel`."""
     llm.answers(adds("a-love-supreme-1965"))
     body = ask(api).json()
     assert body["response_type"] == "proposal"
     return body
-
-
-def decide(
-    api: TestClient, proposal: str, /, approved: bool = False, listener_id: str = "ariel", **change: Any
-) -> httpx.Response:
-    body = {"proposal_id": proposal, "approved": approved, "reviewed_by": listener_id}
-    return api.post("/cowork/approve", headers={"X-Listener-Id": listener_id}, json=body | change)
 
 
 RESOLVED = {True: "COMMITTED", False: "CANCELLED_BY_HUMAN"}
@@ -573,10 +552,6 @@ def test_a_proposal_can_be_cancelled_after_its_skill_is_disabled(
 # ---------- Aprobar un alta ----------
 
 
-def read_library(api: TestClient, listener_id: str = "ariel") -> dict[str, Any]:
-    return api.get("/api/library", headers={"X-Listener-Id": listener_id}).json()
-
-
 def test_approving_adds_the_albums_in_a_single_change(
     api: TestClient, admin: psycopg.Connection, llm: LlmStub
 ) -> None:
@@ -761,19 +736,6 @@ def test_a_patch_that_goes_beyond_the_selection_is_not_applied(
     assert_patch_conflict(admin, response, created["trace_id"], before)
 
 
-def assert_patch_conflict(
-    admin: psycopg.Connection, response: httpx.Response, trace_id: str, library_before: list[tuple]
-) -> None:
-    assert response.status_code == 409
-    detail = response.json()["detail"]
-    assert (detail["reason"], detail["trace_id"]) == ("patch_conflict", trace_id)
-    assert library_rows(admin) == library_before
-    assert admin.execute("SELECT status, reviewed_by, resolved_at FROM proposals").fetchall() == [
-        ("AWAITING_HUMAN_APPROVAL", None, None)
-    ]
-    assert [row[1] for row in audit_after_skill(admin)] == ["HITL_PROPOSAL_CREATED"]
-
-
 @pytest.mark.parametrize("retry", [True, False])
 @pytest.mark.parametrize("failure", ["loses the answer", "loses one answer"])
 def test_an_approval_whose_answer_was_lost_is_not_applied_twice(
@@ -837,14 +799,6 @@ def assert_unconfirmed(response: httpx.Response, trace_id: str) -> None:
 # ---------- Las Tools, sin FastAPI adelante ----------
 
 
-def call(mcp_url: str, tool: str, arguments: dict[str, Any]) -> CallToolResult:
-    async def call() -> CallToolResult:
-        async with Client(f"{mcp_url}/mcp") as client:
-            return await client.call_tool(tool, arguments, raise_on_error=False)
-
-    return asyncio.run(call())
-
-
 PROPOSAL_REQUEST = {
     "proposal_id": "HITL-8F3A19C2",
     "trace_id": "6f1c2f0e-5d5b-4c8e-9a53-0d7c1b2a3f44",
@@ -873,14 +827,14 @@ PROPOSAL_REQUEST = {
 def test_the_tool_rejects_a_proposal_that_breaks_the_rules(
     mcp_url: str, admin: psycopg.Connection, change: dict[str, Any]
 ) -> None:
-    assert call(mcp_url, "propose_add_to_library", {"request": PROPOSAL_REQUEST | change}).is_error
+    assert call_tool(mcp_url, "propose_add_to_library", {"request": PROPOSAL_REQUEST | change}).is_error
     assert statuses(admin) == []
 
 
 def test_the_tool_only_cancels_for_the_owner(mcp_url: str, admin: psycopg.Connection) -> None:
-    assert not call(mcp_url, "propose_add_to_library", {"request": PROPOSAL_REQUEST}).is_error
+    assert not call_tool(mcp_url, "propose_add_to_library", {"request": PROPOSAL_REQUEST}).is_error
 
-    result = call(mcp_url, "cancel_proposal", {"proposal_id": "HITL-8F3A19C2", "reviewed_by": "nicolas"})
+    result = call_tool(mcp_url, "cancel_proposal", {"proposal_id": "HITL-8F3A19C2", "reviewed_by": "nicolas"})
 
     assert (result.is_error, result.content[0].text) == (True, "forbidden_listener")
     assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
@@ -888,9 +842,9 @@ def test_the_tool_only_cancels_for_the_owner(mcp_url: str, admin: psycopg.Connec
 
 def test_the_tool_only_approves_for_the_owner(mcp_url: str, admin: psycopg.Connection) -> None:
     before = library_rows(admin)
-    assert not call(mcp_url, "propose_add_to_library", {"request": PROPOSAL_REQUEST}).is_error
+    assert not call_tool(mcp_url, "propose_add_to_library", {"request": PROPOSAL_REQUEST}).is_error
 
-    result = call(mcp_url, "confirm_add_to_library", {"proposal_id": "HITL-8F3A19C2", "reviewed_by": "nicolas"})
+    result = call_tool(mcp_url, "confirm_add_to_library", {"proposal_id": "HITL-8F3A19C2", "reviewed_by": "nicolas"})
 
     assert (result.is_error, result.content[0].text) == (True, "forbidden_listener")
     assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
