@@ -9,9 +9,10 @@ from typing import Any, Literal
 from httpx import Response
 from jsonpatch import apply_patch
 
-from app.contracts.cowork import Constraints, IntentRequest, View
+from app.contracts.cowork import IntentRequest
 from app.contracts.proposals import ApprovalRequest
 from proof_kit import LISTENER, Proof, run_proof
+from proof_kit.intents import ADD, REMOVE
 from proof_kit.output import as_json
 
 OTHER_LISTENER = "nicolas"
@@ -20,11 +21,7 @@ OTHER_LISTENER = "nicolas"
 ALBUM = "a-love-supreme-1965"
 CANCELLED_ALBUM = "giant-steps-1960"
 
-# Desde dónde se pide cada cambio y el texto fijo de su botón en la webapp (docs/contratos.md §12).
-INTENTS: dict[Literal["add", "remove"], tuple[View, str]] = {
-    "add": ("catalog", "agregá los discos seleccionados a mi biblioteca"),
-    "remove": ("personal_library", "quitá los discos seleccionados de mi biblioteca"),
-}
+INTENTS: dict[Literal["add", "remove"], IntentRequest] = {"add": ADD, "remove": REMOVE}
 
 ALBUM_ROW = """
 SELECT listener_id, album_id, proposal_id, added_at
@@ -73,10 +70,7 @@ def hitl_diff_and_patch(proof: Proof) -> None:
 def propose(proof: Proof, operation: Literal["add", "remove"], album: str) -> dict[str, Any]:
     """Pide el cambio y verifica que el agente solo lo proponga. Devuelve la Propuesta."""
     adding = operation == "add"
-    view, human_intent = INTENTS[operation]
-    intent = IntentRequest(
-        selected_ids=[album], current_view=view, human_intent=human_intent, constraints=Constraints()
-    )
+    intent = INTENTS[operation].model_copy(update={"selected_ids": [album]})
     untouched = proof.snapshot("personal_library")
     proof.wait_for_llm_quota()
     answer = proof.request("POST", "/cowork/intent", intent.model_dump())

@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from app.contracts.cowork import Constraints, IntentRequest
 from app.contracts.proposals import ApprovalRequest
 from export_audit_trace import AUDIT_TRACE, export_audit_trace
 from proof_kit import EVIDENCE_DIR, LISTENER, ROOT, Proof, StackError, run_proof
@@ -19,20 +18,8 @@ from proof_kit.anti_leak import (
     versionable_files,
     versioned_files,
 )
+from proof_kit.intents import ADD, RECOMMEND
 from proof_kit.output import as_json
-
-RECOMMEND = IntentRequest(
-    selected_ids=["kind-of-blue-1959"],
-    current_view="album_detail",
-    human_intent="recomendame discos parecidos a este",
-    constraints=Constraints(max_recommendations=3),
-)
-ADD = IntentRequest(
-    selected_ids=["a-love-supreme-1965"],
-    current_view="catalog",
-    human_intent="agregá los discos seleccionados a mi biblioteca",
-    constraints=Constraints(),
-)
 
 # Los campos de cada línea del archivo exportado (docs/contratos.md §10).
 TRACE_FIELDS = [

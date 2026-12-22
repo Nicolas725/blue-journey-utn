@@ -9,23 +9,12 @@ from typing import Any
 from app.contracts.cowork import Constraints, IntentRequest
 from app.contracts.recommendations import Evidence
 from proof_kit import Proof, markdown_table, run_proof
+from proof_kit.intents import ADD, RECOMMEND, REMOVE
 
 # Las dos selecciones que se comparan al final. Las dos están en la Biblioteca personal al empezar.
-SELECTED = "kind-of-blue-1959"
-OTHER_SELECTED = "folk-singer-1964"
+[SELECTED] = RECOMMEND.selected_ids
+[OTHER_SELECTED] = REMOVE.selected_ids
 
-RECOMMEND = IntentRequest(
-    selected_ids=[SELECTED],
-    current_view="album_detail",
-    human_intent="recomendame discos parecidos a este",
-    constraints=Constraints(max_recommendations=3),
-)
-REMOVE = IntentRequest(
-    selected_ids=[OTHER_SELECTED],
-    current_view="personal_library",
-    human_intent="quitá los discos seleccionados de mi biblioteca",
-    constraints=Constraints(),
-)
 SMALL_TALK = IntentRequest(
     selected_ids=[SELECTED],
     current_view="catalog",
@@ -47,12 +36,7 @@ def contextual_skills(proof: Proof) -> None:
     proof.section("2. Pedir un alta carga `add_to_library`")
     recommended = recommendations[0]["album_id"]
     proof.note(f"Se selecciona `{recommended}`, el primer disco que recomendó el agente en el paso 1.")
-    add = IntentRequest(
-        selected_ids=[recommended],
-        current_view="recommendations",
-        human_intent="agregá los discos seleccionados a mi biblioteca",
-        constraints=Constraints(),
-    )
+    add = ADD.model_copy(update={"selected_ids": [recommended], "current_view": "recommendations"})
     check_proposal(proof, add, skill="add_to_library", in_library_now=False)
 
     proof.section("3. Pedir una baja carga `remove_from_library`")
