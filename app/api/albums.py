@@ -5,6 +5,7 @@ from app.api.database import Database
 from app.api.errors import api_error
 from app.catalog import ALBUM_COLUMNS, ALBUM_TABLES, read_album
 from app.contracts.albums import Album, AlbumDetail, AlbumsResponse
+from app.contracts.text import StorableText
 
 router = APIRouter()
 
@@ -25,7 +26,7 @@ async def list_albums(database: Database, listener_id: CurrentListener) -> Album
 
 
 @router.get("/api/albums/{album_id}")
-async def get_album(database: Database, listener_id: CurrentListener, album_id: str) -> AlbumDetail:
+async def get_album(database: Database, listener_id: CurrentListener, album_id: StorableText) -> AlbumDetail:
     album = await read_album(database, album_id)
     if album is None:
         raise api_error(404, "unknown_album", "Ese álbum no está en el Catálogo semilla.")

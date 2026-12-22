@@ -452,6 +452,22 @@ def test_a_decision_outside_the_contract_is_rejected(
     assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
 
 
+@pytest.mark.parametrize("character", ["\0", "\ud800"], ids=["null character", "lone surrogate"])
+@pytest.mark.parametrize("field", ["proposal_id", "reviewed_by"])
+def test_a_decision_with_a_text_that_cannot_be_stored_is_rejected(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, field: str, character: str
+) -> None:
+    proposal_id = create_proposal(api, llm)["proposal"]["proposal_id"]
+    decision = {"proposal_id": proposal_id, "approved": True, "reviewed_by": "ariel"}
+    decision[field] += character
+    headers = {"X-Listener-Id": "ariel", "Content-Type": "application/json"}
+
+    response = api.post("/cowork/approve", headers=headers, content=json.dumps(decision))
+
+    assert response.status_code == 422
+    assert statuses(admin) == ["AWAITING_HUMAN_APPROVAL"]
+
+
 def test_an_unknown_listener_cannot_decide(api: TestClient) -> None:
     response = decide(api, "HITL-00000000", listener_id="oyente-demo")
 

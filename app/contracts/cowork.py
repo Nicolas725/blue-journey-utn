@@ -4,6 +4,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 
 from app.contracts.proposals import ProposalCard
 from app.contracts.recommendations import Recommendation
+from app.contracts.text import StorableText
 
 View = Literal["catalog", "album_detail", "personal_library", "recommendations"]
 
@@ -25,9 +26,9 @@ class IntentRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    selected_ids: Annotated[list[str], Field(min_length=1, max_length=5), AfterValidator(without_repeats)]
+    selected_ids: Annotated[list[StorableText], Field(min_length=1, max_length=5), AfterValidator(without_repeats)]
     current_view: View
-    human_intent: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    human_intent: Annotated[StorableText, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     constraints: Constraints
 
 

@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import UUID4, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from app.contracts.audit import ProposalId
+from app.contracts.text import StorableText
 
 # El nombre de la skill que la creó. También nombra sus Tools: `propose_X` y `confirm_X`.
 OperationType = Literal["add_to_library", "remove_from_library"]
@@ -73,7 +74,7 @@ class ApprovalRequest(BaseModel):
 
     proposal_id: ProposalId
     approved: StrictBool
-    reviewed_by: str
+    reviewed_by: StorableText
 
 
 class CancelledProposal(BaseModel):

@@ -138,6 +138,10 @@ def test_the_sheet_marks_only_the_library_of_whoever_asks(api: TestClient, admin
     assert album_detail(api, "lucas", "kind-of-blue-1959")["in_personal_library"] is True
 
 
+def test_an_album_id_with_a_null_character_is_rejected(api: TestClient) -> None:
+    assert api.get("/api/albums/kind%00of", headers={"X-Listener-Id": "ariel"}).status_code == 422
+
+
 def test_an_album_outside_the_catalog_answers_unknown_album(api: TestClient) -> None:
     response = api.get("/api/albums/bitches-brew-1970", headers={"X-Listener-Id": "ariel"})
     assert response.status_code == 404

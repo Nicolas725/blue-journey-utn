@@ -4,7 +4,7 @@ Especificación de los contratos Pydantic, del JSON Patch y de la línea de `aud
 
 - **Idioma:** todo el código va en inglés: identificadores, claves y valores del JSON, tablas y columnas de la base, nombres de skills y de Tools. Los textos para humanos van en español: el glosario, el informe, los tickets y los `message` que lee el Oyente.
 - **Dónde va el código:** los modelos Pydantic viven en `app/contracts/` y los comparten FastAPI, el MCP y los scripts de prueba, sin copias.
-- **Validación:** todos los modelos de entrada usan `extra="forbid"`. Un pedido mal formado responde `422` (la validación estándar de FastAPI) sin llamar al LLM.
+- **Validación:** todos los modelos de entrada usan `extra="forbid"`. Un pedido mal formado responde `422` (la validación estándar de FastAPI) sin llamar al LLM. También si un texto trae algo que PostgreSQL no puede guardar: el carácter nulo (`\u0000`) o un sustituto UTF-16 suelto (`\ud800`).
 
 ## 1. Mapeo dominio → código
 
