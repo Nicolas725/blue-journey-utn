@@ -6,7 +6,7 @@ from typing import Any
 from langgraph.types import Command
 from pydantic import TypeAdapter
 
-from app.agent.graph import OUTPUT_MODELS, Agent, AgentContext
+from app.agent.graph import Agent, AgentContext
 from app.agent.library_change import LIBRARY_OPERATIONS, apply_decision, human_gate, resolve_proposal
 from app.agent.llm import LlmUnavailable
 from app.agent.state import Decision
@@ -21,12 +21,8 @@ RESOLUTION = TypeAdapter(ApprovalResponse)
 
 
 async def run_skill_flow(agent: Agent, turn: Turn, loaded: LoadedSkill) -> IntentResponse:
-    """Resuelve la vuelta con la skill ya cargada y auditada. Cada ticket reemplaza el `501` de la suya."""
+    """Resuelve la vuelta con la skill ya cargada y auditada."""
     skill = loaded.skill
-    if skill.output_model not in OUTPUT_MODELS:
-        message = "Entendí tu pedido, pero todavía no aprendí a resolverlo."
-        raise api_error(501, "skill_not_implemented", message, turn.trace_id)
-
     proposal_id = f"HITL-{secrets.token_hex(4).upper()}"
     # Una Recomendación no se reanuda: le alcanza la traza como hilo. El de una Propuesta es su `proposal_id`.
     thread_id = proposal_id if skill.name in LIBRARY_OPERATIONS else turn.trace_id

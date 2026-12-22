@@ -55,6 +55,15 @@ async def propose_adding(connection: Connection, request: ProposalRequest) -> Pr
     return await save_proposal(connection, "add_to_library", request, before, {"library": before["library"] | added})
 
 
+async def propose_removing(connection: Connection, request: ProposalRequest) -> Proposal:
+    before = await library_document(connection, request.listener_id)
+    if not set(request.album_ids) <= before["library"].keys():
+        raise rejection("patch_conflict")
+
+    kept = {album_id: album for album_id, album in before["library"].items() if album_id not in request.album_ids}
+    return await save_proposal(connection, "remove_from_library", request, before, {"library": kept})
+
+
 async def library_document(connection: Connection, listener_id: str) -> dict[str, Any]:
     """El documento de `GET /api/library`: la base del JSON Patch."""
     return (await read_library(connection, listener_id)).model_dump(mode="json")
@@ -155,6 +164,14 @@ LIBRARY_WRITES: dict[OperationType, LibraryWrite] = {
         INSERT INTO personal_library (listener_id, album_id, proposal_id)
         SELECT %(listener_id)s, unnest(%(album_ids)s::text[]), %(proposal_id)s
         ON CONFLICT DO NOTHING
+        """,
+    ),
+    "remove_from_library": LibraryWrite(
+        patch_operation="remove",
+        # Con otra baja simultánea del mismo álbum, espera a que termine y no borra nada.
+        statement="""
+        DELETE FROM personal_library
+        WHERE listener_id = %(listener_id)s AND album_id = ANY(%(album_ids)s)
         """,
     ),
 }

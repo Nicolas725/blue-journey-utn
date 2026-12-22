@@ -436,7 +436,6 @@ Todos los errores siguen la forma de `HTTPException` de FastAPI:
 | `409` | `patch_conflict` | El patch no aplica sobre el estado actual, o toca álbumes fuera de `selected_ids`. También en `/cowork/intent`, si la Biblioteca personal cambió mientras el modelo contestaba y la Propuesta ya no se puede crear. |
 | `422` | (de FastAPI) | El pedido no cumple el contrato. |
 | `503` | `mcp_disabled` | `/health` del MCP no responde o el MCP está apagado. Se chequea antes del LLM y de la base. También si el MCP se cae, se cuelga (5 s por llamada) o se apaga en medio de la vuelta. En `/cowork/approve`, eso no asegura que no se haya aplicado (§6). |
-| `501` | `skill_not_implemented` | **Temporal:** el router eligió una skill que todavía no se construyó. Lo reemplaza el ticket de cada skill. |
 | `503` | `llm_unavailable` | Se agotó la `FALLBACK_CHAIN`, o un proveedor rechazó el pedido por un error de configuración (abajo). |
 | `503` | `time_limit` | La vuelta pasó los 60 s (`TURN_TIMEOUT_SECONDS`). |
 
