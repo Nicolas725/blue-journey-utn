@@ -55,6 +55,7 @@ export function App() {
                 openAlbumId={openAlbumId}
                 onOpenAlbum={setOpenAlbumId}
                 onCloseAlbum={closeAlbum}
+                onGoTo={goTo}
                 onMcpDisabled={agentStatus.refresh}
               />
             </div>

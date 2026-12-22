@@ -1,6 +1,6 @@
 ---
 name: recommend_albums
-version: 1.0.0
+version: 1.1.0
 enabled: true
 description: Suggests Seed Catalog albums connected to the albums the listener selected, and explains each link with documentary evidence. Never modifies data.
 triggers:
@@ -33,7 +33,7 @@ The listener asks for recommendations, similar records or something new based on
 ## What you receive
 
 - `selected_albums`: the record of each selected album (`bluejourney://album/{album_id}`).
-- `candidates`: up to 8 connected albums, built by the code from `bluejourney://album/{album_id}/candidates` for every selected album. Each one has `album_id`, `hop` (1 or 2, the shortest path), `matches` (how many selected albums it connects to) and `evidence` (one `{connection_type, evidence_path, source_url}` per path). They come sorted: highest `matches` first, then lowest `hop`, then alternating between the selected albums.
+- `candidates`: up to 8 connected albums, built by the code from `bluejourney://album/{album_id}/candidates` for every selected album. Each one has `album_id`, `hop` (1 or 2, the shortest path), `matches` (how many selected albums it connects to) and `evidence` (its strongest paths, at least one per selected album it connects to). Each path is `{connection_type, evidence_path, detail}`: `evidence_path` starts at the selected album, and `detail` states the link in Spanish (the musician and what they play on each album, the label, the style or the documented relation). They come sorted: highest `matches` first, then lowest `hop`, then alternating between the selected albums.
 - `listener_level`: `beginner` or `intermediate`.
 - `max_recommendations` and `human_intent` (the request in the listener's own words).
 
@@ -41,7 +41,7 @@ The listener asks for recommendations, similar records or something new based on
 
 1. Pick only `album_id` values that appear in `candidates`. Never invent albums, musicians, dates or any other data.
 2. Pick between 1 and `max_recommendations` albums. Prefer candidates with higher `matches`, then 1-hop over 2-hop ones, and vary the connection types.
-3. Each `explanation` has 2 or 3 sentences and at most 60 words, and names the concrete link in an `evidence_path`: the musician, the label, the style or the relation. If `matches` is greater than 1, say that the album connects with more than one of the selected records and name those links.
+3. Each `explanation` has 2 or 3 sentences and at most 60 words, and names the concrete link from an `evidence` entry, using only the facts in its `detail`: the musician, the label, the style or the relation. Say that a musician plays on an album only if that candidate's own `evidence` or a selected album's record says so. If `matches` is greater than 1, say that the album connects with more than one of the selected records and name those links.
 4. When several albums are selected, cover each of them if the candidates allow it: do not recommend only around one of them.
 5. Do not describe how an album sounds unless the evidence says so.
 6. If `listener_level` is `beginner`, briefly explain every technical term you use (sideman, hard bop, Chicago blues).
@@ -59,7 +59,7 @@ The listener asks for recommendations, similar records or something new based on
 
 ## Example
 
-Selection: Kind of Blue (`beginner`). Candidate: A Love Supreme, `hop: 1`, `matches: 1`, `evidence: [{connection_type: shared_musician, evidence_path: [kind-of-blue-1959, john-coltrane, a-love-supreme-1965]}]`.
+Selection: Kind of Blue (`beginner`). Candidate: A Love Supreme, `hop: 1`, `matches: 1`, `evidence: [{connection_type: shared_musician, evidence_path: [kind-of-blue-1959, john-coltrane, a-love-supreme-1965], detail: "John Coltrane: saxo tenor en Kind of Blue; voz y saxo tenor en A Love Supreme"}]`.
 
 ```json
 {

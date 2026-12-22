@@ -2,6 +2,8 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
+from app.contracts.recommendations import Recommendation
+
 View = Literal["catalog", "album_detail", "personal_library", "recommendations"]
 
 
@@ -37,5 +39,28 @@ class NoSkillResponse(BaseModel):
     message: str
 
 
-# Con la segunda variante pasa a ser una unión discriminada por `response_type` (docs/contratos.md §4).
-IntentResponse = NoSkillResponse
+class RecommendationsResponse(BaseModel):
+    response_type: Literal["recommendations"] = "recommendations"
+    trace_id: str
+    skill: str
+    recommendations: list[Recommendation]
+
+
+AbstentionReason = Literal[
+    "no_candidates", "already_in_library", "not_in_library", "llm_abstained", "validation_failed"
+]
+
+
+class AbstentionResponse(BaseModel):
+    """La evidencia no alcanza, y el agente lo dice en lugar de inventar. No modifica nada."""
+
+    response_type: Literal["abstention"] = "abstention"
+    trace_id: str
+    skill: str
+    reason: AbstentionReason
+    message: str
+
+
+IntentResponse = Annotated[
+    NoSkillResponse | RecommendationsResponse | AbstentionResponse, Field(discriminator="response_type")
+]
