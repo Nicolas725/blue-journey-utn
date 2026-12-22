@@ -47,21 +47,26 @@ class LoadedSkill:
 
 
 class SkillRouter:
-    """Conoce los frontmatters de las skills habilitadas, leídos al arrancar. El cuerpo se lee recién en `load`."""
+    """Conoce los frontmatters de las skills, leídos al arrancar. El cuerpo se lee recién en `load`."""
 
     def __init__(self, directory: Path) -> None:
         skills = [(path, read_frontmatter(path)) for path in sorted(directory.glob("*/SKILL.md"))]
-        self._paths = {skill.name: path for path, skill in skills if skill.enabled}
+        self._paths = {skill.name: path for path, skill in skills}
+        self._by_name = {skill.name: skill for _, skill in skills}
         self._skills = [skill for _, skill in skills if skill.enabled]
 
     def matches(self, view: View, human_intent: str) -> list[Skill]:
-        """Las skills de esa vista con alguna palabra clave al comienzo de una palabra del texto."""
+        """Las skills habilitadas de esa vista con alguna palabra clave al comienzo de una palabra del texto."""
         text = normalize(human_intent)
         return [
             skill
             for skill in self._skills
             if view in skill.triggers.views and any(normalize(keyword) in text for keyword in skill.triggers.keywords)
         ]
+
+    def find(self, name: str) -> Skill:
+        """Una skill por su nombre, aunque ya no esté habilitada: puede haber dejado Propuestas pendientes."""
+        return self._by_name[name]
 
     def load(self, skill: Skill) -> LoadedSkill:
         _, _, body = self._paths[skill.name].read_text(encoding="utf-8").split("---\n", 2)

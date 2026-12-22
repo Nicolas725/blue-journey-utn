@@ -12,11 +12,13 @@ from starlette.responses import JSONResponse
 from app.catalog import read_album
 from app.contracts.audit import AuditEvent, AuditStage, ProposalId
 from app.contracts.health import Health
+from app.contracts.proposals import CancelledProposal, Proposal, ProposalRequest
 from app.database import Pool, create_pool
 from app.library import read_library
 from app.mcp_server.audit import record_event
 from app.mcp_server.candidates import read_candidates
 from app.mcp_server.guard import SwitchedOffGuard
+from app.mcp_server.proposals import cancel, propose_adding
 
 # Solo la lee este proceso. Un valor que no sea booleano impide arrancar.
 MCP_ENABLED = TypeAdapter(bool).validate_python(os.environ.get("MCP_ENABLED", "true"))
@@ -96,3 +98,17 @@ async def log_event(
     )
     async with context.lifespan_context["pool"].connection() as connection:
         await record_event(connection, event)
+
+
+@mcp.tool
+async def propose_add_to_library(context: Context, request: ProposalRequest) -> Proposal:
+    """Guarda una Propuesta de alta, pendiente de que el Oyente la apruebe. No toca la Biblioteca personal."""
+    async with context.lifespan_context["pool"].connection() as connection:
+        return await propose_adding(connection, request)
+
+
+@mcp.tool
+async def cancel_proposal(context: Context, proposal_id: ProposalId, reviewed_by: str) -> CancelledProposal:
+    """Descarta una Propuesta pendiente, de alta o de baja. No toca la Biblioteca personal."""
+    async with context.lifespan_context["pool"].connection() as connection:
+        return await cancel(connection, proposal_id, reviewed_by)

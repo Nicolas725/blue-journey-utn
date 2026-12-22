@@ -8,6 +8,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Thread
 
 import httpx
 import psycopg
@@ -18,6 +19,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from app.api.main import app
 from app.seed import seed
+from failing_mcp import FailingMcp
 from llm_stub import LlmStub, running_llm_stub
 
 ADMIN_URL = os.environ["DATABASE_URL_ADMIN"]
@@ -102,6 +104,15 @@ def hung_mcp_url() -> Iterator[str]:
     """Acepta la conexión y nunca contesta."""
     with socket.create_server(("127.0.0.1", 0)) as server:
         yield f"http://127.0.0.1:{server.getsockname()[1]}"
+
+
+@pytest.fixture
+def failing_mcp(mcp_url: str, disabled_mcp_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[FailingMcp]:
+    with FailingMcp(mcp_url, disabled_mcp_url) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        monkeypatch.setenv("MCP_URL", f"http://127.0.0.1:{server.server_port}")
+        yield server
+        server.shutdown()
 
 
 @contextmanager

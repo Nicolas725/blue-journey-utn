@@ -1,4 +1,7 @@
-"""La vuelta de Co-Work. Orden de los chequeos: MCP encendido, Oyente, álbumes y router."""
+"""La vuelta de Co-Work y la decisión del Oyente sobre una Propuesta.
+
+Orden de los chequeos de un pedido: MCP encendido, Oyente, álbumes y router.
+"""
 
 import asyncio
 import json
@@ -10,13 +13,16 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.exception_handlers import http_exception_handler
 
 from app.agent.hard_stops import hard_stops
+from app.agent.library_change import ProposalRejected
+from app.agent.state import Decision
 from app.api.current_listener import find_listener
 from app.api.errors import api_error
 from app.api.mcp import McpDisabled, is_mcp_enabled
-from app.api.skill_flows import run_skill_flow
+from app.api.skill_flows import resume_with_decision, run_skill_flow
 from app.api.turn import Turn
 from app.contracts.cowork import IntentRequest, IntentResponse, NoSkillResponse
 from app.contracts.listeners import SeedListener
+from app.contracts.proposals import ApprovalRequest, ApprovalResponse, RejectionReason
 from app.database import Pool
 
 logger = logging.getLogger(__name__)
@@ -27,6 +33,16 @@ NO_SKILL_MESSAGES = {
         "Se agrega desde el Catálogo, la ficha o Recomendaciones, y se quita desde Mi Biblioteca o la ficha."
     ),
     "ambiguous": "No me queda claro qué querés hacer. Probá con «recomendame…», «agregá…» o «quitá…».",
+}
+
+REJECTIONS: dict[RejectionReason, tuple[int, str]] = {
+    "unknown_proposal": (404, "No encontramos esa Propuesta. Volvé a pedirle el cambio al agente."),
+    "forbidden_listener": (403, "Esa Propuesta es de otro Oyente: solo su dueño puede aprobarla o cancelarla."),
+    "proposal_already_resolved": (409, "Esa Propuesta ya estaba resuelta. No se cambió nada más."),
+    "patch_conflict": (
+        409,
+        "Tu Biblioteca personal cambió y esta Propuesta ya no se puede aplicar. Volvé a pedirle el cambio al agente.",
+    ),
 }
 
 
@@ -101,6 +117,48 @@ async def require_known_albums(pool: Pool, turn: Turn) -> None:
         if known.rowcount < len(selected):
             message = "Alguno de los álbumes que seleccionaste no está en el Catálogo semilla."
             raise api_error(404, "unknown_album", message, turn.trace_id)
+
+
+@router.post("/approve")
+async def receive_decision(
+    request: Request,
+    pool: Annotated[Pool, Depends(get_pool)],
+    listener: Annotated[SeedListener, Depends(require_turn_listener)],
+    approval: ApprovalRequest,
+) -> ApprovalResponse:
+    async with pool.connection() as database:
+        found = await database.execute(
+            "SELECT listener_id, operation_type, status, skill, trace_id::text FROM proposals WHERE id = %s",
+            [approval.proposal_id],
+        )
+        proposal = await found.fetchone()
+    if proposal is None:
+        raise ProposalRejected("unknown_proposal")
+    # La decisión sigue la traza de la Propuesta, también si termina en un error.
+    request.state.trace_id = proposal["trace_id"]
+    if not approval.reviewed_by == listener.id == proposal["listener_id"]:
+        raise ProposalRejected("forbidden_listener")
+    if proposal["status"] != "AWAITING_HUMAN_APPROVAL":
+        raise ProposalRejected("proposal_already_resolved")
+    if approval.approved:
+        # Temporal, hasta que se construya la aprobación.
+        message = "Todavía no aprendí a aplicar una Propuesta. Por ahora solo podés cancelarla."
+        raise api_error(501, "approval_not_implemented", message, proposal["trace_id"])
+
+    decision = Decision(
+        skill=request.app.state.skill_router.find(proposal["skill"]),
+        proposal_id=approval.proposal_id,
+        operation_type=proposal["operation_type"],
+        approved=approval.approved,
+        reviewed_by=approval.reviewed_by,
+    )
+    return await resume_with_decision(request.app.state.agent, decision)
+
+
+async def answer_rejection(request: Request, error: ProposalRejected) -> Response:
+    """Única salida de `ProposalRejected`, la decida la API o una Tool del MCP."""
+    status, message = REJECTIONS[error.reason]
+    return await http_exception_handler(request, api_error(status, error.reason, message, request.state.trace_id))
 
 
 async def answer_mcp_disabled(request: Request, error: McpDisabled) -> Response:

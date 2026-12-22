@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { AlbumDetailView } from './AlbumDetailView'
-import { ApiError, fetchAlbums, fetchLibrary, sendIntent, type Album } from './api'
+import { ApiError, fetchAlbums, fetchLibrary, sendDecision, sendIntent, type Album, type Proposal } from './api'
 import { CatalogView } from './CatalogView'
 import { CoWorkPanel, MAX_SELECTED, type Notice } from './CoWorkPanel'
 import { LibraryView } from './LibraryView'
 import { LoadError } from './LoadError'
+import { ProposalDialog } from './ProposalDialog'
 import { RecommendationsView, type RecommendationsResult } from './RecommendationsView'
 import type { SelectedAlbum, Selection } from './SelectAlbum'
 import { useLoaded } from './useLoaded'
@@ -44,8 +45,13 @@ export function ListenerWorkspace({
 
   const [selected, setSelected] = useState<SelectedAlbum[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [working, setWorking] = useState(false)
+  const [working, setWorking] = useState<string | null>(null)
   const [recommendations, setRecommendations] = useState<RecommendationsResult | null>(null)
+
+  // Mientras hay una Propuesta, el modal está abierto.
+  const [proposal, setProposal] = useState<Proposal | null>(null)
+  const [deciding, setDeciding] = useState(false)
+  const [decisionError, setDecisionError] = useState<string | null>(null)
 
   // Si se cambia de Oyente mientras el agente trabaja, la respuesta tardía no le mueve la vista al nuevo.
   const mounted = useRef(false)
@@ -55,6 +61,12 @@ export function ListenerWorkspace({
       mounted.current = false
     }
   }, [])
+
+  const currentViewName = openAlbumId ? 'album_detail' : view
+  const missingInLibrary = selected.filter(({ id }) => {
+    const album = albums.find((candidate) => candidate.id === id)
+    return !album || !isInLibrary(album)
+  })
 
   const isSelected = (albumId: string) => selected.some(({ id }) => id === albumId)
 
@@ -78,11 +90,11 @@ export function ListenerWorkspace({
       return setNotice({ kind: 'info', text: 'Escribí qué querés que haga el agente con tu selección.' })
     }
     setNotice(null)
-    setWorking(true)
+    setWorking(humanIntent)
     try {
       const response = await sendIntent(listenerId, {
         selected_ids: selected.map(({ id }) => id),
-        current_view: openAlbumId ? 'album_detail' : view,
+        current_view: currentViewName,
         human_intent: humanIntent,
         constraints: { max_recommendations: maxRecommendations },
       })
@@ -90,6 +102,9 @@ export function ListenerWorkspace({
         setRecommendations({ humanIntent: humanIntent.trim(), selected, recommendations: response.recommendations })
         setSelected([])
         if (mounted.current) onGoTo('recommendations')
+      } else if (response.response_type === 'proposal') {
+        setDecisionError(null)
+        setProposal(response.proposal)
       } else {
         setNotice({ kind: 'info', text: response.message })
       }
@@ -99,8 +114,36 @@ export function ListenerWorkspace({
       setNotice({ kind: 'error', text })
       if (error instanceof ApiError && error.reason === 'mcp_disabled') onMcpDisabled()
     } finally {
-      setWorking(false)
+      setWorking(null)
     }
+  }
+
+  async function decide({ proposal_id }: Proposal, approved: boolean) {
+    setDecisionError(null)
+    setDeciding(true)
+    try {
+      await sendDecision(listenerId, proposal_id, approved)
+      closeProposal()
+    } catch (error) {
+      const text = error instanceof ApiError ? error.message : 'No pudimos mandar tu decisión. Probá de nuevo.'
+      const reason = error instanceof ApiError ? error.reason : null
+      if (reason === 'proposal_already_resolved' || reason === 'unknown_proposal') {
+        // Ya no hay nada que decidir. Pudo resolverse en otra pestaña del navegador, y haber cambiado la Biblioteca.
+        closeProposal()
+        library.reload()
+        setNotice({ kind: 'error', text })
+      } else {
+        setDecisionError(text)
+      }
+      if (reason === 'mcp_disabled') onMcpDisabled()
+    } finally {
+      setDeciding(false)
+    }
+  }
+
+  function closeProposal() {
+    setProposal(null)
+    setSelected([])
   }
 
   const selection: Selection = { isSelected, onToggle: toggle }
@@ -147,9 +190,27 @@ export function ListenerWorkspace({
   }
 
   return (
-    <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
-      {currentView()}
-      <CoWorkPanel selected={selected} onUnselect={toggle} working={working} notice={notice} onAsk={askAgent} />
-    </div>
+    <>
+      {/* Con una Propuesta abierta, lo de atrás no recibe clics ni foco. */}
+      <div inert={proposal !== null} className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
+        {currentView()}
+        <CoWorkPanel
+          selected={selected}
+          onUnselect={toggle}
+          addable={currentViewName === 'personal_library' ? 0 : missingInLibrary.length}
+          working={working}
+          notice={notice}
+          onAsk={askAgent}
+        />
+      </div>
+      {proposal && (
+        <ProposalDialog
+          proposal={proposal}
+          deciding={deciding}
+          error={decisionError}
+          onDecide={(approved) => decide(proposal, approved)}
+        />
+      )}
+    </>
   )
 }

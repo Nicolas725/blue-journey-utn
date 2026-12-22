@@ -3,12 +3,8 @@
 import json
 import logging
 import shutil
-import time
 import uuid
-from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
 from typing import Any
 
 import httpx
@@ -17,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.main import app
+from failing_mcp import FailingMcp
 from llm_stub import LlmStub
 
 pytestmark = pytest.mark.usefixtures("mcp_url")
@@ -111,14 +108,8 @@ def test_only_the_matching_skill_is_loaded(
     assert stages(admin)[:2] == ["INTENT_RECEIVED", "SKILL_LOADED"]
 
 
-@pytest.mark.parametrize(
-    ("view", "human_intent"),
-    [("catalog", "agregá los discos"), ("personal_library", "quitá los discos")],
-)
-def test_a_skill_that_is_not_built_yet_says_so(
-    api: TestClient, admin: psycopg.Connection, view: str, human_intent: str
-) -> None:
-    response = ask(api, current_view=view, human_intent=human_intent)
+def test_a_skill_that_is_not_built_yet_says_so(api: TestClient, admin: psycopg.Connection) -> None:
+    response = ask(api, current_view="personal_library", human_intent="quitá los discos")
 
     # Temporal: el ticket de cada skill reemplaza este 501 por su respuesta.
     assert response.status_code == 501
@@ -162,14 +153,14 @@ def test_a_disabled_skill_is_never_chosen(skills_dir: Path) -> None:
     with TestClient(app) as api:
         assert ask(api, human_intent="recomendame algo").json()["cause"] == "none"
         # Con las dos habilitadas sería ambiguo.
-        assert ask(api, human_intent="recomendame algo para agregar").status_code == 501
+        assert ask(api, human_intent="recomendame algo para agregar").json()["skill"] == "add_to_library"
 
 
 def test_only_the_chosen_skill_is_read_during_the_turn(skills_dir: Path) -> None:
     with TestClient(app) as api:
         shutil.rmtree(skills_dir / "recommend_albums")
         shutil.rmtree(skills_dir / "remove_from_library")
-        assert ask(api, human_intent="agregá este").status_code == 501
+        assert ask(api, human_intent="agregá este").json()["skill"] == "add_to_library"
 
         shutil.rmtree(skills_dir / "add_to_library")
         assert ask(api, human_intent="hola").json()["cause"] == "none"
@@ -261,63 +252,6 @@ def test_with_the_mcp_off_nothing_else_is_checked(
     assert_mcp_disabled(response, caplog)
     assert len(server_log(caplog)) == 1
     assert audit(admin) == []
-
-
-class FailingMcp(ThreadingHTTPServer):
-    """El MCP real detrás de un intermediario que lo hace fallar después de `calls_left` llamadas a Tools o lecturas de Resources."""
-
-    calls_left = 0
-    failure = "drops"
-    failed = False
-
-    def __init__(self, upstream: str, disabled: str) -> None:
-        super().__init__(("127.0.0.1", 0), FailingMcpHandler)
-        self.upstream = upstream
-        self.disabled = disabled
-
-
-class FailingMcpHandler(BaseHTTPRequestHandler):
-    server: FailingMcp
-
-    def do_GET(self) -> None:
-        self.forward()
-
-    def do_POST(self) -> None:
-        self.forward()
-
-    def forward(self) -> None:
-        server = self.server
-        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        if b'"tools/call"' in body or b'"resources/read"' in body:
-            server.failed = server.failed or server.calls_left == 0
-            server.calls_left -= 1
-        if server.failed and server.failure == "drops":
-            self.close_connection = True
-            return
-        if server.failed and server.failure == "hangs":
-            time.sleep(3)
-            self.close_connection = True
-            return
-        upstream = server.disabled if server.failed else server.upstream
-        headers = {name: value for name, value in self.headers.items() if name.lower() != "host"}
-        answer = httpx.request(self.command, f"{upstream}{self.path}", content=body, headers=headers)
-        self.send_response(answer.status_code)
-        self.send_header("Content-Type", answer.headers.get("Content-Type", "application/json"))
-        self.send_header("Content-Length", str(len(answer.content)))
-        self.end_headers()
-        self.wfile.write(answer.content)
-
-    def log_message(self, *_: Any) -> None:
-        pass
-
-
-@pytest.fixture
-def failing_mcp(mcp_url: str, disabled_mcp_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[FailingMcp]:
-    with FailingMcp(mcp_url, disabled_mcp_url) as server:
-        Thread(target=server.serve_forever, daemon=True).start()
-        monkeypatch.setenv("MCP_URL", f"http://127.0.0.1:{server.server_port}")
-        yield server
-        server.shutdown()
 
 
 @pytest.mark.parametrize("failure", ["drops", "hangs", "switches off"])

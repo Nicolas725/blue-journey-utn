@@ -8,67 +8,38 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from functools import partial
-from typing import Any, TypedDict
 
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.runtime import Runtime
 
 from app.agent.candidates import assemble_candidates, for_the_model
 from app.agent.hard_stops import hard_stops
+from app.agent.library_change import LIBRARY_OPERATIONS, gather_library, human_gate, propose_change, resolve_proposal
 from app.agent.llm import ask_llm
+from app.agent.state import AgentContext, AgentRuntime, AgentState
 from app.agent.validator import InvalidOutput, validate_output
-from app.api.mcp import read_resource
-from app.api.skills import LoadedSkill
-from app.api.turn import Turn
-from app.contracts.agent_output import AgentOutput, RecommendOutput
+from app.api.mcp import read_albums, read_resource
+from app.contracts.agent_output import AddToLibraryOutput, AgentOutput, RecommendOutput
 from app.contracts.cowork import AbstentionReason, AbstentionResponse, RecommendationsResponse
 from app.contracts.recommendations import CandidatePath, Recommendation
 from app.database import create_pool
 
 ABSTENTION_MESSAGES: dict[AbstentionReason, str] = {
     "no_candidates": "No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección.",
+    "already_in_library": "Los discos que seleccionaste ya están en tu Biblioteca personal.",
     "validation_failed": "No pude armar una respuesta que se apoye en la evidencia del Catálogo semilla. Probá de nuevo.",
 }
 
-OUTPUT_MODELS: dict[str, type[AgentOutput]] = {"RecommendOutput": RecommendOutput}
-
-
-@dataclass(frozen=True)
-class AgentContext:
-    """Lo que los nodos usan y no se guarda en los checkpoints. Se pasa en cada invocación, también al reanudar."""
-
-    turn: Turn
-    loaded: LoadedSkill
-
-
-class AgentState(TypedDict, total=False):
-    """Lo que se guarda en cada checkpoint: solo datos JSON."""
-
-    # Los candidatos con toda su evidencia. De acá sale la que se adjunta a cada Recomendación.
-    candidates: list[dict[str, Any]]
-    # Lo que recibe el modelo, además de la skill.
-    model_context: dict[str, Any]
-    # Los álbumes que el modelo puede elegir, y cuántos como máximo. Cada skill pone los suyos.
-    valid_ids: list[str]
-    max_ids: int
-    # Lo que contestó el modelo, sin validar, y cuántas veces contestó en la vuelta.
-    raw_output: str
-    attempt: int
-    # Por qué no sirvió la última respuesta.
-    validation_error: str
-    # La salida del modelo que pasó la validación.
-    output: dict[str, Any]
-    # Si está, la vuelta termina en una Abstención.
-    abstention: AbstentionReason
-    response: dict[str, Any]
+# Las skills cuyo `output_model` no está acá todavía no se construyeron.
+OUTPUT_MODELS: dict[str, type[AgentOutput]] = {
+    "RecommendOutput": RecommendOutput,
+    "AddToLibraryOutput": AddToLibraryOutput,
+}
 
 
 Agent = CompiledStateGraph[AgentState, AgentContext]
-AgentRuntime = Runtime[AgentContext]
 
 
 async def gather_candidates(state: AgentState, runtime: AgentRuntime) -> AgentState:
@@ -170,29 +141,43 @@ async def abstain(state: AgentState, runtime: AgentRuntime) -> AgentState:
     return {"response": response.model_dump()}
 
 
-async def read_albums(album_ids: list[str]) -> list[dict[str, Any]]:
-    return await asyncio.gather(*(read_resource(f"bluejourney://album/{album_id}") for album_id in album_ids))
+def changes_the_library(runtime: AgentRuntime) -> bool:
+    return runtime.context.loaded.skill.name in LIBRARY_OPERATIONS
 
 
 def build_graph() -> StateGraph[AgentState, AgentContext]:
     graph = StateGraph(AgentState, context_schema=AgentContext)
-    for node in [gather_candidates, ask_model, check_output, deliver_recommendations, abstain]:
+    for node in [
+        gather_candidates, gather_library, ask_model, check_output, deliver_recommendations, abstain,
+        propose_change, human_gate, resolve_proposal,
+    ]:
         graph.add_node(node)
+
+    def choose_gathering(state: AgentState, runtime: AgentRuntime) -> str:
+        return "gather_library" if changes_the_library(runtime) else "gather_candidates"
 
     def after_gathering(state: AgentState) -> str:
         return "abstain" if "abstention" in state else "ask_model"
 
-    def after_checking(state: AgentState) -> str:
+    def after_checking(state: AgentState, runtime: AgentRuntime) -> str:
         if "abstention" in state:
             return "abstain"
-        return "deliver_recommendations" if "output" in state else "ask_model"
+        if "output" not in state:
+            return "ask_model"
+        return "propose_change" if changes_the_library(runtime) else "deliver_recommendations"
 
-    graph.add_edge(START, "gather_candidates")
-    graph.add_conditional_edges("gather_candidates", after_gathering, ["ask_model", "abstain"])
+    graph.add_conditional_edges(START, choose_gathering, ["gather_candidates", "gather_library"])
+    for gathering in ["gather_candidates", "gather_library"]:
+        graph.add_conditional_edges(gathering, after_gathering, ["ask_model", "abstain"])
     graph.add_edge("ask_model", "check_output")
-    graph.add_conditional_edges("check_output", after_checking, ["deliver_recommendations", "ask_model", "abstain"])
+    graph.add_conditional_edges(
+        "check_output", after_checking, ["deliver_recommendations", "propose_change", "ask_model", "abstain"]
+    )
     graph.add_edge("deliver_recommendations", END)
     graph.add_edge("abstain", END)
+    graph.add_edge("propose_change", "human_gate")
+    graph.add_edge("human_gate", "resolve_proposal")
+    graph.add_edge("resolve_proposal", END)
     return graph
 
 

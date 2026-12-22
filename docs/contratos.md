@@ -257,6 +257,7 @@ Usa la forma del docente, `ui_component` + `proposal`, dentro del mismo sobre.
 
 - **`diffs`** tiene una fila por cada álbum que se agrega, y es lo que lee el Oyente.
 - **`json_patch`** es lo que se aplica. La tarjeta lo muestra plegado como "detalle técnico", para que se vea que el patch aprobado y el aplicado son el mismo.
+- El orden de `diffs` es el que eligió el modelo. El de `json_patch` es por `path`, así el mismo cambio da siempre el mismo patch.
 - **`added_at`** va en `null` en la Propuesta. Lo completa el `confirm`, y el patch de `COMMITTED` lo trae con el valor real (ver §6).
 - **En la base:**
   - `proposals.current_value` y `proposals.proposed_value` guardan la lista de `album_id` de la Biblioteca personal antes y después.
@@ -347,7 +348,9 @@ Si falla, registra `VALIDATION_FAILED` y pide una corrección: el mismo pedido c
 { "proposal_id": "HITL-8F3A19C2", "approved": true, "reviewed_by": "ariel" }
 ```
 
-`reviewed_by` tiene que coincidir con el header `X-Listener-Id` y con el `listener_id` de la Propuesta. Si no coincide: `403 forbidden_listener`.
+`reviewed_by` tiene que coincidir con el header `X-Listener-Id` y con el `listener_id` de la Propuesta. Si no coincide: `403 forbidden_listener`. `approved` tiene que ser un booleano: un texto como `"true"` responde `422`.
+
+**Orden de los chequeos.** MCP encendido (`503 mcp_disabled`), Oyente (`400 unknown_listener`), forma del pedido (`422`), Propuesta (`404 unknown_proposal`), dueño (`403 forbidden_listener`) y estado (`409 proposal_already_resolved`). La Tool vuelve a controlar los tres últimos con la fila bloqueada, así que de dos decisiones simultáneas gana una sola. Los errores posteriores al `404` llevan el `trace_id` de la Propuesta.
 
 ### Respuesta: `ApprovalResponse`
 
@@ -373,6 +376,14 @@ Todas las hace el MCP, que es el único escritor ([ADR 0002](adr/0002-mcp-proces
 - **Quitar.** `confirm_remove_from_library` sigue los mismos pasos, con un `DELETE` en `personal_library` en lugar del `INSERT`. Si el álbum ya no está en la Biblioteca, el `remove` del patch falla (`JsonPatchConflict`) y responde `409 patch_conflict`.
 - **Qué Tool se llama.** `/cowork/approve` elige la Tool de confirmación según `proposals.operation_type`: `confirm_add_to_library` o `confirm_remove_from_library`.
 - **Cancelar.** `cancel_proposal` pasa la Propuesta a `CANCELLED_BY_HUMAN` sin tocar la Biblioteca personal. Sirve para los dos tipos de Propuesta.
+
+### El freno en el grafo
+
+- **Pausa.** `propose_change` guarda la Propuesta y el nodo siguiente, `human_gate`, solo llama a `interrupt()` con la tarjeta `HITL_DIFF_CARD`. LangGraph vuelve a ejecutar entero el nodo que se pausó, así que ahí no puede haber nada más.
+- **Reanudación.** `/cowork/approve` reanuda el hilo `proposal_id` con `Command(resume=…)`, y `resolve_proposal` llama a la Tool. La decisión que se aplica es siempre la del pedido actual: si un intento anterior falló después del freno, el Oyente puede volver con otra.
+- **La fuente de verdad es `proposals`, no el checkpoint.** Si el checkpoint falta o quedó en otro punto, la decisión se aplica igual, con la misma Tool y los mismos controles.
+- **Qué Tool puede llamar.** El código controla que esté en `allowed_mcp_tools` de la skill que creó la Propuesta, también si después se la deshabilitó. Si no está, es un error de la `SKILL.md`: `500`, sin llamar a la Tool.
+- **Una Propuesta que el Oyente no llegó a ver.** Si el MCP la guarda pero se cae antes de contestar, la respuesta es `503 mcp_disabled`. La fila queda en `AWAITING_HUMAN_APPROVAL`: nadie recibió su `proposal_id` y la Biblioteca personal no cambió.
 
 ## 7. JSON Patch
 
@@ -411,11 +422,13 @@ Todos los errores siguen la forma de `HTTPException` de FastAPI:
 | `400` | `unknown_listener` | Falta `X-Listener-Id` o el Oyente no existe. |
 | `404` | `unknown_album` | `GET /api/albums/{album_id}` con un id que no está en el Catálogo semilla, o `POST /cowork/intent` con alguno así en `selected_ids`. En ese caso se responde antes del router. |
 | `403` | `forbidden_listener` | `reviewed_by` no coincide con el header o con el dueño de la Propuesta. |
+| `404` | `unknown_proposal` | `POST /cowork/approve` con un `proposal_id` que no existe. |
 | `409` | `proposal_already_resolved` | La Propuesta ya no estaba pendiente. |
-| `409` | `patch_conflict` | El patch no aplica sobre el estado actual, o toca álbumes fuera de `selected_ids`. |
+| `409` | `patch_conflict` | El patch no aplica sobre el estado actual, o toca álbumes fuera de `selected_ids`. También en `/cowork/intent`, si la Biblioteca personal cambió mientras el modelo contestaba y la Propuesta ya no se puede crear. |
 | `422` | (de FastAPI) | El pedido no cumple el contrato. |
 | `503` | `mcp_disabled` | `/health` del MCP no responde o el MCP está apagado. Se chequea antes del LLM y de la base. También si el MCP se cae, se cuelga (5 s por llamada) o se apaga en medio de la vuelta. |
 | `501` | `skill_not_implemented` | **Temporal:** el router eligió una skill que todavía no se construyó. Lo reemplaza el ticket de cada skill. |
+| `501` | `approval_not_implemented` | **Temporal:** `approved: true` mientras no se construya la aprobación. La Propuesta sigue pendiente. |
 | `503` | `llm_unavailable` | Se agotó la `FALLBACK_CHAIN`, o un proveedor rechazó el pedido por un error de configuración (abajo). |
 | `503` | `time_limit` | La vuelta pasó los 60 s (`TURN_TIMEOUT_SECONDS`). |
 
@@ -467,7 +480,7 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 | `HARD_STOP` | FastAPI | `limit`: `TURN_TIMEOUT_SECONDS`; `seconds` |
 | `ABSTENTION` | FastAPI | `reason` |
 | `RECOMMENDATIONS_DELIVERED` | FastAPI | `album_id` recomendados |
-| `HITL_PROPOSAL_CREATED` | MCP (`propose_add_to_library`, `propose_remove_from_library`) | `selected_ids`, `json_patch` |
+| `HITL_PROPOSAL_CREATED` | MCP (`propose_add_to_library`, `propose_remove_from_library`) | `selected_ids`, `json_patch`, `skill_version` |
 | `HITL_APPROVED` | MCP (`confirm_add_to_library`, `confirm_remove_from_library`) | — |
 | `MCP_TOOL_COMMITTED` | MCP (`confirm_add_to_library`, `confirm_remove_from_library`) | `json_patch` |
 | `HITL_CANCELLED` | MCP (`cancel_proposal`) | — |
@@ -572,6 +585,8 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
 - **Propuesta (`HITL_DIFF_CARD`) en un modal.** Mientras el agente trabaja, el botón dice «El agente prepara la Propuesta…». Después se abre un modal con `human_summary`, la tabla de `diffs` y el `json_patch` plegado como "detalle técnico".
   - El modal **solo se cierra con Aprobar o Cancelar**: no tiene ✕, y Esc o un clic afuera no hacen nada.
   - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y la Propuesta sigue pendiente.
+  - Si la respuesta es `proposal_already_resolved` o `unknown_proposal`, ya no hay nada que decidir: el modal se cierra, la selección se vacía, el error va al panel y la Biblioteca personal se vuelve a leer.
+  - La barra de arriba queda por encima del fondo del modal, así el Oyente puede cambiar de Oyente sin decidir (§2). El resto de la pantalla no recibe clics ni foco.
 - **Después de `COMMITTED`** la webapp aplica el `json_patch` sobre la Biblioteca personal que tiene en memoria (§7) y pasa a **Mi Biblioteca**.
   - Al agregar, resalta como «Nuevo» los álbumes de los `path` de las operaciones `add` del patch (no los que tenía seleccionados) y la página baja hasta ellos.
   - Al quitar, muestra un aviso con lo que se quitó.
