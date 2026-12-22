@@ -200,11 +200,11 @@ test('si la red falla, el error también se ve en el modal', async () => {
   const user = await openProposal()
   await user.click(within(await modal()).getByRole('button', { name: 'Cancelar' }))
 
-  expect(await within(await modal()).findByRole('alert')).toHaveTextContent('No pudimos mandar tu decisión')
+  expect(await within(await modal()).findByRole('alert')).toHaveTextContent('No pudimos confirmar tu decisión')
 })
 
 test.each([
-  ['proposal_already_resolved', 409, 'Esa Propuesta ya estaba resuelta. No se cambió nada más.'],
+  ['proposal_already_resolved', 409, 'Esa Propuesta ya estaba resuelta: no se cambió nada más. En Mi Biblioteca ves cómo quedó.'],
   ['unknown_proposal', 404, 'No encontramos esa Propuesta.'],
 ])('si ya no hay nada que decidir (%s), el modal se cierra y el panel avisa', async (reason, status, message) => {
   answerDecision(status, error(reason, message))
