@@ -1,6 +1,6 @@
 """Qué candidatos recibe el modelo, a partir de los caminos que devolvió el MCP (docs/contratos.md §11)."""
 
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from itertools import chain, zip_longest
 from typing import Any
 
@@ -11,9 +11,10 @@ PATHS_FOR_THE_MODEL = 3
 
 
 def assemble_candidates(paths: Iterable[CandidatePath], excluded: Collection[str]) -> list[Candidate]:
-    """Agrupa los caminos por álbum, sin los excluidos, y deja los más cercanos.
+    """Agrupa los caminos por álbum, sin los excluidos, y reparte los lugares entre los álbumes seleccionados.
 
-    A igual `hop` se mantiene el orden del Resource, que va de la conexión más fuerte a la más débil.
+    `paths` trae los caminos en el orden de `selected_ids` y, dentro de cada uno, en el del Resource: por `hop` y de
+    la conexión más fuerte a la más débil. Ese orden es el que desempata.
     """
     by_album: dict[str, list[CandidatePath]] = {}
     for path in paths:
@@ -25,19 +26,28 @@ def assemble_candidates(paths: Iterable[CandidatePath], excluded: Collection[str
             album_id=album_id,
             hop=min(path.hop for path in found),
             matches=len({path.evidence_path[0] for path in found}),
-            evidence=[Evidence(**path.model_dump(include=set(Evidence.model_fields))) for path in taking_turns(found)],
+            evidence=[
+                Evidence(**path.model_dump(include=set(Evidence.model_fields)))
+                # Los primeros caminos cubren a todos los seleccionados, cada uno con el más fuerte.
+                for path in taking_turns(found, selected_album=lambda path: path.evidence_path[0])
+            ],
         )
         for album_id, found in by_album.items()
     ]
-    return sorted(candidates, key=lambda candidate: candidate.hop)[:MAX_CANDIDATES]
+    in_common = [candidate for candidate in candidates if candidate.matches > 1]
+    of_one_album = [candidate for candidate in candidates if candidate.matches == 1]
+    return [
+        *sorted(in_common, key=lambda candidate: (-candidate.matches, candidate.hop)),
+        *taking_turns(of_one_album, selected_album=lambda candidate: candidate.evidence[0].evidence_path[0]),
+    ][:MAX_CANDIDATES]
 
 
-def taking_turns(paths: list[CandidatePath]) -> list[CandidatePath]:
-    """Un camino de cada álbum seleccionado por vez: los primeros los cubren a todos, cada uno con el más fuerte."""
-    by_selected: dict[str, list[CandidatePath]] = {}
-    for path in paths:
-        by_selected.setdefault(path.evidence_path[0], []).append(path)
-    return [path for path in chain.from_iterable(zip_longest(*by_selected.values())) if path]
+def taking_turns[T](items: Iterable[T], selected_album: Callable[[T], str]) -> list[T]:
+    """Uno de cada álbum seleccionado por vez. Cuando uno se queda sin ninguno, siguen los demás."""
+    by_selected: dict[str, list[T]] = {}
+    for item in items:
+        by_selected.setdefault(selected_album(item), []).append(item)
+    return [item for item in chain.from_iterable(zip_longest(*by_selected.values())) if item is not None]
 
 
 def for_the_model(candidate: Candidate) -> dict[str, Any]:
