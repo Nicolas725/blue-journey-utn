@@ -416,10 +416,32 @@ Todos los errores siguen la forma de `HTTPException` de FastAPI:
 | `422` | (de FastAPI) | El pedido no cumple el contrato. |
 | `503` | `mcp_disabled` | `/health` del MCP no responde o el MCP está apagado. Se chequea antes del LLM y de la base. También si el MCP se cae, se cuelga (5 s por llamada) o se apaga en medio de la vuelta. |
 | `501` | `skill_not_implemented` | **Temporal:** el router eligió una skill que todavía no se construyó. Lo reemplaza el ticket de cada skill. |
-| `503` | `llm_unavailable` | Se agotó la `FALLBACK_CHAIN`. |
-| `503` | `time_limit` | La vuelta pasó los 60 s. |
+| `503` | `llm_unavailable` | Se agotó la `FALLBACK_CHAIN`, o un proveedor rechazó el pedido por un error de configuración (abajo). |
+| `503` | `time_limit` | La vuelta pasó los 60 s (`TURN_TIMEOUT_SECONDS`). |
 
 `trace_id` puede ser `null` si el error ocurre antes de generarlo, por ejemplo en un `400`.
+
+### Cuándo se rota de proveedor
+
+El cliente LLM recorre la `FALLBACK_CHAIN` en orden, sin reintentar con el mismo proveedor. Cada llamada LLM de la vuelta (la inicial y la corrección) empieza por el primero.
+
+| Qué pasó | `cause` | Qué hace |
+|---|---|---|
+| `429`, o `413` (Groq lo usa si un solo pedido pasa los tokens por minuto de la cuenta) | `rate_limit` | rota |
+| Más de 20 s (`LLM_TIMEOUT_SECONDS`), o `408` | `timeout` | rota |
+| No se pudo conectar | `connection` | rota |
+| `5xx` | `server_error` | rota |
+| `200` con un objeto `error` (arriba de todo o dentro de la opción, como puede hacer OpenRouter), sin opciones o que no es JSON | `error_in_body` | rota |
+| `400`, `401`, `402` o cualquier otro `4xx` | `configuration` | **corta** |
+
+- **Error de configuración** (clave inválida, sin saldo, modelo que no existe). No se rota: otro proveedor lo taparía y se repetiría en cada vuelta. El Oyente recibe el mismo `503 llm_unavailable` que con la cadena agotada, porque para él es lo mismo y no lo puede arreglar. La diferencia queda para quien opera: `LLM_UNAVAILABLE` con `reason: "configuration_error"` y una línea `ERROR` en el log del servidor con el proveedor y el status.
+- **Proveedor sin clave.** No participa: se saltea sin llamarlo y no genera `LLM_FALLBACK`. Alcanza con configurar una clave, así que no es un error. Queda en `without_key` si la cadena se agota.
+- **Nombre desconocido en `FALLBACK_CHAIN`, o un Hard Stop que no es un número positivo:** la API no arranca y dice cuál es.
+- **Opciones por proveedor.** Todos reciben el mismo prompt, pero no aceptan lo mismo. `openrouter`, con su modelo `:free` por defecto, no garantiza un schema: se le pide `json_object` y la forma sale del ejemplo de la skill. Los demás reciben el JSON Schema estricto. `reasoning_effort` va en `low` para `groq` y `huggingface`, en `none` para `ollama`, y a `openrouter` no se le manda.
+
+### Límite de tiempo de la vuelta
+
+Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MCP, las dos llamadas LLM y las rotaciones. Al vencerse se cancela lo que esté en curso, así que una respuesta tardía del modelo se descarta y no escribe nada. El límite deja de correr cuando la vuelta ya tiene su resultado y empieza a escribirlo: nunca se responde `time_limit` por un cambio que sí se guardó.
 
 ## 10. Auditoría: `log_event`, `audit_log` y `audit_trace.jsonl`
 
@@ -439,10 +461,10 @@ Todos los errores siguen la forma de `HTTPException` de FastAPI:
 | `INTENT_RECEIVED` | FastAPI | `selected_ids`, `current_view`, `human_intent`, `constraints` |
 | `ROUTER_NO_SKILL` | FastAPI | `cause`: `none` \| `ambiguous` |
 | `SKILL_LOADED` | FastAPI | `skill_version` |
-| `LLM_FALLBACK` | FastAPI | proveedor que falló, proveedor siguiente |
-| `LLM_UNAVAILABLE` | FastAPI | cadena intentada |
+| `LLM_FALLBACK` | FastAPI | `failed_provider`, `next_provider`, `cause` y `status` (`null` si no hubo respuesta) |
+| `LLM_UNAVAILABLE` | FastAPI | `reason`: `chain_exhausted` \| `configuration_error`; `attempts`: `provider`, `cause` y `status` de cada intento; `without_key`: los que no tenían clave |
 | `VALIDATION_FAILED` | FastAPI | `attempt` (1 o 2), `error` |
-| `HARD_STOP` | FastAPI | límite activado |
+| `HARD_STOP` | FastAPI | `limit`: `TURN_TIMEOUT_SECONDS`; `seconds` |
 | `ABSTENTION` | FastAPI | `reason` |
 | `RECOMMENDATIONS_DELIVERED` | FastAPI | `album_id` recomendados |
 | `HITL_PROPOSAL_CREATED` | MCP (`propose_add_to_library`, `propose_remove_from_library`) | `selected_ids`, `json_patch` |
@@ -570,10 +592,10 @@ Resuelve [Definir los escenarios de prueba](https://github.com/Nicolas725/blue-j
   - `scripts/run_all_proofs.py` (opcional: ejecuta los 4 scripts en secuencia y corta si alguno falla)
 - **Ejecución nativa sin driver de PostgreSQL:** corren con `uv run python scripts/<script>.py` fuera de Docker ([ADR 0002](adr/0002-mcp-proceso-aparte-unico-escritor.md)). Usan `httpx` para llamar a la API, `jsonpatch` para verificar parches y `docker compose exec -T db psql` para comprobar la base.
 - **Oyente y aislamiento de estado:** los 4 scripts actúan como el Oyente `ariel` (`X-Listener-Id: ariel`). Cada script es autocontenido y puede correr solo o en cualquier orden: al arrancar resetea únicamente la `personal_library` (a `kind-of-blue-1959` y `folk-singer-1964`) y las `proposals` de `ariel` vía `docker compose exec -T db psql`, sin borrar `audit_log`; las verificaciones de auditoría filtran por los `trace_id` de la propia corrida.
-- **Overrides temporales en Docker Compose sin tocar `.env`:** `docker-compose.yml` declara defaults sobreescribibles (`MCP_ENABLED: ${MCP_ENABLED:-true}`, `DEMO_MODE: ${DEMO_MODE:-0}`, `FALLBACK_CHAIN: ${FALLBACK_CHAIN:-groq,openrouter,huggingface,ollama}`, `TURN_TIMEOUT_SECONDS: ${TURN_TIMEOUT_SECONDS:-60}`). Cuando un script necesita cambiar una variable, recrea solo el servicio afectado pasando el override en el entorno del subproceso (`docker compose up -d --force-recreate --no-deps mcp` o `api`), espera a `/health` (hasta 15 s) y restaura la configuración normal en un bloque `finally`. Ningún script modifica `.env`.
+- **Overrides temporales en Docker Compose sin tocar `.env`:** `docker-compose.yml` declara defaults sobreescribibles (`MCP_ENABLED: ${MCP_ENABLED:-true}`, `DEMO_MODE: ${DEMO_MODE:-0}`, `FALLBACK_CHAIN: ${FALLBACK_CHAIN:-groq,openrouter,huggingface,ollama}`, `TURN_TIMEOUT_SECONDS: ${TURN_TIMEOUT_SECONDS:-60}`), y también los demás Hard Stops: `MAX_LLM_CALLS` (2), `LLM_TIMEOUT_SECONDS` (20), `MAX_OUTPUT_TOKENS` (1500) y `MAX_CANDIDATES` (8). Cuando un script necesita cambiar una variable, recrea solo el servicio afectado pasando el override en el entorno del subproceso (`docker compose up -d --force-recreate --no-deps mcp` o `api`), espera a `/health` (hasta 15 s) y restaura la configuración normal en un bloque `finally`. Ningún script modifica `.env`.
 - **Mocks de fallo bajo `DEMO_MODE=1`:** en `api` se habilitan dos endpoints de prueba solo cuando `DEMO_MODE=1`:
   - `POST /mock-llm/v1/chat/completions` (proveedor `mock429`): responde siempre `429` con `retry-after: 30` y `{"error": {"message": "simulated rate limit", "type": "rate_limit_exceeded"}}`.
-  - `POST /mock-slow/v1/chat/completions` (proveedor `mockslow`): duerme más que el timeout configurado para provocar `503 time_limit`.
+  - `POST /mock-slow/v1/chat/completions` (proveedor `mockslow`): tarda 5 s más que `LLM_TIMEOUT_SECONDS`. Con un `TURN_TIMEOUT_SECONDS` menor provoca `503 time_limit`; si no, provoca la rotación por timeout.
   - Para que estos llamados locales a `127.0.0.1:8000` dentro del mismo contenedor no bloqueen el *event loop* de uvicorn, el cliente LLM de `api` usa `AsyncOpenAI` (o se ejecuta fuera del *event loop* en un threadpool).
 
 ### Prueba 1 — Cero Botones Ciegos y apagado del MCP (`proof_1_zero_blind_buttons.py`)

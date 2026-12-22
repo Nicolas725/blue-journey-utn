@@ -6,7 +6,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.agent.graph import open_agent
-from app.api import agent_status, albums, cowork, library, listeners
+from app.agent.hard_stops import hard_stops
+from app.agent.providers import configured_chain
+from app.api import agent_status, albums, cowork, demo_llm, library, listeners
 from app.api.mcp import McpDisabled
 from app.api.skills import create_skill_router
 from app.contracts.health import Health
@@ -26,6 +28,9 @@ logging.config.dictConfig(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Se leen en cada vuelta: acá, solo para que un valor inválido se note al arrancar y no en el primer pedido.
+    hard_stops()
+    configured_chain()
     app.state.skill_router = create_skill_router()
     database_url = os.environ["DATABASE_URL_API"]
     async with create_pool(database_url) as pool, open_agent(database_url) as agent:
@@ -40,6 +45,7 @@ app.include_router(albums.router)
 app.include_router(library.router)
 app.include_router(agent_status.router)
 app.include_router(cowork.router)
+app.include_router(demo_llm.router)
 app.add_exception_handler(McpDisabled, cowork.answer_mcp_disabled)
 
 

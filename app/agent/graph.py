@@ -9,6 +9,7 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, TypedDict
 
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -17,6 +18,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
 
 from app.agent.candidates import assemble_candidates, for_the_model
+from app.agent.hard_stops import hard_stops
 from app.agent.llm import ask_llm
 from app.agent.validator import InvalidOutput, validate_output
 from app.api.mcp import read_resource
@@ -31,9 +33,6 @@ ABSTENTION_MESSAGES: dict[AbstentionReason, str] = {
     "no_candidates": "No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección.",
     "validation_failed": "No pude armar una respuesta que se apoye en la evidencia del Catálogo semilla. Probá de nuevo.",
 }
-
-# La respuesta inicial y una corrección.
-MAX_ATTEMPTS = 2
 
 OUTPUT_MODELS: dict[str, type[AgentOutput]] = {"RecommendOutput": RecommendOutput}
 
@@ -113,6 +112,7 @@ async def ask_model(state: AgentState, runtime: AgentRuntime) -> AgentState:
         user=json.dumps(model_context, ensure_ascii=False),
         temperature=loaded.skill.temperature,
         output_model=OUTPUT_MODELS[loaded.skill.output_model],
+        record=partial(runtime.context.turn.record, skill=loaded.skill.name),
     )
     # PostgreSQL no guarda un `\0`, y el estado va a los checkpoints.
     return {"raw_output": raw_output.replace("\0", ""), "attempt": state.get("attempt", 0) + 1}
@@ -131,7 +131,8 @@ async def check_output(state: AgentState, runtime: AgentRuntime) -> AgentState:
     except InvalidOutput as invalid:
         error, attempt = str(invalid), state["attempt"]
         await turn.record("VALIDATION_FAILED", skill=skill.name, detail={"attempt": attempt, "error": error})
-        return {"abstention": "validation_failed"} if attempt == MAX_ATTEMPTS else {"validation_error": error}
+        may_correct = attempt < hard_stops().max_llm_calls
+        return {"validation_error": error} if may_correct else {"abstention": "validation_failed"}
     checked: AgentState = {"output": output.model_dump()}
     return {**checked, "abstention": "llm_abstained"} if output.abstention else checked
 

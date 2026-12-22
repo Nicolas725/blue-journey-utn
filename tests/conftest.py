@@ -8,7 +8,6 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from threading import Thread
 
 import httpx
 import psycopg
@@ -19,7 +18,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from app.api.main import app
 from app.seed import seed
-from llm_stub import LlmStub
+from llm_stub import LlmStub, running_llm_stub
 
 ADMIN_URL = os.environ["DATABASE_URL_ADMIN"]
 INIT_DIR = Path(__file__).parent.parent / "db" / "init"
@@ -54,13 +53,12 @@ def seeded_database(test_database: None) -> None:
 
 @pytest.fixture(autouse=True)
 def llm(monkeypatch: pytest.MonkeyPatch) -> Iterator[LlmStub]:
-    """El proveedor LLM de todos los tests. Es `autouse` para que ninguno pueda llamar al real."""
-    with LlmStub() as stub:
-        Thread(target=stub.serve_forever, args=(0.01,), daemon=True).start()
+    """El único proveedor LLM de todos los tests. Es `autouse` para que ninguno pueda llamar al real."""
+    with running_llm_stub() as stub:
+        monkeypatch.setenv("FALLBACK_CHAIN", "groq")
         monkeypatch.setenv("GROQ_BASE_URL", stub.base_url)
         monkeypatch.setenv("GROQ_API_KEY", "stub-key")
         yield stub
-        stub.shutdown()
 
 
 @pytest.fixture
