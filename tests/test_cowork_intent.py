@@ -275,9 +275,11 @@ def test_with_the_mcp_off_nothing_else_is_checked(
         (0, "recomendame algo", []),
         (1, "recomendame algo", ["INTENT_RECEIVED"]),
         (1, "hola", ["INTENT_RECEIVED"]),
-        # 5 = INTENT_RECEIVED, SKILL_LOADED y las 3 lecturas del grafo: falla al registrar la respuesta ya armada.
+        # 5 = INTENT_RECEIVED, SKILL_LOADED y las 3 lecturas del grafo: falla al registrar que el modelo contestó.
+        # Con 6 falla al registrar qué se hizo con esa respuesta.
         (2, "recomendame algo", ["INTENT_RECEIVED", "SKILL_LOADED"]),
         (5, "recomendame algo", ["INTENT_RECEIVED", "SKILL_LOADED"]),
+        (6, "recomendame algo", ["INTENT_RECEIVED", "SKILL_LOADED", "LLM_ANSWERED"]),
     ],
     ids=[
         "at the start",
@@ -285,6 +287,7 @@ def test_with_the_mcp_off_nothing_else_is_checked(
         "when the router found none",
         "when reading the resources",
         "after the model answered",
+        "after recording the answer",
     ],
 )
 def test_the_mcp_can_fail_at_any_point_of_the_turn(

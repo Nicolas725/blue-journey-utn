@@ -15,10 +15,6 @@ DEFAULT_ENV_EXAMPLE = REPO_ROOT / ".env.example"
 
 # Variables presentes en docker-compose.yml que no se declaran en .env.example, con su motivo.
 EXCEPTIONS: dict[str, str] = {
-    "MCP_ENABLED": (
-        "Excepción temporal por D-20 (#60): se omite de .env.example mientras se decide si documentarla; "
-        "retirar esta entrada si #60 la incorpora."
-    ),
     "COMPOSE_PROJECT_NAME": (
         "Variable reservada de Docker Compose para aislar el nombre del proyecto (por ejemplo, en worktrees); "
         "el valor por defecto vive en `name:` de docker-compose.yml."

@@ -13,7 +13,7 @@
 | `POST /cowork/intent` | `X-Listener-Id` | `503 mcp_disabled` |
 | `POST /cowork/approve` | `X-Listener-Id` | `503 mcp_disabled` |
 
-No hay `GET /cowork/state`. El estado compartido es `GET /api/library`.
+No hay `GET /cowork/state`. El estado compartido es la selección que llega con cada pedido (`selected_ids`, [§4](cowork-y-llm.md#4-post-coworkintent)) más la Biblioteca personal (`GET /api/library`).
 
 `api` y `mcp` exponen además `GET /health`, fuera de `/api/*`. Responde `200` con `{"status": "ok"}` cuando el proceso está listo. Con `MCP_ENABLED=false`, el de `mcp` responde `503` con `{"status": "disabled"}`. Es operativo (Docker Compose y los scripts de prueba); la webapp no lo usa.
 

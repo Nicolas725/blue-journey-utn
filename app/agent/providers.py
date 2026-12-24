@@ -18,8 +18,6 @@ class Provider:
     default_model: str
     # Variable con la clave. `None`: no necesita.
     key_variable: str | None = None
-    # `False`: el modelo no garantiza un schema, solo que la salida sea JSON. La forma la aprende del prompt.
-    strict_schema: bool = True
     output_tokens_parameter: str = "max_tokens"
     # Los tokens de razonamiento salen del mismo límite que la respuesta: con más esfuerzo, el JSON se corta.
     options: dict[str, Any] | None = None
@@ -54,10 +52,10 @@ PROVIDERS = {
             name="openrouter",
             prefix="OPENROUTER",
             default_base_url="https://openrouter.ai/api/v1",
-            default_model="google/gemma-4-31b-it:free",
+            default_model="nvidia/nemotron-3.5-super-vl:free",
             key_variable="OPENROUTER_API_KEY",
-            # Este modelo no declara `structured_outputs` ni `reasoning_effort`, y no razona si no se le pide.
-            strict_schema=False,
+            # OpenRouter no documenta `reasoning_effort`: el razonamiento se apaga con su propio objeto.
+            options={"reasoning": {"enabled": False}},
         ),
         Provider(
             name="huggingface",

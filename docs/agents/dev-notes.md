@@ -37,12 +37,20 @@ Propaga código de salida distinto de cero e informa qué pasos fallaron si cual
 - Un servicio en ejecución **no ve los cambios de `.env`** hasta que se lo recrea con `docker compose up -d`. En cambio, `docker compose run` sí lee el `.env` actual, así que probar ahí no dice nada del contenedor que ya estaba corriendo.
 - `docker-compose.yml` no usa `env_file:`: toda variable nueva que necesita un servicio debe declararse explícitamente en `environment:` como `${VAR:-valor}`.
 - Con `MCP_ENABLED=false`, `/health` de `mcp` responde `503` y el healthcheck lo marca como *unhealthy*: en ese caso no sirve `docker compose up --wait`.
+- Los scripts de `db/init/` corren solo cuando se crea la base: un cambio en `30-grants.sql` no llega a una base que ya existe. Las creadas antes de [#75](https://github.com/Nicolas725/blue-journey-utn/issues/75) todavía dejan que `bj_mcp` modifique `audit_log`. Para quitarle ese permiso sin perder datos, con `db` levantado:
+
+  ```bash
+  docker compose exec -T db psql -U bj_admin -d blue_journey -c "REVOKE UPDATE ON audit_log FROM bj_mcp;"
+  ```
+
+  No hace falta reiniciar ningún servicio, y repetirlo no cambia nada. La suite de backend no lo necesita: crea su propia base en cada corrida.
 
 ## Tests de backend
 
 - En `tests/conftest.py`, cada worker de `pytest-xdist` (con tope `MAX_AUTO_WORKERS = 4`) aísla su propia base `blue_journey_<worker>_test` (la base se elimina y recrea una sola vez por sesión). Al inicio de la sesión se corre `seed()` una vez para poblar el esquema `seed_snapshot`; en cada test se trunca `public` y se restaura desde `seed_snapshot` (ajustando la secuencia de `album_relations`), **pero sin tocar `langgraph`**: los checkpoints persisten entre tests dentro de la misma sesión de cada worker.
 - Existen fixtures para el MCP y cada falla en `tests/conftest.py`: tanto `mcp_url` (`MCP_ENABLED="true"`, actualiza `os.environ["MCP_URL"]` y lo restaura al terminar) como `disabled_mcp_url` (`MCP_ENABLED="false"`) usan puertos efímeros libres (`free_port()`); además están `stopped_mcp_url` (puerto efímero sin proceso escuchando), `hung_mcp_url` (socket que acepta y nunca responde) y `failing_mcp` (proxy `FailingMcp` de `tests/failing_mcp.py`, que parchea `MCP_URL`).
 - El fixture automático (`autouse=True`) `llm` en `tests/conftest.py` apunta `FALLBACK_CHAIN="groq"`, `GROQ_BASE_URL` y `GROQ_API_KEY="stub-key"` al stub de `tests/llm_stub.py`, impidiendo llamadas a proveedores reales. `running_llm_stub()` crea proveedores adicionales.
+- `audit_after_skill()` (`tests/database_rows.py`) no incluye los `LLM_ANSWERED`, salvo con `with_llm_answers=True`: así cada test compara lo suyo. Quién contestó se prueba en `tests/test_llm_fallback.py`.
 - `MCP_URL` se lee desde `os.environ` en cada llamada (`is_mcp_enabled()` y `ask_server()` en `app/api/mcp.py`), así que en los tests alcanza con `monkeypatch.setenv`.
 
 ## Tests de frontend
@@ -67,6 +75,7 @@ Propaga código de salida distinto de cero e informa qué pasos fallaron si cual
 ## LLM real y pruebas
 
 - `openai/gpt-oss-20b` en Groq requiere `options={"reasoning_effort": "low"}` y `output_tokens_parameter="max_completion_tokens"` (`app/agent/providers.py`) porque los tokens de razonamiento comparten el límite de salida (`1.500` tokens por defecto).
+- `openrouter` usa `nvidia/nemotron-3.5-super-vl:free` con `options={"reasoning": {"enabled": False}}`. Los modelos `:free` comparten el cupo de su proveedor de fondo: el 24/12/2026, `google/gemma-4-31b-it:free` y `particle-ai/particle-1:free` contestaron `429` («temporarily rate-limited upstream») con la cuenta sin usar. Antes de cambiar de modelo, mirá en `https://openrouter.ai/api/v1/models` que declare `structured_outputs`, que `reasoning.mandatory` sea `false` y que no tenga `expiration_date`.
 - La cuota gratuita observada en Groq es de ~`8.000` TPM. `tests/test_recommend_albums.py` acota el pedido más pesado a `characters < 6500 * 3` (estimando ~`6.500` tokens de entrada para dejar margen a los `1.500` de salida). Las pruebas separan cada vuelta real un minuto mediante `wait_for_llm_quota()` (`scripts/proof_kit/proof.py`, configurable con `PROOF_LLM_PAUSE_SECONDS`, `60` por defecto).
 - Ensayo sin gastar cuota: `FALLBACK_CHAIN=ollama`, `OLLAMA_BASE_URL=http://host.docker.internal:<puerto>/v1` (Ollama no exige clave y `docker-compose.yml` declara `extra_hosts: host.docker.internal:host-gateway` para Linux), `PROOF_LLM_PAUSE_SECONDS=0` y un stub compatible con OpenAI en la máquina host.
 - Si el modelo responde con una **Abstención** (`llm_abstained`) en una prueba con LLM real, la prueba queda `FALLIDA` y se vuelve a correr: el control no se afloja (ver también [`README.md`](../../README.md)).

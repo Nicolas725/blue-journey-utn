@@ -13,7 +13,8 @@ export type LatestRecommendations = {
 const CONNECTION: Record<Evidence['connection_type'], string> = {
   documentary_relation: 'Relación documentada',
   shared_musician: 'Mismo músico',
-  same_style: 'Mismo estilo',
+  // Los estilos los asignó el equipo: el enlace lleva al disco y no respalda el estilo.
+  same_style: 'Mismo estilo (clasificación de Blue Journey)',
   same_label: 'Mismo sello',
   bridge_musician: 'Músico puente',
 }

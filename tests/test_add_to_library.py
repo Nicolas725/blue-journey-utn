@@ -297,8 +297,9 @@ def test_a_turn_that_runs_out_of_time_leaves_no_proposal(
     assert_there_is_no_proposal(admin)
 
 
-# INTENT_RECEIVED, SKILL_LOADED y las lecturas de la Biblioteca y del álbum: la que sigue es `propose_add_to_library`.
-CALLS_BEFORE_PROPOSING = 4
+# INTENT_RECEIVED, SKILL_LOADED, las lecturas de la Biblioteca y del álbum, y LLM_ANSWERED: la que sigue es
+# `propose_add_to_library`.
+CALLS_BEFORE_PROPOSING = 5
 
 
 def test_a_proposal_that_is_being_saved_is_not_cut_by_the_time_limit(

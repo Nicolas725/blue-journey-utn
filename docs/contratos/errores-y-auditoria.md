@@ -36,12 +36,15 @@ El cliente LLM recorre la `FALLBACK_CHAIN` en orden, sin reintentar con el mismo
 | No se pudo conectar | `connection` | rota |
 | `5xx` | `server_error` | rota |
 | `200` con un objeto `error` (arriba de todo o dentro de la opción, como puede hacer OpenRouter), sin opciones o que no es JSON | `error_in_body` | rota |
-| `400`, `401`, `402` o cualquier otro `4xx` | `configuration` | **corta** |
+| `402` (sin saldo) | `no_credit` | rota, y deja una línea `ERROR` |
+| `400`, `401` o cualquier otro `4xx` | `configuration` | **corta** |
 
-- **Error de configuración** (clave inválida, sin saldo, modelo que no existe). No se rota: otro proveedor lo taparía y se repetiría en cada vuelta. El Oyente recibe el mismo `503 llm_unavailable` que con la cadena agotada, porque para él es lo mismo y no lo puede arreglar. La diferencia queda para quien opera: `LLM_UNAVAILABLE` con `reason: "configuration_error"` y una línea `ERROR` en el log del servidor con el proveedor y el status.
+- **Sin saldo.** Es una cuota agotada más, así que la vuelta sigue con el próximo proveedor. Como alguien tiene que cargar saldo, además queda una línea `ERROR` en el log del servidor con el proveedor y el status, también si era el último. Esto cambia lo decidido en [#41](https://github.com/Nicolas725/blue-journey-utn/issues/41), que cortaba la cadena.
+- **Error de configuración** (clave inválida, modelo que no existe). No se rota: otro proveedor lo taparía y se repetiría en cada vuelta. El Oyente recibe el mismo `503 llm_unavailable` que con la cadena agotada, porque para él es lo mismo y no lo puede arreglar. La diferencia queda para quien opera: `LLM_UNAVAILABLE` con `reason: "configuration_error"` y una línea `ERROR` en el log del servidor con el proveedor y el status.
 - **Proveedor sin clave.** No participa: se saltea sin llamarlo y no genera `LLM_FALLBACK`. Alcanza con configurar una clave, así que no es un error. Queda en `without_key` si la cadena se agota.
 - **Nombre desconocido en `FALLBACK_CHAIN`, o un Hard Stop que no es un número positivo:** la API no arranca y dice cuál es.
-- **Opciones por proveedor.** Todos reciben el mismo prompt, pero no aceptan lo mismo. `openrouter`, con su modelo `:free` por defecto, no garantiza un schema: se le pide `json_object` y la forma sale del ejemplo de la skill. Los demás reciben el JSON Schema estricto. `reasoning_effort` va en `low` para `groq` y `huggingface`, en `none` para `ollama`, y a `openrouter` no se le manda.
+- **Opciones por proveedor.** Todos reciben el mismo prompt y el mismo JSON Schema estricto. Cambian el nombre del límite de salida (`max_completion_tokens` en `groq`, `max_tokens` en los demás) y cómo se limita el razonamiento, que sale de ese mismo límite: `reasoning_effort` va en `low` para `groq` y `huggingface` y en `none` para `ollama`, y `openrouter` recibe `reasoning: {"enabled": false}`.
+- **Modelo de `openrouter`:** `nvidia/nemotron-3.5-super-vl:free`, que declara `structured_outputs` y permite apagar el razonamiento. Un modelo que no lo declare puede no respetar el esquema. El 24/12/2026 respondió bien con las 3 skills y el servicio real.
 
 ### Límite de tiempo de la vuelta
 
@@ -51,7 +54,7 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 
 - **Fuente de verdad:** la tabla `audit_log`. FastAPI registra sus eventos con la Tool MCP `log_event` y además en el log del servidor, con `trace_id`.
 - **Entrada de `log_event`:** `{trace_id, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail}`. `id` y `ts` los pone la base. Solo `trace_id` (UUID v4) y `stage` son obligatorios; `stage` es una de las etapas de abajo, salvo `MCP_DISABLED`, y no se aceptan otros campos.
-- **Qué va en `detail`:** lo que no tiene columna propia, como `selected_ids`, `json_patch`, `skill_version`, `human_intent`, `cause`, `reason`, el proveedor LLM y el Hard Stop activado.
+- **Qué va en `detail`:** lo que no tiene columna propia, como `selected_ids`, `json_patch`, `skill_version`, `human_intent`, `cause`, `reason`, el proveedor LLM con su modelo y sus tokens, y el Hard Stop activado.
 - **Exportación:** el script `export_audit_trace.py` vuelca `docs/pruebas/audit_trace.jsonl`, una línea por fila de la tabla entera, en orden cronológico, con los campos que no tienen dato en `null`. `skill_version`, `selected_ids` y `json_patch` salen de `detail`, que conserva el resto. `ts` va en UTC con microsegundos, para que se vea el orden de los eventos de una misma transacción. Corre solo, sin las pruebas, y pasa por el mismo `Output` que ellas:
 
 ```json
@@ -65,6 +68,7 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 | `INTENT_RECEIVED` | FastAPI | `selected_ids`, `current_view`, `human_intent`, `constraints` |
 | `ROUTER_NO_SKILL` | FastAPI | `cause`: `none` \| `ambiguous` |
 | `SKILL_LOADED` | FastAPI | `skill_version` |
+| `LLM_ANSWERED` | FastAPI | `provider`, `model` (el que se le pidió), `input_tokens` y `output_tokens` (`null` si el proveedor no los informa) |
 | `LLM_FALLBACK` | FastAPI | `failed_provider`, `next_provider`, `cause` y `status` (`null` si no hubo respuesta) |
 | `LLM_UNAVAILABLE` | FastAPI | `reason`: `chain_exhausted` \| `configuration_error`; `attempts`: `provider`, `cause` y `status` de cada intento; `without_key`: los que no tenían clave |
 | `VALIDATION_FAILED` | FastAPI | `attempt` (1 o 2), `error` |
@@ -76,5 +80,7 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 | `MCP_TOOL_COMMITTED` | MCP (`confirm_add_to_library`, `confirm_remove_from_library`) | `selected_ids`, `json_patch`, `skill_version` |
 | `HITL_CANCELLED` | MCP (`cancel_proposal`) | — |
 | `MCP_DISABLED` | solo el log del servidor | con el MCP apagado, `log_event` no está disponible |
+
+`LLM_ANSWERED` se registra una vez por cada respuesta que entrega un proveedor, con cualquier skill y también en la corrección, antes de validarla. Una vuelta con corrección tiene dos. Un proveedor que falla no genera `LLM_ANSWERED`, sino `LLM_FALLBACK` o `LLM_UNAVAILABLE`.
 
 La doble coincidencia del router (`ROUTER_NO_SKILL` con `cause: ambiguous`) va también a `audit_log`. Esto corrige lo que decía el [ADR 0003](../adr/0003-agente-una-llamada-estructurada-router-por-reglas.md), que la mandaba solo al log del servidor.

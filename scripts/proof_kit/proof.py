@@ -55,11 +55,10 @@ WHERE trace_id = :'trace_id'
 ORDER BY id
 """
 
-# Las etapas que siguen a una respuesta del modelo: la última dice cuándo se usó por última vez la cuota.
 SECONDS_SINCE_LAST_LLM_ANSWER = """
 SELECT extract(epoch FROM clock_timestamp() - max(ts))::float AS seconds
 FROM audit_log
-WHERE stage IN ('RECOMMENDATIONS_DELIVERED', 'HITL_PROPOSAL_CREATED', 'ABSTENTION', 'VALIDATION_FAILED')
+WHERE stage = 'LLM_ANSWERED'
 """
 
 

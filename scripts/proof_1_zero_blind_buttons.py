@@ -1,4 +1,6 @@
-"""Prueba 1: con el MCP apagado, el agente responde `503`, la base queda intacta y las lecturas siguen.
+"""Prueba 1: solo las operaciones del agente aceptan cambios.
+
+Con el MCP apagado, el agente responde `503`, la base queda intacta y las lecturas siguen.
 
 Ver docs/contratos/webapp-y-pruebas.md §13.
 
@@ -29,30 +31,43 @@ MIGRATED_WRITES = "\n".join(
             "| **Construida.** `POST /cowork/intent` → skill `remove_from_library` → Propuesta con diff "
             "→ aprobación del Oyente → MCP Tool → JSON Patch | Tiene que responder `503 mcp_disabled` |"
         ),
+        "",
         (
-            "| Corregir preferencias (de inferida a declarada) | Corrección manual del Oyente "
-            "| **Solo diseñada:** Propuesta con aprobación. El prototipo no guarda preferencias "
-            "| No existe ningún endpoint que la haga |"
-        ),
-        (
-            "| Resolver discrepancias entre fuentes | Rectificación de los datos del catálogo "
-            "| **Solo diseñada:** Propuesta con aprobación. El Catálogo semilla no cambia mientras la aplicación corre "
-            "| No existe ningún endpoint que la haga |"
-        ),
-        (
-            "| Publicar en el catálogo compartido "
-            "| Los validadores automáticos de la ingesta publicaban sin pasar por el agente "
-            "| **Eliminada:** el Catálogo semilla se carga una sola vez, al instalar "
-            "| No existe ningún endpoint que la haga |"
+            "Corregir preferencias, resolver discrepancias y publicar en el catálogo, que también estaban en la "
+            "Entrega 1, quedan fuera del alcance. El Catálogo semilla se carga con un script de instalación, que se "
+            "puede repetir, y no cambia mientras se usa la aplicación."
         ),
         "",
-        "Lo que respondió cada pedido en esta corrida está en los pasos 2 y 3.",
+        (
+            "El paso 1 comprueba que ninguna otra ruta acepta cambios. Lo que respondió cada pedido con el MCP apagado "
+            "está en los pasos 3 y 4."
+        ),
     ]
 )
 
+# Todas las tablas de `public`, también las que se agreguen. Un permiso sobre una sola columna cuenta como permiso.
+# `DELETE`, `TRUNCATE` y `TRIGGER` existen solo sobre la tabla entera, y PostgreSQL los pregunta con otra función.
+API_PERMISSIONS = """
+SELECT t.table_name AS tabla, string_agg(p.permiso, ', ' ORDER BY p.orden) AS permisos
+FROM information_schema.tables AS t
+CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'])
+    WITH ORDINALITY AS p (permiso, orden)
+WHERE t.table_schema = 'public'
+    AND CASE WHEN p.permiso IN ('DELETE', 'TRUNCATE', 'TRIGGER')
+        THEN has_table_privilege('bj_api', format('%I.%I', t.table_schema, t.table_name), p.permiso)
+        ELSE has_any_column_privilege('bj_api', format('%I.%I', t.table_schema, t.table_name), p.permiso)
+    END
+GROUP BY t.table_name
+ORDER BY t.table_name
+"""
+
 
 def zero_blind_buttons(proof: Proof) -> None:
-    proof.section("1. Con el MCP encendido, el agente prepara una Propuesta")
+    proof.section("1. Solo las operaciones del agente aceptan cambios")
+    check_only_the_agent_accepts_writes(proof)
+    check_the_api_only_reads(proof)
+
+    proof.section("2. Con el MCP encendido, el agente prepara una Propuesta")
     check_agent_status(proof, enabled=True)
     proof.wait_for_llm_quota()
     answer = proof.request("POST", "/cowork/intent", ADD.model_dump())
@@ -65,19 +80,59 @@ def zero_blind_buttons(proof: Proof) -> None:
     proof.show_listener_state()
     before = proof.snapshot("personal_library", "proposals")
 
-    proof.section("2. MCP detenido: `docker compose stop mcp`")
+    proof.section("3. MCP detenido: `docker compose stop mcp`")
     proof.stop("mcp")
     check_agent_is_off(proof, proposal["proposal_id"])
     proof.show_listener_state()
     proof.check_untouched(before)
 
-    proof.section("3. MCP vivo pero apagado: `MCP_ENABLED=false`")
+    proof.section("4. MCP vivo pero apagado: `MCP_ENABLED=false`")
     proof.recreate("mcp", health_status=503, MCP_ENABLED="false")
     check_agent_is_off(proof, proposal["proposal_id"])
     check_direct_tool_call_is_rejected(proof, proposal["proposal_id"])
     check_there_is_no_direct_write(proof)
     proof.show_listener_state()
     proof.check_untouched(before)
+
+
+def check_only_the_agent_accepts_writes(proof: Proof) -> None:
+    """Cubre cualquier Botón ciego que se agregue, sin conocer su ruta."""
+    answer = proof.request("GET", "/openapi.json", listener=None, max_lines=10)
+    proof.check_equal("La API publica sus rutas", answer.status_code, 200)
+    writes = sorted(
+        f"{method.upper()} {path}"
+        for path, operations in answer.json()["paths"].items()
+        for method in operations
+        if method != "get"
+    )
+    proof.note(f"Rutas que no son `GET`: {code_list(writes)}")
+    proof.note(
+        "Los dos simuladores de proveedores que fallan (`POST /mock-llm/…` y `POST /mock-slow/…`) no figuran en "
+        "`/openapi.json`. Existen solo con `DEMO_MODE=1` y no escriben datos."
+    )
+    outside = [write for write in writes if not write.partition(" ")[2].startswith("/cowork/")]
+    proof.check(
+        "Las únicas rutas que no son `GET` son las de `/cowork/*`",
+        not outside,
+        f"Aceptan cambios: {code_list(outside)}.",
+    )
+
+
+def check_the_api_only_reads(proof: Proof) -> None:
+    """La API no podría escribir ni aunque una ruta lo intentara."""
+    proof.note("`psql`: permisos de `bj_api`, el rol con el que se conecta la API, en las tablas de dominio")
+    tables = proof.query(API_PERMISSIONS)
+    writable = [f"`{table['tabla']}` ({table['permisos']})" for table in tables if table["permisos"] != "SELECT"]
+    proof.check("`bj_api` puede leer las tablas de dominio", bool(tables), "No tiene permisos en ninguna.")
+    proof.check(
+        "`bj_api` solo puede leer las tablas de dominio",
+        not writable,
+        f"Tiene otros permisos en: {', '.join(writable)}.",
+    )
+
+
+def code_list(items: list[str]) -> str:
+    return ", ".join(f"`{item}`" for item in items)
 
 
 def check_agent_is_off(proof: Proof, pending_proposal: str) -> None:

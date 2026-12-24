@@ -19,12 +19,12 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
 - **Los botones no son Botones ciegos.** Mandan el mismo `IntentRequest` que la barra, con un `human_intent` fijo. El router elige la skill por las palabras clave del [§11](skills-y-mcp.md#11-skills-router-y-mcp-resources) y el agente arma la Propuesta. `n` cuenta los seleccionados que cambiarían: es una ayuda visual, y la compuerta de verdad sigue siendo la del agente (`already_in_library` / `not_in_library`).
 - **`current_view`** es la vista en la que está el Oyente al tocar el control. La ficha abierta cuenta como `album_detail`.
 - **Selección.** Se mantiene al cambiar de pestaña. Se vacía al recibir Recomendaciones y al resolver una Propuesta. Cambiar de Oyente también la vacía ([§2](modelo-y-oyentes.md#2-oyentes-y-selector-de-oyente)).
-- **Recomendaciones.** Al llegar, la webapp pasa a esa vista y la página vuelve arriba. La vista muestra primero sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`: se ven los 5 primeros caminos y el resto queda plegado. Si se pidieron sobre más de un álbum, cada camino dice de cuál sale («Con Kind of Blue · …»). Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
+- **Recomendaciones.** Al llegar, la webapp pasa a esa vista y la página vuelve arriba. La vista muestra primero sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`: se ven los 5 primeros caminos y el resto queda plegado. Si se pidieron sobre más de un álbum, cada camino dice de cuál sale («Con Kind of Blue · …»). Los caminos `same_style` dicen «Mismo estilo (clasificación de Blue Journey)»: los estilos los asignó el equipo, y el enlace lleva al disco, no a algo que respalde el estilo. Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
 - **Propuesta (`HITL_DIFF_CARD`) en un modal.** Mientras el agente trabaja, el botón dice «El agente prepara la Propuesta…». Después se abre un modal con `human_summary`, la tabla de `diffs` y el `json_patch` plegado como "detalle técnico".
   - El modal **solo se cierra con Aprobar o Cancelar**: no tiene ✕, y Esc o un clic afuera no hacen nada.
   - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y se puede volver a decidir. Con un error a la vista, el modal ya no dice que no cambió nada: puede no saberse ([§6](aprobacion-y-patch.md#6-post-coworkapprove)).
   - Si la respuesta es `patch_conflict`, la Biblioteca personal además se vuelve a leer: cambió en otro lado.
-  - Si la respuesta es `proposal_already_resolved` o `unknown_proposal`, ya no hay nada que decidir: el modal se cierra, la selección se vacía, el error va al panel y la Biblioteca personal se vuelve a leer.
+  - Los únicos errores que cierran el modal son `proposal_already_resolved` y `unknown_proposal`. Ya no hay nada que decidir: el modal se cierra, la selección se vacía, el error va al panel y la Biblioteca personal se vuelve a leer.
   - La barra de arriba queda por encima del fondo del modal, así el Oyente puede cambiar de Oyente sin decidir ([§2](modelo-y-oyentes.md#2-oyentes-y-selector-de-oyente)). El resto de la pantalla, también las pestañas, no recibe clics ni foco.
 - **Después de `COMMITTED`** la webapp aplica el `json_patch` sobre la Biblioteca personal que tiene en memoria ([§7](aprobacion-y-patch.md#7-json-patch)) y pasa a **Mi Biblioteca**.
   - Al agregar, resalta como «Nuevo» los álbumes de los `path` de las operaciones `add` del patch (no los que tenía seleccionados) y la página baja hasta el primero. La marca dura hasta que sale de Mi Biblioteca.
@@ -52,28 +52,33 @@ Resuelve [Definir los escenarios de prueba](https://github.com/Nicolas725/blue-j
 - **Con qué servicios habla cada prueba:** los del proyecto y los puertos que elige Docker Compose, con las variables de la terminal primero y `.env` después. Al arrancar, el script deja `mcp` y `api` con esa configuración (no recrea lo que ya la tiene), así también se recupera de una corrida anterior que murió sin restaurar. Restaurar es volver a esa misma configuración, también después de una aserción fallida o de Ctrl+C.
 - **La primera aserción que falla corta la prueba:** lo que sigue dependería de un estado que no es el esperado. El script restaura los servicios, escribe el reporte con `FALLIDA` y sale con código distinto de `0`.
 - **0 filas modificadas:** se comparan las tablas enteras, de todos los Oyentes, con el `xmin` de cada fila. Así se ve hasta un `UPDATE` que deja los mismos valores.
-- **Cuota gratuita del proveedor LLM:** antes de cada vuelta que usa el modelo de verdad, el script espera hasta que pasen 60 s desde la última respuesta del modelo registrada en `audit_log`. `PROOF_LLM_PAUSE_SECONDS` cambia esa pausa (`0` si tu proveedor no la necesita).
+- **Cuota gratuita del proveedor LLM:** antes de cada vuelta que usa el modelo de verdad, el script espera hasta que pasen 60 s desde la última respuesta del modelo registrada en `audit_log` (`LLM_ANSWERED`). La vuelta que contesta OpenRouter en la Prueba 4 no espera: su límite es de 20 pedidos por minuto. `PROOF_LLM_PAUSE_SECONDS` cambia esa pausa (`0` si tu proveedor no la necesita).
 - **Sin secretos:** lo que va a la consola y a los archivos pasa por un único punto (`Output`), que oculta los valores de las claves configuradas y los patrones de la auditoría anti-leak.
 - **Ocultar una clave no la aprueba:** al terminar, cada prueba busca claves en lo que contestaron los servicios (las respuestas enteras, los Resources, las filas de `psql` del reporte y, en la Prueba 4, las de `audit_log`) tal como llegó, antes de ocultarlas. Si encuentra una, queda `FALLIDA` y dice en qué respuesta o archivo y en qué línea, nunca cuál es. En `docs/pruebas/` queda oculta igual. Esta verificación corre aunque otra ya haya fallado.
 - **Mocks de fallo bajo `DEMO_MODE=1`:** en `api` se habilitan dos endpoints de prueba solo cuando `DEMO_MODE=1`:
-  - `POST /mock-llm/v1/chat/completions` (proveedor `mock429`): responde siempre `429` con `retry-after: 30` y `{"error": {"message": "simulated rate limit", "type": "rate_limit_exceeded"}}`.
+  - `POST /mock-llm/v1/chat/completions` (proveedor `mock429`): responde siempre `429` con `retry-after: 30` y `{"error": {"message": "simulated rate limit", "type": "rate_limit_exceeded"}}`. Con `GROQ_BASE_URL=http://127.0.0.1:8000/mock-llm/v1`, el que recibe ese `429` es el proveedor `groq`.
   - `POST /mock-slow/v1/chat/completions` (proveedor `mockslow`): tarda 5 s más que `LLM_TIMEOUT_SECONDS`. Con un `TURN_TIMEOUT_SECONDS` menor provoca `503 time_limit`; si no, provoca la rotación por timeout.
   - Para que estos llamados locales a `127.0.0.1:8000` dentro del mismo contenedor no bloqueen el *event loop* de uvicorn, el cliente LLM de `api` usa `AsyncOpenAI` (o se ejecuta fuera del *event loop* en un threadpool).
 
 ### Prueba 1 — Cero Botones Ciegos y apagado del MCP (`proof_1_zero_blind_buttons.py`)
 
-Valida las dos capas de defensa pedidas por la consigna: proceso MCP detenido (demuestra que FastAPI no tiene escrituras locales ni atajos a PostgreSQL) y flag `MCP_ENABLED=false` (demuestra el freno lógico en `/health` y en el middleware `on_call_tool` dentro del único escritor).
+Valida las dos capas de defensa pedidas por la consigna: proceso MCP detenido (demuestra que FastAPI no tiene escrituras locales ni atajos a PostgreSQL) y flag `MCP_ENABLED=false` (demuestra el freno lógico en `/health` y en el middleware `on_call_tool` dentro del único escritor). Antes comprueba que nada más puede escribir.
 
-1. **Precondición (MCP encendido):** verificar `GET /api/agent-status` → `{"mcp_enabled": true}`, crear una Propuesta pendiente (`AWAITING_HUMAN_APPROVAL`) para `ariel` (por ejemplo sobre `a-love-supreme-1965`) y tomar un snapshot de `personal_library` y `proposals` vía `psql`.
-2. **Apagado por detención (`docker compose stop mcp`):**
+La tabla de escrituras del reporte muestra solo agregar y quitar de la Biblioteca personal. Corregir preferencias, resolver discrepancias y publicar en el catálogo quedan fuera del alcance, y el reporte lo dice.
+
+1. **Solo las operaciones del agente aceptan cambios:**
+   - en `GET /openapi.json`, las únicas rutas que no son `GET` son las de `/cowork/*`. Los dos simuladores de `DEMO_MODE` no figuran ahí, y el reporte lo aclara;
+   - en PostgreSQL, el rol `bj_api` solo tiene `SELECT` sobre las tablas de `public`. Cuenta también un permiso sobre una sola columna o dado a todos los roles.
+2. **Precondición (MCP encendido):** verificar `GET /api/agent-status` → `{"mcp_enabled": true}`, crear una Propuesta pendiente (`AWAITING_HUMAN_APPROVAL`) para `ariel` (por ejemplo sobre `a-love-supreme-1965`) y tomar un snapshot de `personal_library` y `proposals` vía `psql`.
+3. **Apagado por detención (`docker compose stop mcp`):**
    - `GET /api/agent-status` → `{"mcp_enabled": false}`.
    - Lecturas vivas: `GET /api/library` y `GET /api/albums` responden `200`.
    - `POST /cowork/intent` (pedido de Recomendación, y pedidos de agregar y de quitar con el `human_intent` fijo de la webapp, [§12](#12-webapp-qué-pedido-emite-cada-control)) y `POST /cowork/approve` sobre la Propuesta pendiente responden `503` con `detail.reason == "mcp_disabled"`.
    - Snapshot posterior en `psql`: 0 filas modificadas en `personal_library` y `proposals`.
-3. **Apagado lógico (`MCP_ENABLED=false`):** recrear `mcp` con `MCP_ENABLED=false` y repetir todas las verificaciones del paso 2. Además:
+4. **Apagado lógico (`MCP_ENABLED=false`):** recrear `mcp` con `MCP_ENABLED=false` y repetir todas las verificaciones del paso 3. Además:
    - una Tool llamada directo al servidor MCP, sin pasar por la API, se rechaza;
    - las mutaciones REST directas (`POST` / `DELETE /api/library`) devuelven `405` o `404` (sin Botones ciegos).
-4. **Restauración (`finally`):** levantar `mcp` con `MCP_ENABLED=true` y confirmar `GET /api/agent-status` → `{"mcp_enabled": true}`.
+5. **Restauración (`finally`):** levantar `mcp` con `MCP_ENABLED=true` y confirmar `GET /api/agent-status` → `{"mcp_enabled": true}`.
 
 ### Prueba 2 — Selección contextual y carga dinámica de skill (`proof_2_contextual_skills.py`)
 
@@ -97,12 +102,15 @@ Verifica los 3 flujos HITL (alta aprobada, alta cancelada y baja aprobada) y 2 r
 
 ### Prueba 4 — Trazabilidad punta a punta, failover multi-proveedor y anti-leak (`proof_4_traceability_fallback.py`)
 
-1. **Failover determinístico ante `429`:** recrear `api` con `DEMO_MODE=1` y `FALLBACK_CHAIN=mock429,groq,openrouter,huggingface,ollama`; pedir una Recomendación y verificar `200 recommendations` + eventos `LLM_FALLBACK` (`mock429 → groq`) y `RECOMMENDATIONS_DELIVERED` bajo el mismo `trace_id`.
-2. **Agotamiento de cadena (`503 llm_unavailable`):** recrear `api` con `DEMO_MODE=1` y `FALLBACK_CHAIN=mock429`; pedir una Recomendación y verificar `503` con `detail.reason == "llm_unavailable"` + evento `LLM_UNAVAILABLE`.
-3. **Límite de tiempo de vuelta (`503 time_limit`):** recrear `api` con `DEMO_MODE=1`, `FALLBACK_CHAIN=mockslow` y `TURN_TIMEOUT_SECONDS=2`; pedir una Recomendación y verificar `503` con `detail.reason == "time_limit"` + evento `HARD_STOP`.
-4. **Restauración (`finally`):** restaurar `api` con su configuración normal y esperar `/health`.
-5. **Trazabilidad punta a punta y exportación:** ejecutar un ciclo HITL completo (Propuesta + Aprobación), invocar `scripts/export_audit_trace.py` para generar `docs/pruebas/audit_trace.jsonl` y validar que ese `trace_id` encadena `INTENT_RECEIVED` → `SKILL_LOADED` → `HITL_PROPOSAL_CREATED` → `HITL_APPROVED` → `MCP_TOOL_COMMITTED` con `selected_ids`, `skill_version`, `mcp_tool`, `reviewed_by` y `json_patch`.
-6. **Auditoría anti-leak automatizada:** verificar con `git ls-files` que ni `.env` ni `Credenciales/` están versionados, que `.gitignore` los excluye, que `.env.example` no le da valor a ninguna credencial y que ningún archivo en `docs/pruebas/` contiene claves (`gsk_`, `sk-or-`, `hf_`, `Bearer `).
+Necesita `GROQ_API_KEY` y `OPENROUTER_API_KEY`. Si falta una, la prueba queda `FALLIDA` y dice cuál, antes de recrear servicios o llamar a un proveedor.
+
+1. **Failover determinístico ante `429`:** recrear `api` con `DEMO_MODE=1` y `FALLBACK_CHAIN=mock429,groq,openrouter,huggingface,ollama`; pedir una Recomendación y verificar `200 recommendations` + eventos `LLM_FALLBACK` (`mock429 → groq`), `LLM_ANSWERED` de `groq` con su modelo y sus tokens, y `RECOMMENDATIONS_DELIVERED` bajo el mismo `trace_id`.
+2. **Un segundo proveedor real (`groq → openrouter`):** recrear `api` con `DEMO_MODE=1`, `FALLBACK_CHAIN=groq,openrouter` y `GROQ_BASE_URL` apuntando al mock; pedir una Recomendación y verificar lo mismo, ahora con `LLM_FALLBACK` de `groq` a `openrouter` y `LLM_ANSWERED` de `openrouter`. El reporte aclara que el `429` de Groq es simulado y que OpenRouter es el servicio real.
+3. **Agotamiento de cadena (`503 llm_unavailable`):** recrear `api` con `DEMO_MODE=1` y `FALLBACK_CHAIN=mock429`; pedir una Recomendación y verificar `503` con `detail.reason == "llm_unavailable"` + evento `LLM_UNAVAILABLE`.
+4. **Límite de tiempo de vuelta (`503 time_limit`):** recrear `api` con `DEMO_MODE=1`, `FALLBACK_CHAIN=mockslow` y `TURN_TIMEOUT_SECONDS=2`; pedir una Recomendación y verificar `503` con `detail.reason == "time_limit"` + evento `HARD_STOP`.
+5. **Restauración (`finally`):** restaurar `api` con su configuración normal y esperar `/health`.
+6. **Trazabilidad punta a punta y exportación:** ejecutar un ciclo HITL completo (Propuesta + Aprobación), invocar `scripts/export_audit_trace.py` para generar `docs/pruebas/audit_trace.jsonl` y validar que ese `trace_id` encadena `INTENT_RECEIVED` → `SKILL_LOADED` → `HITL_PROPOSAL_CREATED` → `HITL_APPROVED` → `MCP_TOOL_COMMITTED` con `selected_ids`, `skill_version`, `mcp_tool`, `reviewed_by` y `json_patch`.
+7. **Auditoría anti-leak automatizada:** verificar con `git ls-files` que ni `.env` ni `Credenciales/` están versionados, que `.gitignore` los excluye, que `.env.example` no le da valor a ninguna credencial y que ningún archivo en `docs/pruebas/` contiene claves (`gsk_`, `sk-or-`, `hf_`, `Bearer `).
    - **Qué es una clave expuesta:** un token con forma de clave, o el valor de una de las claves configuradas (las de `.env` y las que reciben los servicios), tenga la forma que tenga. Nombrar un prefijo en un texto no lo es.
    - **Más allá de la evidencia:** la misma búsqueda pasa por todo lo versionado y lo que `git add` agregaría. Ahí tampoco puede haber un archivo que por su nombre guarde claves (`.env.*` salvo `.env.example`, `*api-key*`, `*.pem`).
    - **Si encuentra una,** la prueba queda `FALLIDA` e informa archivo y línea, nunca la clave. El reporte de la propia Prueba 4 se guarda antes de buscar, así también se revisa. Como esos archivos ya pasaron por `Output`, las filas de `audit_log` se revisan además antes de ocultarlas (ver «Ocultar una clave no la aprueba»).
@@ -116,4 +124,4 @@ Verifica los 3 flujos HITL (alta aprobada, alta cancelada y baja aprobada) y 2 r
   - `docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md`
 - Cada `.md` sigue la estructura del solucionario del Filtro Gandalf: fecha/hora de corrida, payloads y respuestas JSON reales (sin secretos), verificación de `psql` y veredicto explícito (`APROBADA` / `FALLIDA`). Si falla alguna aserción, el script igualmente deja constancia y sale con código distinto de `0`.
 - Cada corrida reescribe su reporte. Se versiona solo la evidencia de una corrida completa de las 4 pruebas, nunca la de una corrida suelta.
-- `docs/pruebas/` contiene únicamente estos 4 `.md` y `docs/pruebas/audit_trace.jsonl` (no existe `docs/pruebas/img/`). Las capturas de la webapp son opcionales y, si se incluyen en el informe, viven en `docs/entregas/entrega_2/informe/img/`.
+- `docs/pruebas/` contiene únicamente estos 4 `.md` y `docs/pruebas/audit_trace.jsonl` (no existe `docs/pruebas/img/`). El informe lleva 4 capturas obligatorias de la webapp real, en `docs/entregas/entrega_2/img/`: el `503` con el agente apagado, la selección de discos con sus Recomendaciones, la Propuesta con el diff, y Mi Biblioteca después de aprobar.
