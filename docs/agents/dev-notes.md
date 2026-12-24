@@ -24,9 +24,12 @@ Para aislar un worktree vinculado sin pasar variables Compose a mano en cada com
 
 ## Controles de verificación locales
 
-> Sección breve: se completará en `#72` cuando esté integrado el comando único de verificación local (modo rápido y modo completo).
+El punto de entrada único es [`scripts/check.py`](../../scripts/check.py), con dos modos:
 
-No se usan git hooks obligatorios (`pre-commit` / `pre-push`), así que los controles locales y las suites se ejecutan explícitamente antes de informar el commit aprobado para integrar.
+- **Modo rápido (por defecto):** `uv run python scripts/check.py` — corre `ruff check app scripts tests`, `mypy app scripts`, Biome (`npm run lint` / `npm.cmd run lint` en `frontend/`) y [`scripts/check_env_vars.py`](../../scripts/check_env_vars.py) (compara `docker-compose.yml` contra `.env.example` y la lista `EXCEPTIONS` documentada con motivo).
+- **Modo completo:** `uv run python scripts/check.py --full` — ejecuta los cuatro controles rápidos y agrega la suite de backend (`docker compose run --rm --build tests`) y la suite de frontend (`npm test` / `npm.cmd test` en `frontend/`).
+
+Propaga código de salida distinto de cero e informa qué pasos fallaron si cualquiera de ellos falla. No se instalan git hooks obligatorios (`pre-commit` / `pre-push`): los controles y las suites se ejecutan explícitamente antes de informar el commit aprobado para integrar. En worktrees aislados, exportar las variables de entorno de la sección anterior antes de invocar `scripts/check.py` para que los comandos Compose apunten al proyecto y puertos del worktree.
 
 ## Entorno
 
