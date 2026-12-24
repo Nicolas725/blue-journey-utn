@@ -37,6 +37,13 @@ Propaga código de salida distinto de cero e informa qué pasos fallaron si cual
 - Un servicio en ejecución **no ve los cambios de `.env`** hasta que se lo recrea con `docker compose up -d`. En cambio, `docker compose run` sí lee el `.env` actual, así que probar ahí no dice nada del contenedor que ya estaba corriendo.
 - `docker-compose.yml` no usa `env_file:`: toda variable nueva que necesita un servicio debe declararse explícitamente en `environment:` como `${VAR:-valor}`.
 - Con `MCP_ENABLED=false`, `/health` de `mcp` responde `503` y el healthcheck lo marca como *unhealthy*: en ese caso no sirve `docker compose up --wait`.
+- Los scripts de `db/init/` corren solo cuando se crea la base: un cambio en `30-grants.sql` no llega a una base que ya existe. Las creadas antes de [#75](https://github.com/Nicolas725/blue-journey-utn/issues/75) todavía dejan que `bj_mcp` modifique `audit_log`. Para quitarle ese permiso sin perder datos, con `db` levantado:
+
+  ```bash
+  docker compose exec -T db psql -U bj_admin -d blue_journey -c "REVOKE UPDATE ON audit_log FROM bj_mcp;"
+  ```
+
+  No hace falta reiniciar ningún servicio, y repetirlo no cambia nada. La suite de backend no lo necesita: crea su propia base en cada corrida.
 
 ## Tests de backend
 

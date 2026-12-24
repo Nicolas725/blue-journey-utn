@@ -64,9 +64,12 @@ def test_bj_mcp_cannot_modify_the_seed_catalog_nor_the_listeners(table: str) -> 
     assert allowed_verbs("bj_mcp", table) == {"SELECT"}
 
 
-@pytest.mark.parametrize("table", ["proposals", "audit_log"])
-def test_bj_mcp_writes_but_never_deletes_proposals_and_audit(table: str) -> None:
-    assert allowed_verbs("bj_mcp", table) == {"SELECT", "INSERT", "UPDATE"}
+def test_bj_mcp_writes_but_never_deletes_proposals() -> None:
+    assert allowed_verbs("bj_mcp", "proposals") == {"SELECT", "INSERT", "UPDATE"}
+
+
+def test_bj_mcp_can_only_add_rows_to_the_audit() -> None:
+    assert allowed_verbs("bj_mcp", "audit_log") == {"SELECT", "INSERT"}
 
 
 def test_bj_mcp_can_delete_only_from_the_personal_library() -> None:
