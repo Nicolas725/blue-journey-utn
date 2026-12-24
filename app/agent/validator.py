@@ -6,7 +6,7 @@ Los errores van en inglés, como las `SKILL.md`: los lee el modelo para corregir
 
 import json
 from collections import Counter
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 
 from pydantic import ValidationError
 
@@ -18,13 +18,19 @@ class InvalidOutput(Exception):
 
 
 def validate_output[Output: AgentOutput](
-    raw_output: str, output_model: type[Output], *, valid_ids: Collection[str], max_ids: int
+    raw_output: str,
+    output_model: type[Output],
+    *,
+    valid_ids: Collection[str],
+    max_ids: int,
+    check_content: Callable[[Output], Iterable[str]] = lambda output: (),
 ) -> Output:
+    """`check_content` suma los errores que dependen de los datos de la vuelta y no solo de la salida."""
     try:
         output = output_model.model_validate_json(raw_output)
     except ValidationError as error:
         raise InvalidOutput("; ".join(describe_parsing_errors(error))) from None
-    if errors := list(find_errors(output, valid_ids, max_ids)):
+    if errors := [*find_errors(output, valid_ids, max_ids), *check_content(output)]:
         raise InvalidOutput("; ".join(errors))
     return output
 

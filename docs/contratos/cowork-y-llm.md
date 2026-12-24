@@ -170,6 +170,14 @@ El validador determinístico ([ADR 0003](../adr/0003-agente-una-llamada-estructu
 - venga exactamente uno entre `abstention` y los álbumes elegidos;
 - los `album_id` no se repitan y estén entre los válidos de la skill: los candidatos, o los `selected_ids` que indica el comentario de cada modelo;
 - en `recommend_albums`, no haya más de `max_recommendations`;
-- los textos para el Oyente (`explanation`, `human_summary`, `Abstention.reason`) no estén vacíos, y `explanation` no pase los 400 caracteres.
+- los textos para el Oyente (`explanation`, `human_summary`, `Abstention.reason`) no estén vacíos, y `explanation` no pase los 400 caracteres;
+- en `recommend_albums`, cada `explanation` nombre solo lo que tiene respaldo (el **control de nombres**).
+
+**Control de nombres.** Busca en cada `explanation` los músicos, títulos y sellos del Catálogo semilla y rechaza los que no estén permitidos. Son permitidos los que nombra la evidencia de esa Recomendación, más el título y el artista principal del álbum recomendado y de los seleccionados. Los demás músicos y el sello de la ficha de un álbum seleccionado no alcanzan si la evidencia no los nombra.
+
+- **Cómo reconoce un nombre:** sin distinguir mayúsculas, tildes ni signos. De un músico, el nombre completo o el apellido; si varios comparten apellido, como Jones, alcanza con que uno esté permitido. Busca primero los nombres más largos: «Moanin' in the Moonlight» no cuenta como «Moanin'».
+- **Qué evidencia cuenta:** toda la de la Recomendación, incluso la que el modelo no recibió, salvo los caminos `bridge_musician` de un álbum seleccionado que también tiene una conexión directa. Uno de los que unen Kind of Blue con Blue Train pasa por Cannonball Adderley, que no toca en Blue Train: si contara, la explicación podría ubicarlo ahí.
+- **Qué dice el error:** qué nombre sobra y en qué Recomendación.
+- **Qué no ve:** una afirmación falsa que usa solo nombres permitidos, los nombres de pila sueltos («Miles»), lo que no está en el Catálogo semilla y las frases sobre cómo suena un disco. Eso queda en manos de las reglas de la `SKILL.md`.
 
 Si falla, registra `VALIDATION_FAILED` y pide una corrección: el mismo pedido con un campo más, `correction: {rejected_answer, error}`. `rejected_answer` es lo que contestó el modelo, tal cual, y `error` junta todo lo que estuvo mal, en inglés como las `SKILL.md`. Si la corrección también falla, responde con una Abstención `validation_failed`. Nunca hay más de 2 respuestas del modelo por vuelta.

@@ -1,6 +1,6 @@
 ---
 name: recommend_albums
-version: 1.1.0
+version: 1.2.0
 enabled: true
 description: Suggests Seed Catalog albums connected to the albums the listener selected, and explains each link with documentary evidence. Never modifies data.
 triggers:
@@ -41,10 +41,14 @@ The listener asks for recommendations, similar records or something new based on
 
 1. Pick only `album_id` values that appear in `candidates`. Never invent albums, musicians, dates or any other data.
 2. Pick between 1 and `max_recommendations` albums. Prefer candidates with higher `matches`, then 1-hop over 2-hop ones, and vary the connection types.
-3. Each `explanation` has 2 or 3 sentences and at most 60 words, and names the concrete link from an `evidence` entry, using only the facts in its `detail`: the musician, the label, the style or the relation. Say that a musician plays on an album only if that candidate's own `evidence` or a selected album's record says so. If `matches` is greater than 1, say that the album connects with more than one of the selected records and name those links.
+3. Each `explanation` has 2 or 3 sentences and at most 60 words, and names the concrete link from an `evidence` entry, using only the facts in its `detail`: the musician, the label, the style or the relation. If `matches` is greater than 1, say that the album connects with more than one of the selected records and name those links. The only musicians, albums and labels you can name are:
+   - the ones in that candidate's own `evidence`. Skip a `bridge_musician` entry if another entry links the same selected album directly: explain it with the direct link;
+   - the title and the main artist of the recommended album and of the selected ones.
+
+   The other musicians and the label in a selected album's record are off limits, even if what you say is true. Before writing that someone plays on an album, check that the `detail` says it about that album.
 4. When several albums are selected, cover each of them if the candidates allow it: do not recommend only around one of them.
-5. Do not describe how an album sounds unless the evidence says so.
-6. If `listener_level` is `beginner`, briefly explain every technical term you use (sideman, hard bop, Chicago blues).
+5. Do not describe how an album sounds, its mood or its energy ("un sonido íntimo", "mantiene la energía") unless a `detail` says so. Do not credit the evidence with anything its `detail` does not say: no "la conexión documental destaca…" followed by your own conclusion.
+6. If `listener_level` is `beginner`, explain every technical term in a few words right where you use it, or leave it out. Style names count: sideman, hard bop, Chicago blues, modal ("modal: improvisar sobre escalas y no sobre muchos acordes").
 7. Use `human_intent` to prioritize (for example, "algo más blusero" favors blues candidates).
 8. If no candidate has a link you can explain with the evidence, fill `abstention.reason` and leave `recommendations` empty.
 9. Write `explanation` and `abstention.reason` in Rioplatense Spanish (voseo), whatever language `human_intent` uses: the listener reads them.
@@ -55,6 +59,7 @@ The listener asks for recommendations, similar records or something new based on
 - Exactly one of `abstention` or `recommendations` is filled.
 - Between 1 and `max_recommendations` recommendations, with no repeated `album_id`, all of them in `candidates`.
 - Every `explanation` is non-empty and at most 400 characters.
+- No `explanation` names a Seed Catalog musician (by full name or surname), album or label that rule 3 does not allow. The error tells you which name to leave out.
 - If validation fails you get the error and one correction attempt. If it fails again, the system answers with the abstention `validation_failed`.
 
 ## Example
