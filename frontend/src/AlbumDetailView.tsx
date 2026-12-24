@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+
 import { AlbumCover } from './AlbumCover'
 import { fetchAlbum, type Album, type AlbumDetail } from './api'
 import { InLibraryBadge } from './InLibraryBadge'
@@ -16,13 +18,18 @@ type Props = {
 /** La ficha de un álbum. Se monta con `key={albumId}`. */
 export function AlbumDetailView({ listenerId, albumId, isInLibrary, selection, onClose }: Props) {
   const { data: album, failed, reload } = useLoaded(() => fetchAlbum(listenerId, albumId))
+  const closeButton = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    closeButton.current?.focus()
+  }, [])
 
   return (
     <div className="max-w-3xl">
       {/* Con el foco acá, la página sube hasta la ficha y se la puede cerrar con el teclado. */}
       <button
+        ref={closeButton}
         type="button"
-        autoFocus
         className="mb-3 cursor-pointer rounded-md border border-current px-3 py-1 text-sm font-semibold text-accent"
         onClick={onClose}
       >

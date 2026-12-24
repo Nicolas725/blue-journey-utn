@@ -34,6 +34,7 @@ export function useLoaded<T>(load: () => Promise<T>) {
     else reload()
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: la lectura se dispara solo al montar; cada id usa su propia key.
   useEffect(reload, [])
 
   return { data, failed, reload, update }
