@@ -1,4 +1,7 @@
-"""La Propuesta: lo que el agente prepara, lo que lee el Oyente y lo que contesta (docs/contratos/cowork-y-llm.md §4 y docs/contratos/aprobacion-y-patch.md §6)."""
+"""La Propuesta: lo que el agente prepara, lo que lee el Oyente y lo que contesta.
+
+Ver docs/contratos/cowork-y-llm.md §4 y docs/contratos/aprobacion-y-patch.md §6.
+"""
 
 from typing import Annotated, Any, Literal, Self
 

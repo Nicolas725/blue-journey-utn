@@ -1,4 +1,6 @@
-"""Prueba 1: con el MCP apagado, el agente responde `503`, la base queda intacta y las lecturas siguen (docs/contratos/webapp-y-pruebas.md §13).
+"""Prueba 1: con el MCP apagado, el agente responde `503`, la base queda intacta y las lecturas siguen.
+
+Ver docs/contratos/webapp-y-pruebas.md §13.
 
 uv run python scripts/proof_1_zero_blind_buttons.py
 """
