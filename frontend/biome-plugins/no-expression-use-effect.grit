@@ -1,0 +1,15 @@
+language js(typescript, jsx)
+
+or {
+  `useEffect(() => $body, $deps)`,
+  `useEffect(() => $body)`,
+  `React.useEffect(() => $body, $deps)`,
+  `React.useEffect(() => $body)`
+} as $call where {
+  not $body <: JsFunctionBody(),
+  register_diagnostic(
+    span = $call,
+    message = "No uses cuerpo de expresión en useEffect: envolvé el cuerpo entre llaves `{ ... }` para evitar devolver un valor o Promesa como cleanup.",
+    severity = "error"
+  )
+}
