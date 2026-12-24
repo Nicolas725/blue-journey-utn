@@ -96,7 +96,7 @@ export type ApprovalResponse =
     }
   | { status: 'CANCELLED_BY_HUMAN'; proposal_id: string; trace_id: string }
 
-/** Un error propio de la API (docs/contratos.md §9). `message` está escrito para el Oyente. */
+/** Un error propio de la API (docs/contratos/errores-y-auditoria.md §9). `message` está escrito para el Oyente. */
 export class ApiError extends Error {
   readonly reason: string
 

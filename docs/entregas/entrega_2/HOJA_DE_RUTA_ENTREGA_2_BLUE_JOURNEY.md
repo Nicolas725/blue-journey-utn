@@ -132,8 +132,8 @@ Cada punto se trabaja en una sesión aparte y en paralelo entre los tres. El ord
 | **G.** Modelos y controles del agente: proveedor principal y `FALLBACK_CHAIN`, router por reglas o con SLM, y si entran Critic, Hard Stops y abstención | Juan Manuel + Lucas | B |
 | **H.** Contratos Pydantic y evento de auditoría: pedido, Propuesta y diff, aprobación, JSON Patch, línea de `audit_trace`. *Resuelto en [contratos](../../contratos.md).* | Juan Manuel | D, F |
 | **I.** Las 2 `SKILL.md` y el `AGENT_BOOTSTRAP.md`: frontmatter, disparadores, tools y resources permitidos, criterio de validación, y si se suma una tercera skill | Lucas | C, F |
-| **J.** Cómo se ve la webapp: vistas, selección múltiple, lista de Recomendaciones y tarjeta del diff. *Resuelto en [contratos §12](../../contratos.md#12-webapp-qué-pedido-emite-cada-control).* | Lucas | H |
-| **K.** Escenarios de prueba: qué hace cada script, cómo se apaga el MCP, cómo se simula el `429` y formato de la evidencia. *Resuelto en [contratos §13](../../contratos.md#13-escenarios-de-prueba-y-evidencia).* | Juan Manuel + Nicolás | F, G |
+| **J.** Cómo se ve la webapp: vistas, selección múltiple, lista de Recomendaciones y tarjeta del diff. *Resuelto en [contratos §12](../../contratos/webapp-y-pruebas.md#12-webapp-qué-pedido-emite-cada-control).* | Lucas | H |
+| **K.** Escenarios de prueba: qué hace cada script, cómo se apaga el MCP, cómo se simula el `429` y formato de la evidencia. *Resuelto en [contratos §13](../../contratos/webapp-y-pruebas.md#13-escenarios-de-prueba-y-evidencia).* | Juan Manuel + Nicolás | F, G |
 | **L.** Reparto de la implementación y cronograma. *Resuelto en [Definir el reparto de la implementación y el cronograma](https://github.com/Nicolas725/blue-journey-utn/issues/15): implementación agéntica con el workflow de skills, sin reparto manual ni cronograma.* | los tres | D, E, H, I, J, K |
 
 **Arrancan ya:** A, B, C, D y E.

@@ -1,4 +1,4 @@
-"""Lo que el LLM devuelve en cada skill (docs/contratos.md §5). Nunca incluye evidencia: la agrega el código."""
+"""Lo que el LLM devuelve en cada skill (docs/contratos/cowork-y-llm.md §5). Nunca incluye evidencia: la agrega el código."""
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator

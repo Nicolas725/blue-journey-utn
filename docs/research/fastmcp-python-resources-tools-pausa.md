@@ -1,6 +1,6 @@
 # Investigación: FastMCP en Python — Resources por id, Tools tipadas y pausa de aprobación
 
-> Identificadores actualizados al inglés según [contratos](../contratos.md).
+> Identificadores actualizados al inglés según [contratos (§1)](../contratos/modelo-y-oyentes.md#1-mapeo-dominio--código).
 
 > Responde el punto **A** de la Hoja de Ruta (sección 5) y sirve de insumo para el punto **F** (arquitectura de procesos).
 > Fecha de consulta: 10/12/2026. Fuentes primarias al final, con la versión consultada.

@@ -1,6 +1,6 @@
 """Corre las 4 pruebas del Filtro Gandalf, una detrás de la otra, y corta si una falla.
 
-uv run python scripts/run_all_proofs.py   (docs/contratos.md §13)
+uv run python scripts/run_all_proofs.py   (docs/contratos/webapp-y-pruebas.md §13)
 """
 
 import runpy

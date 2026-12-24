@@ -1,4 +1,4 @@
-"""Las Propuestas: el MCP es el único que las crea y las resuelve (docs/contratos.md §6 y §7).
+"""Las Propuestas: el MCP es el único que las crea y las resuelve (docs/contratos/aprobacion-y-patch.md §6 y §7).
 
 Cada función trabaja en la transacción de quien llama. Si rechaza el pedido, no queda nada escrito.
 """

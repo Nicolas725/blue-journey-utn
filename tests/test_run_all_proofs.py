@@ -1,4 +1,4 @@
-"""`run_all_proofs.py`: las pruebas en orden, hasta la primera que falla (docs/contratos.md §13)."""
+"""`run_all_proofs.py`: las pruebas en orden, hasta la primera que falla (docs/contratos/webapp-y-pruebas.md §13)."""
 
 from pathlib import Path
 

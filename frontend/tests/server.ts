@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 
-/** Respuestas por defecto de la API, con la forma de docs/contratos.md. Cada test puede pisar las suyas. */
+/** Respuestas por defecto de la API, con la forma de docs/contratos/. Cada test puede pisar las suyas. */
 export const server = setupServer(
   http.get('/api/listeners', () =>
     HttpResponse.json({

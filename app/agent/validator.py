@@ -1,4 +1,4 @@
-"""El validador determinístico: decide si la salida del modelo se puede entregar (docs/contratos.md §5).
+"""El validador determinístico: decide si la salida del modelo se puede entregar (docs/contratos/cowork-y-llm.md §5).
 
 Es el mismo para todas las skills. Lo que cambia es el modelo de salida, los ids válidos y cuántos se pueden elegir.
 Los errores van en inglés, como las `SKILL.md`: los lee el modelo para corregirse, y quedan en la auditoría.

@@ -57,7 +57,7 @@ On Windows, keep `WATCHFILES_FORCE_POLLING=true` (the default) for `--reload`. D
 - Backend suite: `docker compose run --rm --build tests` (real PostgreSQL and MCP, on its own `blue_journey_test` database).
 - Frontend suite: `npm test` in `frontend/`, after `npm install`.
 
-The proofs need the stack up, the seed loaded and a real `GROQ_API_KEY` in `.env`; the webapp can be closed. Each proof is a self-contained script that resets listener `ariel`'s state, calls the API, verifies PostgreSQL via `docker compose exec -T db psql` (no native PostgreSQL driver) and writes its Markdown evidence to `docs/pruebas/` (full spec in [`docs/contratos.md`](docs/contratos.md#13-escenarios-de-prueba-y-evidencia)):
+The proofs need the stack up, the seed loaded and a real `GROQ_API_KEY` in `.env`; the webapp can be closed. Each proof is a self-contained script that resets listener `ariel`'s state, calls the API, verifies PostgreSQL via `docker compose exec -T db psql` (no native PostgreSQL driver) and writes its Markdown evidence to `docs/pruebas/` (full spec in [`docs/contratos/webapp-y-pruebas.md`](docs/contratos/webapp-y-pruebas.md#13-escenarios-de-prueba-y-evidencia)):
 
 - `uv run python scripts/proof_1_zero_blind_buttons.py`: no blind buttons, `docker compose stop mcp` and `MCP_ENABLED=false` answer `503 mcp_disabled`.
 - `uv run python scripts/proof_2_contextual_skills.py`: contextual selection, all 3 skills on demand, filtered MCP Resources and `no_skill` (`none` / `ambiguous`).
