@@ -61,7 +61,7 @@ class Report:
 def join_blocks(blocks: list[str]) -> str:
     """Una línea en blanco entre bloques, salvo entre dos verificaciones seguidas, que forman una lista."""
     text = blocks[0]
-    for previous, block in zip(blocks, blocks[1:]):
+    for previous, block in zip(blocks, blocks[1:], strict=False):
         text += ("\n" if is_check(previous) and is_check(block) else "\n\n") + block
     return f"{text}\n"
 

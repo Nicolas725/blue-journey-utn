@@ -9,6 +9,7 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import partial
+from typing import Any, cast
 
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, START, StateGraph
@@ -30,7 +31,9 @@ ABSTENTION_MESSAGES: dict[AbstentionReason, str] = {
     "no_candidates": "No encontré en el Catálogo semilla discos con evidencia que los conecte con tu selección.",
     "already_in_library": "Los discos que seleccionaste ya están en tu Biblioteca personal.",
     "not_in_library": "Ninguno de los discos que seleccionaste está en tu Biblioteca personal.",
-    "validation_failed": "No pude armar una respuesta que se apoye en la evidencia del Catálogo semilla. Probá de nuevo.",
+    "validation_failed": (
+        "No pude armar una respuesta que se apoye en la evidencia del Catálogo semilla. Probá de nuevo."
+    ),
 }
 
 # Por el `output_model` de cada `SKILL.md`.
@@ -150,10 +153,18 @@ def changes_the_library(runtime: AgentRuntime) -> bool:
 def build_graph() -> StateGraph[AgentState, AgentContext]:
     graph = StateGraph(AgentState, context_schema=AgentContext)
     for node in [
-        gather_candidates, gather_library, ask_model, check_output, deliver_recommendations, abstain,
-        propose_change, human_gate, resolve_proposal,
+        gather_candidates,
+        gather_library,
+        ask_model,
+        check_output,
+        deliver_recommendations,
+        abstain,
+        propose_change,
     ]:
         graph.add_node(node)
+    graph.add_node(human_gate)
+    # Al reanudar desde `human_gate`, el contexto es `Decision` en lugar de `AgentContext`.
+    graph.add_node(cast(Any, resolve_proposal))
 
     def choose_gathering(state: AgentState, runtime: AgentRuntime) -> str:
         return "gather_library" if changes_the_library(runtime) else "gather_candidates"

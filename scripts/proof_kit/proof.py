@@ -12,6 +12,7 @@ from typing import Any, NoReturn
 import httpx
 from fastmcp import Client
 from fastmcp.exceptions import MCPError, ToolError
+from mcp.types import TextResourceContents
 
 from app.contracts.listeners import INITIAL_LIBRARY
 from proof_kit.anti_leak import configured_keys, exposed_keys_in
@@ -158,6 +159,8 @@ class Proof:
     def read_resource(self, uri: str, *, max_lines: int = 80) -> Any:
         """Lee un MCP Resource directo del servidor, igual que el agente."""
         [content] = self._ask_mcp(lambda client: client.read_resource(uri))
+        if not isinstance(content, TextResourceContents):
+            raise TypeError(f"El MCP Resource {uri} no devolvió texto")
         value = json.loads(content.text)
         self.look_for_keys(f"MCP Resource `{uri}`", as_json(value))
         self.report.add(f"**MCP Resource `{uri}`**\n\n```json\n{first_lines(as_json(value), max_lines)}\n```")

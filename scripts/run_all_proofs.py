@@ -38,13 +38,16 @@ def run_all(proofs: Sequence[Path] = PROOFS, evidence: Path = EVIDENCE_DIR) -> i
         print(flush=True)
 
     print("\nResumen")
-    for proof, result in zip(proofs, [*results, *["no corrió"] * (len(proofs) - len(results))]):
+    for proof, result in zip(proofs, [*results, *["no corrió"] * (len(proofs) - len(results))], strict=True):
         print(f"  {result:<10} {proof.name}")
     return 0 if results == ["APROBADA"] * len(proofs) else 1
 
 
 def run(proof: Path) -> int | str | None:
-    """Igual que `python <script>`, en este mismo proceso: así Ctrl+C le llega a la prueba, que restaura los servicios."""
+    """Igual que `python <script>`, en este mismo proceso.
+
+    Así Ctrl+C le llega a la prueba, que restaura los servicios.
+    """
     try:
         runpy.run_path(str(proof), run_name="__main__")
     except SystemExit as finished:

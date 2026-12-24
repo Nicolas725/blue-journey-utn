@@ -20,7 +20,12 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=9.2"]
+dev = [
+    "mypy>=1.15",
+    "pytest>=9.2",
+    "ruff>=0.9",
+    "types-PyYAML>=6.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -34,3 +39,28 @@ packages = ["app"]
 testpaths = ["tests"]
 # Lo que comparten las pruebas de `scripts/` se importa igual que desde los scripts.
 pythonpath = ["scripts"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+src = [".", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastMCP y FastAPI declaran defaults con `pydantic.Field` (por ejemplo `default_factory=dict`).
+extend-immutable-calls = ["pydantic.Field"]
+
+[tool.mypy]
+python_version = "3.13"
+plugins = ["pydantic.mypy"]
+mypy_path = "scripts"
+warn_unused_ignores = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+
+# `jsonpatch` no publica stubs ni marcador py.typed.
+[[tool.mypy.overrides]]
+module = ["jsonpatch", "jsonpatch.*"]
+ignore_missing_imports = true

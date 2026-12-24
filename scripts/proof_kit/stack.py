@@ -24,9 +24,12 @@ HEALTH_TIMEOUT_SECONDS = 15
 INTERRUPTIONS = [getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGBREAK") if hasattr(signal, name)]
 
 # En su propio grupo, Ctrl+C le llega al script pero no a `docker compose`.
-OWN_PROCESS_GROUP: dict[str, Any] = (
-    {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {"process_group": 0}
-)
+if sys.platform == "win32":
+    CREATION_FLAGS = subprocess.CREATE_NEW_PROCESS_GROUP
+    PROCESS_GROUP: int | None = None
+else:
+    CREATION_FLAGS = 0
+    PROCESS_GROUP = 0
 
 
 class StackError(Exception):
@@ -73,7 +76,8 @@ class Stack:
                     capture_output=True,
                     encoding="utf-8",
                     errors="replace",
-                    **OWN_PROCESS_GROUP,
+                    creationflags=CREATION_FLAGS,
+                    process_group=PROCESS_GROUP,
                 )
         except FileNotFoundError:
             raise StackError("No se encontró `docker`. Instalá Docker Desktop y volvé a probar.") from None

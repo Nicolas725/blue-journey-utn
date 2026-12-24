@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 from fastmcp import Client
 from fastmcp.exceptions import MCPError, ToolError
+from mcp.types import TextResourceContents
 
 CALL_TIMEOUT_SECONDS = 5
 
@@ -42,6 +43,8 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
 async def read_resource(uri: str) -> Any:
     """Lee un Resource y devuelve su JSON. Lanza `McpDisabled` si el MCP se cayó o se apagó."""
     [content] = await ask_server(lambda client: client.read_resource(uri))
+    if not isinstance(content, TextResourceContents):
+        raise TypeError(f"El MCP Resource {uri} no devolvió texto")
     return json.loads(content.text)
 
 

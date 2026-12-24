@@ -85,7 +85,9 @@ def stack(api_answer: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> S
 
 
 @pytest.fixture
-def run(stack: StackStandIn, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> Iterator:
+def run(
+    stack: StackStandIn, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> Iterator:
     """Corre una prueba entera. Devuelve el código de salida, el reporte y lo que salió por la consola."""
     monkeypatch.setattr("proof_kit.proof.EVIDENCE_DIR", tmp_path)
     handlers = {number: signal.getsignal(number) for number in INTERRUPTIONS}

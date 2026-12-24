@@ -4,7 +4,9 @@ import psycopg
 import pytest
 
 COLUMNS = {
-    "albums": "id title year label studio_or_session documentary_summary tracks cover_url mbid source_url source_license",
+    "albums": (
+        "id title year label studio_or_session documentary_summary tracks cover_url mbid source_url source_license"
+    ),
     "musicians": "id name main_instrument country mbid",
     "album_musicians": "album_id musician_id role instrument session_date",
     "styles": "id name family description",
@@ -52,7 +54,8 @@ def sample_rows(admin: psycopg.Connection):
 PROPOSAL = (
     "INSERT INTO proposals (id, listener_id, operation_type, status, proposed_payload, current_value, proposed_value,"
     " json_patch, human_summary, trace_id, skill, skill_version, selected_ids) VALUES"
-    " ('{id}', 'probe', '{operation}', '{status}', '[]', '[]', '[]', '[]', 'S', gen_random_uuid(), 'k', '1.0.0', '{{one}}')"
+    " ('{id}', 'probe', '{operation}', '{status}', '[]', '[]', '[]', '[]', 'S', gen_random_uuid(), 'k', '1.0.0',"
+    " '{{one}}')"
 )
 
 

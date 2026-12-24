@@ -7,7 +7,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
-from openai.types.chat import ChatCompletion
+from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
+from openai.types.shared_params import ResponseFormatJSONObject, ResponseFormatJSONSchema
 
 from app.agent.hard_stops import HardStops, hard_stops
 from app.agent.providers import Provider, configured_chain
@@ -43,14 +44,14 @@ async def ask_llm(
     chain = configured_chain()
     # Alcanza con una clave: el que no la tiene no participa, y no es una falla.
     ready = [provider for provider in chain if provider.api_key]
-    request = {
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        "temperature": temperature,
-    }
+    messages: list[ChatCompletionMessageParam] = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
     attempts: list[dict[str, Any]] = []
-    for provider, following in zip(ready, [*ready[1:], None]):
+    for provider, following in zip(ready, [*ready[1:], None], strict=False):
         try:
-            return await call_provider(provider, request, output_model, hard_stops())
+            return await call_provider(provider, messages, temperature, output_model, hard_stops())
         except ProviderFailed as failure:
             attempts.append({"provider": provider.name, "cause": failure.cause, "status": failure.status})
             if failure.cause == "configuration":
@@ -78,7 +79,11 @@ async def ask_llm(
 
 
 async def call_provider(
-    provider: Provider, request: dict[str, Any], output_model: type[AgentOutput], limits: HardStops
+    provider: Provider,
+    messages: list[ChatCompletionMessageParam],
+    temperature: float,
+    output_model: type[AgentOutput],
+    limits: HardStops,
 ) -> str:
     try:
         # El límite va acá y no en el cliente: el del SDK cuenta cada lectura por separado, no la llamada entera.
@@ -88,12 +93,16 @@ async def call_provider(
                 base_url=provider.base_url, api_key=provider.api_key, timeout=None, max_retries=0
             ) as client,
         ):
+            extra_body: dict[str, Any] = {
+                provider.output_tokens_parameter: limits.max_output_tokens,
+                **(provider.options or {}),
+            }
             completion = await client.chat.completions.create(
                 model=provider.model,
+                messages=messages,
+                temperature=temperature,
                 response_format=response_format(output_model, strict=provider.strict_schema),
-                **{provider.output_tokens_parameter: limits.max_output_tokens},
-                **(provider.options or {}),
-                **request,
+                extra_body=extra_body,
             )
     except TimeoutError:
         raise ProviderFailed("timeout") from None
@@ -130,8 +139,12 @@ def content_of(completion: ChatCompletion, provider: Provider) -> str:
     return choices[0].message.content or ""
 
 
-def response_format(output_model: type[AgentOutput], *, strict: bool) -> dict[str, Any]:
+def response_format(
+    output_model: type[AgentOutput], *, strict: bool
+) -> ResponseFormatJSONObject | ResponseFormatJSONSchema:
     if not strict:
         return {"type": "json_object"}
-    schema = {"name": output_model.__name__, "strict": True, "schema": output_model.model_json_schema()}
-    return {"type": "json_schema", "json_schema": schema}
+    return {
+        "type": "json_schema",
+        "json_schema": {"name": output_model.__name__, "strict": True, "schema": output_model.model_json_schema()},
+    }

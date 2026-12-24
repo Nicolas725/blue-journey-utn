@@ -9,21 +9,44 @@ from proof_kit.intents import ADD, RECOMMEND, REMOVE
 
 # Sale de la tabla de escrituras de la hoja de ruta (sección 4) y de estas partes de la Entrega 1: 1.2 y 2.3.3
 # (biblioteca editable y preferencias), 2.3.1 (alta inmediata y publicación) y 3.3 (políticas de escritura).
-MIGRATED_WRITES = """
-## Escrituras de la Entrega 1 y su destino en la Entrega 2
-
-La Entrega 1 fue un diseño, sin código: la segunda columna dice cómo iba a funcionar cada escritura.
-
-| Escritura | En la Entrega 1 | En la Entrega 2 | Con el MCP apagado |
-|---|---|---|---|
-| Agregar a la Biblioteca personal | **Botón ciego**: alta inmediata, sin pasar por el agente | **Construida.** `POST /cowork/intent` → skill `add_to_library` → Propuesta con diff → aprobación del Oyente → MCP Tool → JSON Patch | Tiene que responder `503 mcp_disabled` |
-| Quitar de la Biblioteca personal | Implícita en la «biblioteca personal editable» | **Construida.** `POST /cowork/intent` → skill `remove_from_library` → Propuesta con diff → aprobación del Oyente → MCP Tool → JSON Patch | Tiene que responder `503 mcp_disabled` |
-| Corregir preferencias (de inferida a declarada) | Corrección manual del Oyente | **Solo diseñada:** Propuesta con aprobación. El prototipo no guarda preferencias | No existe ningún endpoint que la haga |
-| Resolver discrepancias entre fuentes | Rectificación de los datos del catálogo | **Solo diseñada:** Propuesta con aprobación. El Catálogo semilla no cambia mientras la aplicación corre | No existe ningún endpoint que la haga |
-| Publicar en el catálogo compartido | Los validadores automáticos de la ingesta publicaban sin pasar por el agente | **Eliminada:** el Catálogo semilla se carga una sola vez, al instalar | No existe ningún endpoint que la haga |
-
-Lo que respondió cada pedido en esta corrida está en los pasos 2 y 3.
-""".strip()
+MIGRATED_WRITES = "\n".join(
+    [
+        "## Escrituras de la Entrega 1 y su destino en la Entrega 2",
+        "",
+        "La Entrega 1 fue un diseño, sin código: la segunda columna dice cómo iba a funcionar cada escritura.",
+        "",
+        "| Escritura | En la Entrega 1 | En la Entrega 2 | Con el MCP apagado |",
+        "|---|---|---|---|",
+        (
+            "| Agregar a la Biblioteca personal | **Botón ciego**: alta inmediata, sin pasar por el agente "
+            "| **Construida.** `POST /cowork/intent` → skill `add_to_library` → Propuesta con diff "
+            "→ aprobación del Oyente → MCP Tool → JSON Patch | Tiene que responder `503 mcp_disabled` |"
+        ),
+        (
+            "| Quitar de la Biblioteca personal | Implícita en la «biblioteca personal editable» "
+            "| **Construida.** `POST /cowork/intent` → skill `remove_from_library` → Propuesta con diff "
+            "→ aprobación del Oyente → MCP Tool → JSON Patch | Tiene que responder `503 mcp_disabled` |"
+        ),
+        (
+            "| Corregir preferencias (de inferida a declarada) | Corrección manual del Oyente "
+            "| **Solo diseñada:** Propuesta con aprobación. El prototipo no guarda preferencias "
+            "| No existe ningún endpoint que la haga |"
+        ),
+        (
+            "| Resolver discrepancias entre fuentes | Rectificación de los datos del catálogo "
+            "| **Solo diseñada:** Propuesta con aprobación. El Catálogo semilla no cambia mientras la aplicación corre "
+            "| No existe ningún endpoint que la haga |"
+        ),
+        (
+            "| Publicar en el catálogo compartido "
+            "| Los validadores automáticos de la ingesta publicaban sin pasar por el agente "
+            "| **Eliminada:** el Catálogo semilla se carga una sola vez, al instalar "
+            "| No existe ningún endpoint que la haga |"
+        ),
+        "",
+        "Lo que respondió cada pedido en esta corrida está en los pasos 2 y 3.",
+    ]
+)
 
 
 def zero_blind_buttons(proof: Proof) -> None:

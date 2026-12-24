@@ -5,7 +5,7 @@ from typing import Any
 
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ResourceError
-from pydantic import UUID4, TypeAdapter
+from pydantic import UUID4, Field, TypeAdapter
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -83,7 +83,7 @@ async def log_event(
     mcp_tool: str | None = None,
     proposal_id: ProposalId | None = None,
     reviewed_by: str | None = None,
-    detail: dict[str, Any] = {},
+    detail: dict[str, Any] = Field(default_factory=dict),
 ) -> None:
     """Registra una etapa en la auditoría. Es infraestructura de FastAPI: ninguna skill la ofrece al agente."""
     event = AuditEvent(

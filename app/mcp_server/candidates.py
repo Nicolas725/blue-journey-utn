@@ -32,7 +32,9 @@ paths AS (
     SELECT
         1, 'shared_musician', other.id,
         ARRAY[selected.id, here.musician_id, other.id],
-        format('%%s: %%s en %%s; %%s en %%s', here.name, here.instruments, selected.title, there.instruments, other.title),
+        format(
+            '%%s: %%s en %%s; %%s en %%s', here.name, here.instruments, selected.title, there.instruments, other.title
+        ),
         other.source_url
     FROM selected
     JOIN credits AS here ON here.album_id = selected.id

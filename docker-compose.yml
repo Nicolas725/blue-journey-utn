@@ -11,6 +11,7 @@ x-backend: &backend
     - ./tests:/code/tests:ro
     # Solo para la suite: los scripts de prueba corren nativos.
     - ./scripts:/code/scripts:ro
+    - ./pyproject.toml:/code/pyproject.toml:ro
   depends_on:
     db:
       condition: service_healthy

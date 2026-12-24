@@ -1,15 +1,16 @@
 """El punto donde la API le pasa el control al grafo del agente, y donde lo reanuda con la decisión del Oyente."""
 
 import secrets
-from typing import Any
+from typing import Any, cast
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 from pydantic import TypeAdapter
 
 from app.agent.graph import Agent, AgentContext
 from app.agent.library_change import LIBRARY_OPERATIONS, apply_decision, human_gate, resolve_proposal
 from app.agent.llm import LlmUnavailable
-from app.agent.state import Decision
+from app.agent.state import AgentState, Decision
 from app.api.errors import api_error
 from app.api.skills import LoadedSkill
 from app.api.turn import Turn
@@ -28,7 +29,7 @@ async def run_skill_flow(agent: Agent, turn: Turn, loaded: LoadedSkill) -> Inten
     thread_id = proposal_id if skill.name in LIBRARY_OPERATIONS else turn.trace_id
     try:
         result = await agent.ainvoke(
-            {}, thread(thread_id), context=AgentContext(turn, loaded, proposal_id), version="v2"
+            AgentState(), thread(thread_id), context=AgentContext(turn, loaded, proposal_id), version="v2"
         )
     except LlmUnavailable:
         message = "El agente no pudo consultar al modelo de lenguaje. Probá de nuevo en un rato."
@@ -51,12 +52,13 @@ async def resume_with_decision(agent: Agent, decision: Decision) -> ApprovalResp
     # `resolve_proposal` es un intento anterior que no llegó a terminar, por ejemplo porque se cayó el MCP.
     if waiting in [(human_gate.__name__,), (resolve_proposal.__name__,)]:
         answer = {"approved": decision.approved, "reviewed_by": decision.reviewed_by}
-        await agent.ainvoke(Command(resume=answer), config, context=decision, version="v2")
+        # Al reanudar desde `human_gate`, el contexto del nodo `resolve_proposal` es `Decision`, no `AgentContext`.
+        await agent.ainvoke(Command(resume=answer), config, context=cast(Any, decision), version="v2")
     # Si otra decisión terminó el hilo justo antes, reanudarlo no ejecuta nada: la Tool todavía no opinó sobre esta.
     if decision.resolution is None:
         decision.resolution = await apply_decision(decision)
     return RESOLUTION.validate_python(decision.resolution)
 
 
-def thread(thread_id: str) -> dict[str, Any]:
+def thread(thread_id: str) -> RunnableConfig:
     return {"configurable": {"thread_id": thread_id}}

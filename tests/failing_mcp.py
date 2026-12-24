@@ -10,7 +10,7 @@ SLOW_SECONDS = 1.5
 
 
 class FailingMcp(ThreadingHTTPServer):
-    """El MCP real detrás de un intermediario que lo hace fallar después de `calls_left` llamadas a Tools o lecturas de Resources.
+    """El MCP real detrás de un intermediario que lo hace fallar tras `calls_left` Tools o lecturas de Resources.
 
     `failure` dice cómo: `drops` corta sin pasar el pedido, `hangs` no contesta, `switches off` responde como con
     `MCP_ENABLED=false`, `loses the answer` pasa el pedido pero corta antes de contestar, `loses one answer` hace

@@ -56,7 +56,9 @@ def candidate_ids(llm: LlmStub) -> list[str]:
     return [candidate["album_id"] for candidate in context_sent(llm)["candidates"]]
 
 
-audit_after_skill = partial(database_rows.audit_after_skill, columns="trace_id::text, stage, listener_id, skill, detail")
+audit_after_skill = partial(
+    database_rows.audit_after_skill, columns="trace_id::text, stage, listener_id, skill, detail"
+)
 
 
 def add_to_library(admin: psycopg.Connection, listener_id: str, *album_ids: str) -> None:
@@ -137,7 +139,11 @@ def test_the_model_is_called_once_with_the_skill_and_a_strict_schema(api: TestCl
     assert "allowed_mcp_resources" not in system["content"]
 
     schema = request["response_format"]["json_schema"]
-    assert (request["response_format"]["type"], schema["name"], schema["strict"]) == ("json_schema", "RecommendOutput", True)
+    assert (request["response_format"]["type"], schema["name"], schema["strict"]) == (
+        "json_schema",
+        "RecommendOutput",
+        True,
+    )
     # Lo que exige el modo estricto: todo obligatorio y nada de más, en cada objeto.
     for model in [schema["schema"], *schema["schema"]["$defs"].values()]:
         assert model["additionalProperties"] is False
@@ -196,7 +202,8 @@ def test_the_model_reads_the_strongest_paths_and_the_listener_gets_them_all(api:
 def test_the_heaviest_selection_fits_the_free_quota_of_the_provider(api: TestClient, llm: LlmStub) -> None:
     llm.answers(picks("giant-steps-1960"))
 
-    # De todas las selecciones de 5, la que arma el pedido más largo. Groq corta en 8.000 tokens, con los 1.500 de salida.
+    # De todas las selecciones de 5, la que arma el pedido más largo.
+    # Groq corta en 8.000 tokens, con los 1.500 de salida.
     ask(
         api,
         selected_ids=[
