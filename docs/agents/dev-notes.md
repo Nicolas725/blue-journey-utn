@@ -16,9 +16,11 @@ Conocimiento operativo verificado contra el código del repositorio que no surge
 
 ## Aislamiento del entorno por worktree
 
-> Sección transitoria: pendiente de ser reemplazada por la CLI de entorno aislado por worktree (`#73`).
+Para aislar un worktree vinculado sin pasar variables Compose a mano en cada comando, usá `scripts/worktree_env.py` (solo biblioteca estándar, multiplataforma; se rehúsa a correr en el checkout principal):
 
-Mientras no exista la CLI, cada worktree se aísla manualmente pasando variables de entorno en cada comando Compose y de frontend: `COMPOSE_PROJECT_NAME`, `API_PORT`, `MCP_PORT`, `DB_PORT` y `WEB_PORT` (ver [`README.md`](../../README.md) y [`AGENT_BOOTSTRAP.md`](../../AGENT_BOOTSTRAP.md)). No omitirlas: sin ellas Compose apunta al stack por defecto.
+- **Armar:** `uv run python scripts/worktree_env.py up` genera `<worktree>/.env` con un `COMPOSE_PROJECT_NAME` propio (`bj-wt-...`), puertos libres que no chocan con los valores por defecto (`8000`, `8001`, `5432`, `5173`), con otros worktrees ni con sockets ocupados en `127.0.0.1` (`API_PORT`, `MCP_PORT`, `DB_PORT`, `WEB_PORT`) y `WATCHFILES_FORCE_POLLING=true`. No sobrescribe un `.env` existente.
+- **Copiar claves LLM (opcional):** `uv run python scripts/worktree_env.py up --copy-keys` copia únicamente `GROQ_API_KEY`, `OPENROUTER_API_KEY` y `HF_TOKEN` (si tienen valor) desde el `.env` del checkout principal resuelto por `--git-common-dir`, sin mostrar jamás sus valores en salida ni errores. Sin ese flag no se copia ninguna clave.
+- **Desarmar:** `uv run python scripts/worktree_env.py down` ejecuta `docker compose -p <proyecto> down -v --remove-orphans` solo sobre el proyecto de ese worktree y borra `<worktree>/.env` únicamente si Docker termina con éxito. Se niega a bajar el proyecto por defecto (`blue-journey`) y no toca otros worktrees.
 
 ## Controles de verificación locales
 

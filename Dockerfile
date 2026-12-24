@@ -1,6 +1,11 @@
 # Imagen única del backend: la usan los servicios `api`, `mcp` y `tests`.
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
+# `git` es necesario para `tests/test_worktree_env.py` dentro del contenedor `tests`.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /code
 
 # El entorno vive fuera de /code para que el código montado no lo tape.
