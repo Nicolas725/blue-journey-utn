@@ -109,8 +109,8 @@ test('un disco que conecta con dos álbumes del pedido muestra los dos caminos y
     (await card('Idle Moments')).getByRole('list', { name: 'Evidencia de Idle Moments' }),
   ).getAllByRole('listitem')
   expect(evidence).toHaveLength(2)
-  expect(evidence[0]).toHaveTextContent('Con Folk Singer · Mismo estilo: Blues eléctrico')
-  expect(evidence[1]).toHaveTextContent('Con Kind of Blue · Mismo estilo: Blues eléctrico')
+  expect(evidence[0]).toHaveTextContent('Con Folk Singer · Mismo estilo (clasificación de Blue Journey): Blues eléctrico')
+  expect(evidence[1]).toHaveTextContent('Con Kind of Blue · Mismo estilo (clasificación de Blue Journey): Blues eléctrico')
 })
 
 test('con un solo álbum en el pedido, la evidencia no repite con cuál conecta', async () => {

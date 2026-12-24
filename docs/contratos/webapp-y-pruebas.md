@@ -19,7 +19,7 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
 - **Los botones no son Botones ciegos.** Mandan el mismo `IntentRequest` que la barra, con un `human_intent` fijo. El router elige la skill por las palabras clave del [§11](skills-y-mcp.md#11-skills-router-y-mcp-resources) y el agente arma la Propuesta. `n` cuenta los seleccionados que cambiarían: es una ayuda visual, y la compuerta de verdad sigue siendo la del agente (`already_in_library` / `not_in_library`).
 - **`current_view`** es la vista en la que está el Oyente al tocar el control. La ficha abierta cuenta como `album_detail`.
 - **Selección.** Se mantiene al cambiar de pestaña. Se vacía al recibir Recomendaciones y al resolver una Propuesta. Cambiar de Oyente también la vacía ([§2](modelo-y-oyentes.md#2-oyentes-y-selector-de-oyente)).
-- **Recomendaciones.** Al llegar, la webapp pasa a esa vista y la página vuelve arriba. La vista muestra primero sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`: se ven los 5 primeros caminos y el resto queda plegado. Si se pidieron sobre más de un álbum, cada camino dice de cuál sale («Con Kind of Blue · …»). Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
+- **Recomendaciones.** Al llegar, la webapp pasa a esa vista y la página vuelve arriba. La vista muestra primero sobre qué se pidieron: el `human_intent` y los álbumes de `selected_ids`, con tapa. Abajo va la lista, cada una con su explicación y su `evidence`: se ven los 5 primeros caminos y el resto queda plegado. Si se pidieron sobre más de un álbum, cada camino dice de cuál sale («Con Kind of Blue · …»). Los caminos `same_style` dicen «Mismo estilo (clasificación de Blue Journey)»: los estilos los asignó el equipo, y el enlace lleva al disco, no a algo que respalde el estilo. Las que ya están en la Biblioteca personal se marcan y no se pueden tildar.
 - **Propuesta (`HITL_DIFF_CARD`) en un modal.** Mientras el agente trabaja, el botón dice «El agente prepara la Propuesta…». Después se abre un modal con `human_summary`, la tabla de `diffs` y el `json_patch` plegado como "detalle técnico".
   - El modal **solo se cierra con Aprobar o Cancelar**: no tiene ✕, y Esc o un clic afuera no hacen nada.
   - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y se puede volver a decidir. Con un error a la vista, el modal ya no dice que no cambió nada: puede no saberse ([§6](aprobacion-y-patch.md#6-post-coworkapprove)).
@@ -62,18 +62,23 @@ Resuelve [Definir los escenarios de prueba](https://github.com/Nicolas725/blue-j
 
 ### Prueba 1 — Cero Botones Ciegos y apagado del MCP (`proof_1_zero_blind_buttons.py`)
 
-Valida las dos capas de defensa pedidas por la consigna: proceso MCP detenido (demuestra que FastAPI no tiene escrituras locales ni atajos a PostgreSQL) y flag `MCP_ENABLED=false` (demuestra el freno lógico en `/health` y en el middleware `on_call_tool` dentro del único escritor).
+Valida las dos capas de defensa pedidas por la consigna: proceso MCP detenido (demuestra que FastAPI no tiene escrituras locales ni atajos a PostgreSQL) y flag `MCP_ENABLED=false` (demuestra el freno lógico en `/health` y en el middleware `on_call_tool` dentro del único escritor). Antes comprueba que nada más puede escribir.
 
-1. **Precondición (MCP encendido):** verificar `GET /api/agent-status` → `{"mcp_enabled": true}`, crear una Propuesta pendiente (`AWAITING_HUMAN_APPROVAL`) para `ariel` (por ejemplo sobre `a-love-supreme-1965`) y tomar un snapshot de `personal_library` y `proposals` vía `psql`.
-2. **Apagado por detención (`docker compose stop mcp`):**
+La tabla de escrituras del reporte muestra solo agregar y quitar de la Biblioteca personal. Corregir preferencias, resolver discrepancias y publicar en el catálogo quedan fuera del alcance, y el reporte lo dice.
+
+1. **Solo las operaciones del agente aceptan cambios:**
+   - en `GET /openapi.json`, las únicas rutas que no son `GET` son las de `/cowork/*`. Los dos simuladores de `DEMO_MODE` no figuran ahí, y el reporte lo aclara;
+   - en PostgreSQL, el rol `bj_api` solo tiene `SELECT` sobre las tablas de `public`. Cuenta también un permiso sobre una sola columna o dado a todos los roles.
+2. **Precondición (MCP encendido):** verificar `GET /api/agent-status` → `{"mcp_enabled": true}`, crear una Propuesta pendiente (`AWAITING_HUMAN_APPROVAL`) para `ariel` (por ejemplo sobre `a-love-supreme-1965`) y tomar un snapshot de `personal_library` y `proposals` vía `psql`.
+3. **Apagado por detención (`docker compose stop mcp`):**
    - `GET /api/agent-status` → `{"mcp_enabled": false}`.
    - Lecturas vivas: `GET /api/library` y `GET /api/albums` responden `200`.
    - `POST /cowork/intent` (pedido de Recomendación, y pedidos de agregar y de quitar con el `human_intent` fijo de la webapp, [§12](#12-webapp-qué-pedido-emite-cada-control)) y `POST /cowork/approve` sobre la Propuesta pendiente responden `503` con `detail.reason == "mcp_disabled"`.
    - Snapshot posterior en `psql`: 0 filas modificadas en `personal_library` y `proposals`.
-3. **Apagado lógico (`MCP_ENABLED=false`):** recrear `mcp` con `MCP_ENABLED=false` y repetir todas las verificaciones del paso 2. Además:
+4. **Apagado lógico (`MCP_ENABLED=false`):** recrear `mcp` con `MCP_ENABLED=false` y repetir todas las verificaciones del paso 3. Además:
    - una Tool llamada directo al servidor MCP, sin pasar por la API, se rechaza;
    - las mutaciones REST directas (`POST` / `DELETE /api/library`) devuelven `405` o `404` (sin Botones ciegos).
-4. **Restauración (`finally`):** levantar `mcp` con `MCP_ENABLED=true` y confirmar `GET /api/agent-status` → `{"mcp_enabled": true}`.
+5. **Restauración (`finally`):** levantar `mcp` con `MCP_ENABLED=true` y confirmar `GET /api/agent-status` → `{"mcp_enabled": true}`.
 
 ### Prueba 2 — Selección contextual y carga dinámica de skill (`proof_2_contextual_skills.py`)
 

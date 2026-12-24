@@ -3,8 +3,10 @@
 GRANT USAGE ON SCHEMA public TO bj_mcp, bj_api;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO bj_mcp, bj_api;
 
-GRANT INSERT, UPDATE ON personal_library, proposals, audit_log TO bj_mcp;
+GRANT INSERT, UPDATE ON personal_library, proposals TO bj_mcp;
 GRANT DELETE ON personal_library TO bj_mcp;
+-- La auditoría solo se agrega: nadie en la aplicación modifica ni borra un registro.
+GRANT INSERT ON audit_log TO bj_mcp;
 GRANT USAGE ON SEQUENCE audit_log_id_seq TO bj_mcp;
 
 -- bj_api crea y administra sus propias tablas de checkpoints.
