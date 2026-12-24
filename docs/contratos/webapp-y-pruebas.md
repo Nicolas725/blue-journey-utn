@@ -24,7 +24,7 @@ Resuelve [Definir cómo se ve la webapp](https://github.com/Nicolas725/blue-jour
   - El modal **solo se cierra con Aprobar o Cancelar**: no tiene ✕, y Esc o un clic afuera no hacen nada.
   - Si `/cowork/approve` falla (por ejemplo, `503 mcp_disabled`), el error aparece dentro del modal y se puede volver a decidir. Con un error a la vista, el modal ya no dice que no cambió nada: puede no saberse ([§6](aprobacion-y-patch.md#6-post-coworkapprove)).
   - Si la respuesta es `patch_conflict`, la Biblioteca personal además se vuelve a leer: cambió en otro lado.
-  - Si la respuesta es `proposal_already_resolved` o `unknown_proposal`, ya no hay nada que decidir: el modal se cierra, la selección se vacía, el error va al panel y la Biblioteca personal se vuelve a leer.
+  - Los únicos errores que cierran el modal son `proposal_already_resolved` y `unknown_proposal`. Ya no hay nada que decidir: el modal se cierra, la selección se vacía, el error va al panel y la Biblioteca personal se vuelve a leer.
   - La barra de arriba queda por encima del fondo del modal, así el Oyente puede cambiar de Oyente sin decidir ([§2](modelo-y-oyentes.md#2-oyentes-y-selector-de-oyente)). El resto de la pantalla, también las pestañas, no recibe clics ni foco.
 - **Después de `COMMITTED`** la webapp aplica el `json_patch` sobre la Biblioteca personal que tiene en memoria ([§7](aprobacion-y-patch.md#7-json-patch)) y pasa a **Mi Biblioteca**.
   - Al agregar, resalta como «Nuevo» los álbumes de los `path` de las operaciones `add` del patch (no los que tenía seleccionados) y la página baja hasta el primero. La marca dura hasta que sale de Mi Biblioteca.
@@ -121,4 +121,4 @@ Verifica los 3 flujos HITL (alta aprobada, alta cancelada y baja aprobada) y 2 r
   - `docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md`
 - Cada `.md` sigue la estructura del solucionario del Filtro Gandalf: fecha/hora de corrida, payloads y respuestas JSON reales (sin secretos), verificación de `psql` y veredicto explícito (`APROBADA` / `FALLIDA`). Si falla alguna aserción, el script igualmente deja constancia y sale con código distinto de `0`.
 - Cada corrida reescribe su reporte. Se versiona solo la evidencia de una corrida completa de las 4 pruebas, nunca la de una corrida suelta.
-- `docs/pruebas/` contiene únicamente estos 4 `.md` y `docs/pruebas/audit_trace.jsonl` (no existe `docs/pruebas/img/`). Las capturas de la webapp son opcionales y, si se incluyen en el informe, viven en `docs/entregas/entrega_2/informe/img/`.
+- `docs/pruebas/` contiene únicamente estos 4 `.md` y `docs/pruebas/audit_trace.jsonl` (no existe `docs/pruebas/img/`). El informe lleva 4 capturas obligatorias de la webapp real, en `docs/entregas/entrega_2/img/`: el `503` con el agente apagado, la selección de discos con sus Recomendaciones, la Propuesta con el diff, y Mi Biblioteca después de aprobar.
