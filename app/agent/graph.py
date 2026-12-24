@@ -16,7 +16,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from app.agent.candidates import assemble_candidates, for_the_model
-from app.agent.catalog_names import catalog_names
+from app.agent.catalog_names import catalog_names, is_name_control_enabled
 from app.agent.hard_stops import hard_stops
 from app.agent.library_change import LIBRARY_OPERATIONS, gather_library, human_gate, propose_change, resolve_proposal
 from app.agent.llm import ask_llm
@@ -97,7 +97,7 @@ async def ask_model(state: AgentState, runtime: AgentRuntime) -> AgentState:
 
 def unsupported_names(state: AgentState, selected_ids: list[str], output: AgentOutput) -> Iterator[str]:
     """Control de nombres: una explicación solo nombra lo que respaldan sus conexiones o los álbumes en juego."""
-    if not isinstance(output, RecommendOutput):
+    if not isinstance(output, RecommendOutput) or not is_name_control_enabled():
         return
     evidence = {candidate["album_id"]: candidate["evidence"] for candidate in state["candidates"]}
     for index, pick in enumerate(output.recommendations):

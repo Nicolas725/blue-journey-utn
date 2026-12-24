@@ -1,13 +1,21 @@
 """El control de nombres: qué músicos, discos y sellos puede nombrar una explicación (contratos §5)."""
 
+import os
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import cache
 
+from pydantic import TypeAdapter
+
 from app.api.skills import normalize
 from app.contracts.seed_catalog import SeedAlbum, SeedCatalog
 from app.seed import SEED_CATALOG_FILE
+
+
+def is_name_control_enabled() -> bool:
+    """Apagado mientras el equipo no lo active: en la medición de #50 causó más Abstenciones que las aceptadas."""
+    return TypeAdapter(bool).validate_python(os.environ.get("NAME_CONTROL_ENABLED") or "false")
 
 
 @dataclass
