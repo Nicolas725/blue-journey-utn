@@ -1,6 +1,6 @@
 """Prueba 3: nada llega a la Biblioteca personal sin aprobación, y se aplica el mismo patch que se mostró.
 
-uv run python scripts/proof_3_hitl_diff_patch.py   (docs/contratos.md §13)
+uv run python scripts/proof_3_hitl_diff_patch.py   (docs/contratos/webapp-y-pruebas.md §13)
 """
 
 from datetime import datetime

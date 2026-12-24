@@ -1,4 +1,4 @@
-"""Lo que comparten las 4 pruebas del Filtro Gandalf (docs/contratos.md §13).
+"""Lo que comparten las 4 pruebas del Filtro Gandalf (docs/contratos/webapp-y-pruebas.md §13).
 
 Cada script define sus pasos sobre un `Proof` y termina con `run_proof(...)`.
 """

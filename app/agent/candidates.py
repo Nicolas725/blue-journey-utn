@@ -1,4 +1,4 @@
-"""Qué candidatos recibe el modelo, a partir de los caminos que devolvió el MCP (docs/contratos.md §11)."""
+"""Qué candidatos recibe el modelo, a partir de los caminos que devolvió el MCP (docs/contratos/skills-y-mcp.md §11)."""
 
 from collections.abc import Callable, Collection, Iterable
 from itertools import chain, zip_longest

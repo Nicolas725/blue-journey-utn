@@ -1,4 +1,4 @@
-"""La Propuesta: lo que el agente prepara, lo que lee el Oyente y lo que contesta (docs/contratos.md §4 y §6)."""
+"""La Propuesta: lo que el agente prepara, lo que lee el Oyente y lo que contesta (docs/contratos/cowork-y-llm.md §4 y docs/contratos/aprobacion-y-patch.md §6)."""
 
 from typing import Annotated, Any, Literal, Self
 
@@ -16,7 +16,7 @@ ProposalStatus = Literal["AWAITING_HUMAN_APPROVAL", "APPROVED", "COMMITTED", "CA
 # El único estado en el que el Oyente todavía puede decidir.
 PENDING: ProposalStatus = "AWAITING_HUMAN_APPROVAL"
 
-# Por qué no se pudo crear o resolver una Propuesta: el `reason` de docs/contratos.md §9.
+# Por qué no se pudo crear o resolver una Propuesta: el `reason` de docs/contratos/errores-y-auditoria.md §9.
 # Es también el texto con el que las Tools del MCP rechazan el pedido.
 RejectionReason = Literal["unknown_proposal", "forbidden_listener", "proposal_already_resolved", "patch_conflict"]
 

@@ -1,4 +1,4 @@
-"""Las skills de `skills/<name>/SKILL.md` y el router por reglas que elige una (docs/contratos.md §11)."""
+"""Las skills de `skills/<name>/SKILL.md` y el router por reglas que elige una (docs/contratos/skills-y-mcp.md §11)."""
 
 import os
 import re
