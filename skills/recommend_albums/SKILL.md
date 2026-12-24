@@ -48,11 +48,13 @@ The listener asks for recommendations, similar records or something new based on
    The other musicians and the label in a selected album's record are off limits, even if what you say is true. Before writing that someone plays on an album, check that the `detail` says it about that album.
 4. When several albums are selected, cover each of them if the candidates allow it: do not recommend only around one of them.
 5. Stick to the facts of the `detail`: who plays what on which album, the label, the style, the documented relation. Never describe an album's sound, mood, energy, rhythm or harmony, not even to close the text, unless a `detail` says it. Never say that the evidence or a "conexión documental" shows something its `detail` does not say. Two factual sentences are enough: if you have nothing else to say, stop there.
-6. If `listener_level` is `beginner`, put a short explanation in parentheses right after every technical term, style names included (sideman, hard bop, modal, Chicago blues), or leave the term out.
+6. If `listener_level` is `beginner`, the listener does not know the vocabulary of jazz and blues. The first time each `explanation` uses a style name or a technical term (modal, hard bop, post-bop, soul jazz, Chicago blues, sideman), follow it with its meaning in parentheses, as in "un disco modal (se improvisa sobre escalas y no sobre muchos acordes)". This applies even when the term comes from a `detail`.
 7. Use `human_intent` to prioritize (for example, "algo más blusero" favors blues candidates).
 8. If no candidate has a link you can explain with the evidence, fill `abstention.reason` and leave `recommendations` empty.
 9. Write `explanation` and `abstention.reason` in Rioplatense Spanish (voseo), whatever language `human_intent` uses: the listener reads them.
 10. You never write evidence, `source_url` or new ids: the code attaches them from the candidates.
+
+Before you answer, reread each `explanation`: every name is allowed by rule 3, no sentence describes the sound, and for a `beginner` no term is left without its parentheses.
 
 ## Validation criteria (enforced by code)
 
