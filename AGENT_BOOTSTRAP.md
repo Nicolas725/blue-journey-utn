@@ -18,7 +18,7 @@ If you are an AI assistant (Claude Code, Cursor, Copilot, ChatGPT, Antigravity o
 
 | Component | Where | Runs as |
 |---|---|---|
-| PostgreSQL 16 + pgvector (Seed Catalog, personal libraries, proposals, `audit_log`) | `db/` | `docker compose` service `db` |
+| PostgreSQL 16 (Seed Catalog, personal libraries, proposals, `audit_log`). The image ships pgvector, but the prototype does not use it | `db/` | `docker compose` service `db` |
 | FastMCP server: MCP Resources and Tools, the only writer of domain data | `app/mcp_server/` | `docker compose` service `mcp`, `:8001/mcp` with `/health` |
 | FastAPI backend: HTTP endpoints, rule-based skill router, MCP client | `app/api/` | `docker compose` service `api`, `:8000` |
 | Agent: LangGraph graph, output validator, LLM client with `FALLBACK_CHAIN`, Hard Stops | `app/agent/` | inside the `api` service |
@@ -37,7 +37,7 @@ Specs: [`docs/contratos.md`](docs/contratos.md) (contracts, endpoints, audit) an
 | `add_to_library` | Proposal to add albums to the personal library | yes, after approval | `catalog`, `album_detail`, `recommendations` |
 | `remove_from_library` | Proposal to remove albums from the personal library | yes, after approval | `personal_library`, `album_detail` |
 
-The router is deterministic: `current_view` decides which skills are eligible and the `triggers.keywords` of each `SKILL.md` (word prefixes, matched on lowercase text without accents) pick one. No match or two matches answer `no_skill`. Only the chosen skill's body is sent to the LLM.
+The router is deterministic: `current_view` decides which skills are eligible and the `triggers.keywords` of each `SKILL.md` (word prefixes, matched on lowercase text without accents) pick one. No match, or two or more matches, answer `no_skill`. Only the chosen skill's body is sent to the LLM.
 
 ## Setup (after consent)
 

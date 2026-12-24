@@ -92,11 +92,11 @@ Toda la documentación está en Markdown dentro de [`docs/`](docs/) (los PDF/DOC
 - **[`docs/entregas/entrega_1/`](docs/entregas/entrega_1/)** — Línea base consolidada de nuestro proyecto:
   - [`Entrega_1_N3_Blue_Journey_v2.md`](docs/entregas/entrega_1/Entrega_1_N3_Blue_Journey_v2.md)
 - **[`docs/entregas/entrega_2/`](docs/entregas/entrega_2/)** — Carpeta de trabajo y entregables de la Entrega 2:
-  - [`HOJA_DE_RUTA_ENTREGA_2_BLUE_JOURNEY.md`](docs/entregas/entrega_2/HOJA_DE_RUTA_ENTREGA_2_BLUE_JOURNEY.md) — Diagnóstico de brechas, checklist completo en 5 fases, propuesta de división de tareas y decisiones abiertas.
+  - [`HOJA_DE_RUTA_ENTREGA_2_BLUE_JOURNEY.md`](docs/entregas/entrega_2/HOJA_DE_RUTA_ENTREGA_2_BLUE_JOURNEY.md) — Decisiones del equipo, qué está construido y qué falta para entregar.
+  - [`DISCREPANCIAS.md`](docs/entregas/entrega_2/DISCREPANCIAS.md) — Registro de las discrepancias que encontró la auditoría, con la decisión del equipo en cada una.
 
 ---
 
 ## Seguridad y control de versiones
 
 - Nunca guardar credenciales reales dentro de esta carpeta (`.env` ya está ignorado en [`.gitignore`](.gitignore); dejar fuera archivos locales como `Credenciales/`).
-- Si antes del cierre deciden no subir al remoto final los archivos de `docs/consignas_y_referencias/` o `docs/entregas/entrega_1/`, alcanza con agregarlos a `.gitignore` antes de empaquetar.

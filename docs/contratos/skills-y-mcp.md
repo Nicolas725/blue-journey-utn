@@ -52,7 +52,7 @@ Devuelve los candidatos de la consulta KAG de 1 o 2 saltos **para un solo álbum
 | `bridge_musician` | 2 | `[seleccionado, músico, disco intermedio, músico puente, candidato]` | qué dos músicos hacen el puente, y en qué discos |
 
 - **`detail`** es el camino en palabras, en español. Sin él, ni el modelo ni el Oyente tendrían el nombre del músico o la explicación documental: `evidence_path` solo lleva ids.
-- **`source_url`** es el de la relación en `documentary_relation`, y el del candidato en las demás.
+- **`source_url`** es el de la relación en `documentary_relation`, y el del candidato en las demás. En `same_style`, el enlace lleva al disco y no respalda el estilo: los estilos son una clasificación de Blue Journey ([§1](modelo-y-oyentes.md#fuentes-de-los-datos-del-catálogo-semilla)).
 - **La producción no cuenta.** Los créditos con `role = 'producer'` no forman caminos `shared_musician` ni `bridge_musician`: compartir productor no es una conexión musical. Alfred Lion produjo 8 discos de Blue Note y repetiría lo que ya dice `same_label`. Quien además toca en el disco sí cuenta.
 - **2 saltos.** Solo es `bridge_musician` si ninguno de los dos músicos está en las dos puntas: si lo está, ese vínculo ya es de 1 salto.
 - **Orden:** por `hop` y, dentro de 1 salto, en el orden de la tabla: de la conexión más fuerte a la más débil. Después, por `album_id` y `evidence_path`.
