@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.types import ExceptionHandler
 
+from app.agent.catalog_names import is_name_control_enabled
 from app.agent.graph import open_agent
 from app.agent.hard_stops import hard_stops
 from app.agent.library_change import ProposalRejected
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Se leen en cada vuelta: acá, solo para que un valor inválido se note al arrancar y no en el primer pedido.
     hard_stops()
     configured_chain()
+    is_name_control_enabled()
     app.state.skill_router = create_skill_router()
     database_url = os.environ["DATABASE_URL_API"]
     async with create_pool(database_url) as pool, open_agent(database_url) as agent:

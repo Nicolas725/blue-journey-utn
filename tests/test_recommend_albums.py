@@ -22,7 +22,9 @@ INTENT = {
     "human_intent": "recomendame discos parecidos a este",
     "constraints": {"max_recommendations": 3},
 }
-EXPLANATION = "Coltrane tocó el saxo tenor en Kind of Blue y seis años después grabó este disco como líder."
+# Sin nombres, para que sirva con cualquier disco y cualquier selección.
+EXPLANATION = "Se conecta con lo que elegiste, y es un buen disco para seguir."
+ABOUT_COLTRANE = "Coltrane tocó el saxo tenor en Kind of Blue y seis años después grabó este disco como líder."
 
 
 def ask(api: TestClient, listener_id: str = "ariel", **change: Any) -> httpx.Response:
@@ -73,7 +75,7 @@ def test_the_model_picks_and_explains_and_the_code_attaches_the_evidence(
     api: TestClient, admin: psycopg.Connection, llm: LlmStub
 ) -> None:
     before = domain_data(admin)
-    llm.answers(picks("a-love-supreme-1965"))
+    llm.answers(picks("a-love-supreme-1965", explanation=ABOUT_COLTRANE))
 
     response = ask(api)
 
@@ -89,7 +91,7 @@ def test_the_model_picks_and_explains_and_the_code_attaches_the_evidence(
         "album_id": "a-love-supreme-1965",
         "title": "A Love Supreme",
         "artist": "John Coltrane",
-        "explanation": EXPLANATION,
+        "explanation": ABOUT_COLTRANE,
     }
     assert [(path["connection_type"], path["evidence_path"]) for path in evidence] == [
         ("documentary_relation", ["kind-of-blue-1959", "a-love-supreme-1965"]),
@@ -550,6 +552,160 @@ def test_the_limits_themselves_are_valid(api: TestClient, llm: LlmStub) -> None:
     llm.answers(picks("a-love-supreme-1965", "milestones-1958", "giant-steps-1960", explanation="a" * 400))
 
     assert len(ask(api).json()["recommendations"]) == 3
+    assert len(llm.requests) == 1
+
+
+# ---------- Control de nombres ----------
+
+
+@pytest.fixture
+def name_control(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NAME_CONTROL_ENABLED", "true")
+
+
+ON_BLUE_TRAIN = "Coltrane tocó en Kind of Blue y lideró Blue Train, donde también toca Cannonball Adderley."
+
+
+def test_the_name_control_is_off_unless_it_is_configured(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(picks("blue-train-1957", explanation=ON_BLUE_TRAIN))
+
+    [recommendation] = ask(api).json()["recommendations"]
+
+    assert recommendation["explanation"] == ON_BLUE_TRAIN
+    assert len(llm.requests) == 1
+
+
+@pytest.mark.usefixtures("name_control")
+def test_a_musician_the_direct_evidence_does_not_name_is_sent_back_and_can_be_corrected(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    # Cannonball toca en Kind of Blue, no en Blue Train. En la evidencia solo está en un camino de 2 saltos.
+    llm.answers(picks("blue-train-1957", explanation=ON_BLUE_TRAIN))
+    llm.answers(picks("blue-train-1957", explanation="Coltrane tocó en Kind of Blue y lideró Blue Train."))
+
+    body = ask(api).json()
+
+    assert [item["explanation"] for item in body["recommendations"]] == [
+        "Coltrane tocó en Kind of Blue y lideró Blue Train."
+    ]
+    [failed, delivered] = audit_after_skill(admin)
+    assert (failed[1], failed[4]["attempt"]) == ("VALIDATION_FAILED", 1)
+    assert 'recommendations.0.explanation names "Cannonball Adderley"' in failed[4]["error"]
+    assert "Coltrane" not in failed[4]["error"]
+    assert contexts_sent(llm)[1]["correction"]["error"] == failed[4]["error"]
+    assert delivered[1] == "RECOMMENDATIONS_DELIVERED"
+
+
+@pytest.mark.usefixtures("name_control")
+def test_after_two_explanations_with_a_name_that_is_not_supported_it_abstains(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    before = domain_data(admin)
+    # Milestones es de Columbia.
+    llm.answers(picks("milestones-1958", explanation="Milestones es un disco de Blue Note con Coltrane."))
+    llm.answers(picks("milestones-1958", explanation="Con Coltrane, y grabado para el sello Blue Note."))
+
+    body = ask(api).json()
+
+    assert (body["response_type"], body["reason"]) == ("abstention", "validation_failed")
+    assert len(llm.requests) == 2
+    *failures, abstention = audit_after_skill(admin)
+    assert [(row[1], row[4]["attempt"]) for row in failures] == [("VALIDATION_FAILED", 1), ("VALIDATION_FAILED", 2)]
+    for row in failures:
+        assert 'names "Blue Note"' in row[4]["error"]
+    assert abstention[1] == "ABSTENTION"
+    assert domain_data(admin) == before
+
+
+@pytest.mark.usefixtures("name_control")
+@pytest.mark.parametrize(
+    ("album_id", "explanation", "named"),
+    [
+        pytest.param("milestones-1958", "También toca Tyner.", "Tyner", id="a surname"),
+        pytest.param("milestones-1958", "También toca Jones.", "Jones", id="a surname nobody allowed has"),
+        pytest.param("milestones-1958", "También toca MCCÓY TYNER.", "McCoy Tyner", id="capitals and accents"),
+        pytest.param("milestones-1958", "Es del sello impulse.", "Impulse!", id="a label without its sign"),
+        pytest.param("milestones-1958", "Se parece a Moanin'.", "Moanin'", id="a title"),
+        pytest.param(
+            "milestones-1958",
+            "Se parece a Moanin' in the Moonlight.",
+            "Moanin' in the Moonlight",
+            id="a title that contains another",
+        ),
+        # Están en la ficha de Kind of Blue, pero la evidencia de A Love Supreme no los nombra.
+        pytest.param("a-love-supreme-1965", "Bill Evans los une.", "Bill Evans", id="a sideman of a selected one"),
+        pytest.param("a-love-supreme-1965", "Los dos son de Columbia.", "Columbia", id="the label of a selected one"),
+    ],
+)
+def test_the_error_says_which_name_is_not_supported(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, album_id: str, explanation: str, named: str
+) -> None:
+    llm.answers(picks(album_id, explanation=explanation))
+    llm.answers(picks(album_id))
+
+    assert ask(api).json()["response_type"] == "recommendations"
+
+    [failed, _] = audit_after_skill(admin)
+    assert failed[4]["error"].count(" names ") == 1
+    assert f"names {json.dumps(named)}," in failed[4]["error"]
+
+
+@pytest.mark.usefixtures("name_control")
+@pytest.mark.parametrize(
+    ("selected_id", "album_id", "explanation"),
+    [
+        # Comparten a Elvin Jones: alcanza con él, aunque haya otros tres Jones en el Catálogo semilla.
+        pytest.param("a-love-supreme-1965", "the-real-mccoy-1967", "Jones toca en los dos.", id="a shared surname"),
+        pytest.param(
+            "king-of-the-delta-blues-singers-1961",
+            "moanin-in-the-moonlight-1959",
+            "Moanin' in the Moonlight sigue el camino de King of the Delta Blues Singers.",
+            id="titles that contain another title or a surname",
+        ),
+        pytest.param(
+            "kind-of-blue-1959", "a-love-supreme-1965", "De Miles Davis a John Coltrane.", id="the main artists"
+        ),
+        pytest.param("kind-of-blue-1959", "milestones-1958", "Los dos son de COLUMBIA.", id="a label in the evidence"),
+    ],
+)
+def test_the_supported_names_are_delivered(
+    api: TestClient, llm: LlmStub, selected_id: str, album_id: str, explanation: str
+) -> None:
+    llm.answers(picks(album_id, explanation=explanation))
+
+    [recommendation] = ask(api, selected_ids=[selected_id]).json()["recommendations"]
+
+    assert recommendation["explanation"] == explanation
+    assert len(llm.requests) == 1
+
+
+@pytest.mark.usefixtures("name_control")
+def test_the_names_of_a_bridge_are_supported_when_nothing_closer_connects_the_albums(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub
+) -> None:
+    # Con estos en la Biblioteca personal entra Moanin', que solo se conecta con Kind of Blue a 2 saltos.
+    add_to_library(admin, "ariel", "milestones-1958", "giant-steps-1960", "mingus-ah-um-1959", "maiden-voyage-1965",
+                   "speak-no-evil-1966")
+    bridge = "Paul Chambers tocó en Kind of Blue y en Blue Train, y Lee Morgan, en Blue Train y en Moanin'."
+    llm.answers(picks("moanin-1958", explanation=bridge))
+
+    [recommendation] = ask(api).json()["recommendations"]
+
+    assert recommendation["explanation"] == bridge
+    assert len(llm.requests) == 1
+
+
+@pytest.mark.usefixtures("name_control")
+def test_a_bridge_supports_its_names_even_if_another_selected_album_connects_directly(
+    api: TestClient, llm: LlmStub
+) -> None:
+    # Moanin' comparte estilo con Milestones, y con A Love Supreme solo se conecta por un puente.
+    both = "Es hard bop como Milestones. Lee Morgan toca ahí, y en Blue Train con Coltrane, el de A Love Supreme."
+    llm.answers(picks("moanin-1958", explanation=both))
+
+    [recommendation] = ask(api, selected_ids=["milestones-1958", "a-love-supreme-1965"]).json()["recommendations"]
+
+    assert recommendation["explanation"] == both
     assert len(llm.requests) == 1
 
 
