@@ -1,5 +1,7 @@
 # Investigación: FastMCP en Python — Resources por id, Tools tipadas y pausa de aprobación
 
+> **Nota (24/12/2026):** esta investigación es del 10/12/2026 y se conserva como se escribió. Algunas de sus recomendaciones no se siguieron. Lo vigente está en los [ADR](../adr/) y los [contratos](../contratos.md).
+
 > Identificadores actualizados al inglés según [contratos (§1)](../contratos/modelo-y-oyentes.md#1-mapeo-dominio--código).
 
 > Responde el punto **A** de la Hoja de Ruta (sección 5) y sirve de insumo para el punto **F** (arquitectura de procesos).

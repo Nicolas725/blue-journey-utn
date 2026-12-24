@@ -1,5 +1,7 @@
 # Proveedores LLM compatibles con OpenAI: gratis o baratos, con tools
 
+> **Nota (24/12/2026):** esta investigación es del 10/12/2026 y se conserva como se escribió. Algunas de sus recomendaciones no se siguieron. Lo vigente está en los [ADR](../adr/) y los [contratos](../contratos.md).
+
 > **Pregunta (ticket B de la hoja de ruta):** ¿qué proveedores compatibles con OpenAI podemos usar gratis o muy barato (Groq, OpenRouter, Hugging Face, Ollama en CPU y otros), con qué modelos que llamen tools de forma confiable, con qué `base_url`, autenticación, límites y comportamiento ante rate limit? ¿Qué SLM corre bien en CPU con tools? ¿Cómo simulamos un `429` en la demo?
 >
 > **Fecha de consulta de todas las fuentes:** 2026-12-10. Precios, límites y catálogos cambian seguido: antes de la entrega, volver a mirar las páginas de "Fuentes". Lo que no se pudo confirmar está marcado con **(no verificado)**.
