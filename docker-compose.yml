@@ -100,12 +100,12 @@ services:
   tests:
     <<: *backend
     profiles: [test]
-    command: pytest -p no:cacheprovider
+    command: pytest -p no:cacheprovider -n auto
     environment:
       DATABASE_URL_ADMIN: postgresql://bj_admin:${BJ_ADMIN_PASSWORD:-bj_admin}@db:5432/blue_journey_test
       DATABASE_URL_MCP: postgresql://bj_mcp:${BJ_MCP_PASSWORD:-bj_mcp}@db:5432/blue_journey_test
       DATABASE_URL_API: postgresql://bj_api:${BJ_API_PASSWORD:-bj_api}@db:5432/blue_journey_test
-      # El MCP que levanta la suite (fixture `mcp_url`).
+      # Cada worker de pytest-xdist sobrescribe MCP_URL con su puerto libre (fixture `mcp_url`).
       MCP_URL: http://127.0.0.1:8001
 
 volumes:

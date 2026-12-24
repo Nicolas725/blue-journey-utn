@@ -22,8 +22,41 @@ from app.seed import seed
 from failing_mcp import FailingMcp
 from llm_stub import LlmStub, running_llm_stub
 
-ADMIN_URL = os.environ["DATABASE_URL_ADMIN"]
+
+def _configure_worker_database() -> str:
+    """Si corre bajo `pytest-xdist`, aísla una base `_test` propia para este worker."""
+    admin_url = os.environ["DATABASE_URL_ADMIN"]
+    base_name = conninfo_to_dict(admin_url)["dbname"]
+    assert base_name.endswith("_test"), f"La suite borra su base: {base_name!r} no es una base de pruebas"
+    worker_id = os.environ.get("PYTEST_XDIST_WORKER", "master")
+    if worker_id == "master":
+        return admin_url
+    worker_name = f"{base_name.removesuffix('_test')}_{worker_id}_test"
+    for variable in ("DATABASE_URL_ADMIN", "DATABASE_URL_MCP", "DATABASE_URL_API"):
+        os.environ[variable] = make_conninfo(os.environ[variable], dbname=worker_name)
+    return os.environ["DATABASE_URL_ADMIN"]
+
+
+ADMIN_URL = _configure_worker_database()
 INIT_DIR = Path(__file__).parent.parent / "db" / "init"
+# Cada worker abre hasta ~17 conexiones (mcp + disabled_mcp + api + langgraph + admin);
+# con el `max_connections=100` por defecto de PostgreSQL, 4 workers dejan margen incluso si la stack está arriba.
+MAX_AUTO_WORKERS = 4
+
+
+def pytest_xdist_auto_num_workers(config: pytest.Config) -> int:
+    return min(os.cpu_count() or 1, MAX_AUTO_WORKERS)
+# En orden que respeta las claves foráneas; sin permisos para `bj_api` ni `bj_mcp`.
+SEEDED_TABLES = (
+    "albums",
+    "musicians",
+    "styles",
+    "album_musicians",
+    "album_styles",
+    "album_relations",
+    "listeners",
+    "personal_library",
+)
 
 # Para que un `assert` que falla en esos módulos muestre los valores, como en un test.
 pytest.register_assert_rewrite("library_change", "database_rows")
@@ -31,7 +64,7 @@ pytest.register_assert_rewrite("library_change", "database_rows")
 
 @pytest.fixture(scope="session", autouse=True)
 def test_database() -> None:
-    """Crea la base de pruebas con los mismos .sql que usa el contenedor `db`."""
+    """Crea la base de pruebas con los mismos .sql que usa el contenedor `db` y guarda el estado del seed."""
     name = conninfo_to_dict(ADMIN_URL)["dbname"]
     assert name.endswith("_test"), f"La suite borra su base: {name!r} no es una base de pruebas"
 
@@ -41,11 +74,20 @@ def test_database() -> None:
     with psycopg.connect(ADMIN_URL) as database:
         for script in sorted(INIT_DIR.glob("*.sql")):
             database.execute(script.read_text(encoding="utf-8"))
+    seed(ADMIN_URL)
+    with psycopg.connect(ADMIN_URL) as database:
+        database.execute("CREATE SCHEMA seed_snapshot")
+        for table in SEEDED_TABLES:
+            database.execute(
+                sql.SQL("CREATE TABLE seed_snapshot.{} AS TABLE public.{}").format(
+                    sql.Identifier(table), sql.Identifier(table)
+                )
+            )
 
 
 @pytest.fixture(autouse=True)
 def seeded_database(test_database: None) -> None:
-    """Cada test arranca con el estado exacto que deja el seed."""
+    """Cada test arranca con el estado exacto que deja el seed, restaurado desde `seed_snapshot`."""
     with psycopg.connect(ADMIN_URL) as database:
         tables = database.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
         database.execute(
@@ -53,7 +95,20 @@ def seeded_database(test_database: None) -> None:
                 sql.SQL(", ").join(sql.Identifier(name) for (name,) in tables)
             )
         )
-    seed(ADMIN_URL)
+        for table in SEEDED_TABLES:
+            database.execute(
+                sql.SQL("INSERT INTO public.{} SELECT * FROM seed_snapshot.{}").format(
+                    sql.Identifier(table), sql.Identifier(table)
+                )
+            )
+        # Los INSERT explícitos no avanzan el SERIAL de `album_relations`.
+        database.execute(
+            "SELECT setval("
+            " pg_get_serial_sequence('public.album_relations', 'id'),"
+            " COALESCE((SELECT MAX(id) FROM public.album_relations), 1),"
+            " EXISTS (SELECT 1 FROM public.album_relations)"
+            ")"
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -80,26 +135,39 @@ def admin(test_database: None) -> Iterator[psycopg.Connection]:
         yield connection
 
 
+def free_port() -> int:
+    """Reserva un puerto efímero libre en loopback."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
 @pytest.fixture(scope="session")
 def mcp_url(test_database: None) -> Iterator[str]:
     """Levanta el servidor MCP real, en su propio proceso y conectado a la base de pruebas."""
-    with mcp_process(port=8001, enabled="true") as url:
-        yield url
+    previous = os.environ.get("MCP_URL")
+    with mcp_process(port=free_port(), enabled="true") as url:
+        os.environ["MCP_URL"] = url
+        try:
+            yield url
+        finally:
+            if previous is None:
+                os.environ.pop("MCP_URL", None)
+            else:
+                os.environ["MCP_URL"] = previous
 
 
 @pytest.fixture(scope="session")
 def disabled_mcp_url(test_database: None) -> Iterator[str]:
     """Otro servidor MCP real, vivo pero apagado con `MCP_ENABLED=false`."""
-    with mcp_process(port=8002, enabled="false") as url:
+    with mcp_process(port=free_port(), enabled="false") as url:
         yield url
 
 
 @pytest.fixture
 def stopped_mcp_url() -> str:
     """Nadie escucha ahí, como cuando se detiene el contenedor `mcp`."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return f"http://127.0.0.1:{probe.getsockname()[1]}"
+    return f"http://127.0.0.1:{free_port()}"
 
 
 @pytest.fixture

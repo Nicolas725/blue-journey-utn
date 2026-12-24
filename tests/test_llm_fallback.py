@@ -4,24 +4,24 @@ import asyncio
 import json
 import logging
 import os
-import subprocess
-import sys
+import socket
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from functools import partial
+from threading import Thread
 from typing import Any
 
 import httpx
 import psycopg
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 import database_rows
 from app.api import turn
 from app.api.main import app
-from conftest import wait_until_it_answers
 from database_rows import domain_data
 from llm_stub import LlmStub, running_llm_stub
 
@@ -480,18 +480,37 @@ def test_the_rate_limit_mock_answers_like_a_provider_without_quota(
 
 @contextmanager
 def demo_server(**environment: str) -> Iterator[httpx.Client]:
-    """La API en su propio proceso y en el puerto 8000, el único donde los mocks se pueden llamar a sí mismos."""
-    process = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app.api.main:app", "--port", "8000"],
-        env={**os.environ, "DEMO_MODE": "1", **environment},
-    )
-    try:
-        wait_until_it_answers("http://127.0.0.1:8000", process)
-        with httpx.Client(base_url="http://127.0.0.1:8000", timeout=30) as client:
-            yield client
-    finally:
-        process.terminate()
-        process.wait(timeout=10)
+    """La API real con uvicorn en un puerto libre y en un hilo propio, para evitar el arranque de otro intérprete."""
+    with socket.create_server(("127.0.0.1", 0)) as sock:
+        port = sock.getsockname()[1]
+        base_url = f"http://127.0.0.1:{port}"
+        overrides = {
+            "DEMO_MODE": "1",
+            "MOCK429_BASE_URL": f"{base_url}/mock-llm/v1",
+            "MOCKSLOW_BASE_URL": f"{base_url}/mock-slow/v1",
+            **environment,
+        }
+        previous = {key: os.environ.get(key) for key in overrides}
+        os.environ.update(overrides)
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+        thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 15
+            while not server.started:
+                assert thread.is_alive(), "El servidor demo terminó antes de responder"
+                assert time.monotonic() < deadline, "El servidor demo no respondió en 15 s"
+                time.sleep(0.01)
+            with httpx.Client(base_url=base_url, timeout=30) as client:
+                yield client
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
 
 def test_demo_an_exhausted_provider_is_replaced(admin: psycopg.Connection, llm: LlmStub) -> None:
