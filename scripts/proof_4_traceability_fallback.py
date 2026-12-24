@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from app.agent.providers import PROVIDERS
 from app.contracts.proposals import ApprovalRequest
 from export_audit_trace import AUDIT_TRACE, export_audit_trace
 from proof_kit import EVIDENCE_DIR, LISTENER, ROOT, Proof, StackError, run_proof
@@ -40,7 +41,9 @@ APPROVED_CHANGE = ["INTENT_RECEIVED", "SKILL_LOADED", "HITL_PROPOSAL_CREATED", "
 
 
 def traceability_and_fallback(proof: Proof) -> None:
-    check_rotation(proof)
+    check_provider_keys(proof)
+    check_fallback_to_groq(proof)
+    check_fallback_to_openrouter(proof)
     check_exhausted_chain(proof)
     check_time_limit(proof)
     proof.restore()
@@ -51,33 +54,69 @@ def traceability_and_fallback(proof: Proof) -> None:
 # ---------- Proveedores LLM que fallan ----------
 
 
-def check_rotation(proof: Proof) -> None:
+def check_provider_keys(proof: Proof) -> None:
+    environment = proof.stack.environment()
+    for variable, provider in (("GROQ_API_KEY", "Groq"), ("OPENROUTER_API_KEY", "OpenRouter")):
+        if not environment.get(variable):
+            raise StackError(f"Falta `{variable}` en `.env`: esta prueba necesita que conteste el {provider} real.")
+
+
+def check_fallback_to_groq(proof: Proof) -> None:
     proof.section("1. Un proveedor responde `429`: el agente sigue con el siguiente")
-    if not proof.stack.environment().get("GROQ_API_KEY"):
-        raise StackError("Falta `GROQ_API_KEY` en `.env`: la rotación de `mock429` a `groq` usa el proveedor real.")
+    proof.note("El `429` es simulado: lo contesta `mock429`, un proveedor de prueba. Quien sigue es el Groq real.")
     proof.recreate("api", DEMO_MODE="1", FALLBACK_CHAIN="mock429,groq,openrouter,huggingface,ollama")
     proof.wait_for_llm_quota()
+    check_rotation(proof, "mock429", "groq")
+
+
+def check_fallback_to_openrouter(proof: Proof) -> None:
+    proof.section("2. Groq responde `429`: contesta OpenRouter, el segundo proveedor real")
+    proof.note(
+        "El `429` de Groq es simulado: con `GROQ_BASE_URL`, el proveedor `groq` llama al mismo endpoint de prueba que "
+        "`mock429`. Así no se gasta su cuota. OpenRouter es el servicio real."
+    )
+    simulated = PROVIDERS["mock429"].default_base_url
+    proof.recreate("api", DEMO_MODE="1", FALLBACK_CHAIN="groq,openrouter", GROQ_BASE_URL=simulated)
+    check_rotation(proof, "groq", "openrouter")
+
+
+def check_rotation(proof: Proof, failed: str, following: str) -> None:
     answer = proof.request("POST", "/cowork/intent", RECOMMEND.model_dump())
     proof.check_equal("El pedido de Recomendación responde `200`", answer.status_code, 200)
     proof.check_equal("La respuesta trae Recomendaciones", answer.json()["response_type"], "recommendations")
 
     trail = proof.audit_trail(answer.json()["trace_id"])
-    # Si el modelo tuvo que corregir su respuesta, la segunda llamada también empieza por `mock429`.
-    rotations = [row["detail"] for row in trail if row["stage"] == "LLM_FALLBACK"]
-    expected = {"failed_provider": "mock429", "next_provider": "groq", "cause": "rate_limit", "status": 429}
+    # Si el modelo tuvo que corregir su respuesta, hay dos llamadas: la segunda también empieza por el que falla.
+    rotations = details(trail, "LLM_FALLBACK")
+    expected = {"failed_provider": failed, "next_provider": following, "cause": "rate_limit", "status": 429}
     proof.check("Quedó registrada la rotación (`LLM_FALLBACK`)", bool(rotations))
     proof.check(
-        "Se rotó de `mock429` a `groq`, y contestó `groq`",
+        f"Se rotó de `{failed}` a `{following}`",
         all(rotation == expected for rotation in rotations),
         f"Las rotaciones fueron `{rotations}`.",
+    )
+    answers = details(trail, "LLM_ANSWERED")
+    proof.check(
+        f"Contestó `{following}` (`LLM_ANSWERED`)",
+        bool(answers) and all(answer["provider"] == following for answer in answers),
+        f"Las respuestas fueron `{answers}`.",
+    )
+    proof.check(
+        "La auditoría dice con qué modelo y cuántos tokens de entrada y de salida usó",
+        all(answer["model"] and answer["input_tokens"] and answer["output_tokens"] for answer in answers),
+        f"Las respuestas fueron `{answers}`.",
     )
     proof.check_equal(
         "Las Recomendaciones se entregaron bajo el mismo `trace_id`", trail[-1]["stage"], "RECOMMENDATIONS_DELIVERED"
     )
 
 
+def details(trail: list[dict[str, Any]], stage: str) -> list[dict[str, Any]]:
+    return [row["detail"] for row in trail if row["stage"] == stage]
+
+
 def check_exhausted_chain(proof: Proof) -> None:
-    proof.section("2. No queda ningún proveedor: `503 llm_unavailable`")
+    proof.section("3. No queda ningún proveedor: `503 llm_unavailable`")
     proof.recreate("api", DEMO_MODE="1", FALLBACK_CHAIN="mock429")
     answer = proof.request("POST", "/cowork/intent", RECOMMEND.model_dump())
     proof.check_error("El pedido se corta sin inventar una respuesta", answer, 503, "llm_unavailable")
@@ -94,7 +133,7 @@ def check_exhausted_chain(proof: Proof) -> None:
 
 
 def check_time_limit(proof: Proof) -> None:
-    proof.section("3. El proveedor no contesta a tiempo: `503 time_limit`")
+    proof.section("4. El proveedor no contesta a tiempo: `503 time_limit`")
     proof.recreate("api", DEMO_MODE="1", FALLBACK_CHAIN="mockslow", TURN_TIMEOUT_SECONDS="2")
     answer = proof.request("POST", "/cowork/intent", RECOMMEND.model_dump())
     proof.check_error("La vuelta se corta al llegar al límite", answer, 503, "time_limit")
@@ -113,7 +152,7 @@ def check_last_event(proof: Proof, trace_id: str, stage: str, detail: dict[str, 
 
 
 def check_end_to_end_trace(proof: Proof) -> None:
-    proof.section("4. Del pedido al cambio aplicado, con un solo `trace_id`")
+    proof.section("5. Del pedido al cambio aplicado, con un solo `trace_id`")
     proof.wait_for_llm_quota()
     answer = proof.request("POST", "/cowork/intent", ADD.model_dump())
     proof.check_equal("El pedido de agregar responde `200`", answer.status_code, 200)
@@ -172,7 +211,7 @@ def stages(rows: list[dict[str, Any]]) -> list[str]:
 
 
 def check_no_exposed_keys(proof: Proof) -> None:
-    proof.section("5. No hay claves expuestas")
+    proof.section("6. No hay claves expuestas")
     versioned = versioned_files(".env", "Credenciales")
     proof.check("`.env` y `Credenciales/` no están versionados", not versioned, listed(versioned))
     for path in (".env", "Credenciales/"):

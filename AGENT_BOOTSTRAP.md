@@ -43,7 +43,7 @@ The router is deterministic: `current_view` decides which skills are eligible an
 
 Prerequisites: Docker Desktop (running), [`uv`](https://docs.astral.sh/uv/), Node.js 22.13+. The commands are the same in PowerShell, Git Bash, Linux and macOS. Run them from the repo root unless stated otherwise.
 
-1. `cp .env.example .env` and ask the user to fill in at least one LLM provider key (`GROQ_API_KEY` is the main one). Never fill it in yourself with a key you found elsewhere.
+1. `cp .env.example .env` and ask the user to fill in at least one LLM provider key (`GROQ_API_KEY` is the main one). Running the proofs needs both `GROQ_API_KEY` and `OPENROUTER_API_KEY`. Never fill it in yourself with a key you found elsewhere.
 2. `docker compose up -d --wait` starts `db`, `mcp` and `api`, and returns once they are healthy.
 3. `docker compose exec api uv run python -m app.seed` loads the Seed Catalog and the 4 listeners. It is idempotent, and never changes the personal library of a listener that already exists.
 4. In `frontend/`, run `npm install` and then `npm run dev`. It keeps running in that terminal. Open `http://localhost:5173`.
@@ -57,12 +57,12 @@ On Windows, keep `WATCHFILES_FORCE_POLLING=true` (the default) for `--reload`. D
 - Backend suite: `docker compose run --rm --build tests` (real PostgreSQL and MCP, on its own `blue_journey_test` database).
 - Frontend suite: `npm test` in `frontend/`, after `npm install`.
 
-The proofs need the stack up, the seed loaded and a real `GROQ_API_KEY` in `.env`; the webapp can be closed. Each proof is a self-contained script that resets listener `ariel`'s state, calls the API, verifies PostgreSQL via `docker compose exec -T db psql` (no native PostgreSQL driver) and writes its Markdown evidence to `docs/pruebas/` (full spec in [`docs/contratos/webapp-y-pruebas.md`](docs/contratos/webapp-y-pruebas.md#13-escenarios-de-prueba-y-evidencia)):
+The proofs need the stack up, the seed loaded and two real keys in `.env`, `GROQ_API_KEY` and `OPENROUTER_API_KEY`; the webapp can be closed. Each proof is a self-contained script that resets listener `ariel`'s state, calls the API, verifies PostgreSQL via `docker compose exec -T db psql` (no native PostgreSQL driver) and writes its Markdown evidence to `docs/pruebas/` (full spec in [`docs/contratos/webapp-y-pruebas.md`](docs/contratos/webapp-y-pruebas.md#13-escenarios-de-prueba-y-evidencia)):
 
 - `uv run python scripts/proof_1_zero_blind_buttons.py`: no blind buttons, `docker compose stop mcp` and `MCP_ENABLED=false` answer `503 mcp_disabled`.
 - `uv run python scripts/proof_2_contextual_skills.py`: contextual selection, all 3 skills on demand, filtered MCP Resources and `no_skill` (`none` / `ambiguous`).
 - `uv run python scripts/proof_3_hitl_diff_patch.py`: two-phase HITL (add approved, add cancelled, remove approved) with exact diff, JSON Patch and `403`/`409` guardrails.
-- `uv run python scripts/proof_4_traceability_fallback.py`: `mock429` failover, `503 llm_unavailable`, `503 time_limit`, end-to-end `audit_trace.jsonl` and anti-leak check.
+- `uv run python scripts/proof_4_traceability_fallback.py`: `mock429` → `groq` failover, `groq` → `openrouter` failover (simulated `429` from Groq, real answer from OpenRouter), `503 llm_unavailable`, `503 time_limit`, end-to-end `audit_trace.jsonl` and anti-leak check.
 - `uv run python scripts/export_audit_trace.py`: exports `audit_log` to `docs/pruebas/audit_trace.jsonl`.
 - `uv run python scripts/run_all_proofs.py`: deletes the previous evidence, runs all 4 proof scripts in order, stops at the first failure and exits `0` only if all 4 are `APROBADA`. It takes about 10 minutes, because it waits for the free LLM quota before each turn (`PROOF_LLM_PAUSE_SECONDS`).
 
