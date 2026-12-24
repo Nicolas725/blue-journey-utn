@@ -30,7 +30,7 @@ def test_passes_when_every_compose_variable_is_declared_or_excepted(tmp_path: Pa
         "    environment:\n"
         "      API_PORT: ${API_PORT:-8000}\n"
         "      EXPORTED_VAR: ${EXPORTED_VAR:-ok}\n"
-        "      MCP_ENABLED: ${MCP_ENABLED:-true}\n",
+        "      GROQ_BASE_URL: ${GROQ_BASE_URL:-}\n",
         encoding="utf-8",
     )
     env_example.write_text("API_PORT=\nexport EXPORTED_VAR=valor\n", encoding="utf-8")
@@ -112,16 +112,13 @@ def test_real_repository_files_pass() -> None:
     assert result.returncode == 0, result.stderr + result.stdout
 
 
-def test_initial_exceptions_are_documented_with_reasons_and_mcp_enabled_references_d20_and_60() -> None:
-    expected = {
-        "MCP_ENABLED",
-        "COMPOSE_PROJECT_NAME",
-        "GROQ_BASE_URL",
-        "OPENROUTER_BASE_URL",
-        "HF_BASE_URL",
-    }
-    assert set(EXCEPTIONS) == expected
+def test_env_example_declares_mcp_enabled_with_its_default_value() -> None:
+    env_example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
+
+    assert "MCP_ENABLED=true" in env_example.splitlines()
+
+
+def test_only_the_documented_exceptions_remain_and_each_has_a_reason() -> None:
+    assert set(EXCEPTIONS) == {"COMPOSE_PROJECT_NAME", "GROQ_BASE_URL", "OPENROUTER_BASE_URL", "HF_BASE_URL"}
     for name, reason in EXCEPTIONS.items():
         assert isinstance(reason, str) and reason.strip(), f"{name} no tiene motivo documentado"
-    assert "D-20" in EXCEPTIONS["MCP_ENABLED"]
-    assert "#60" in EXCEPTIONS["MCP_ENABLED"]
