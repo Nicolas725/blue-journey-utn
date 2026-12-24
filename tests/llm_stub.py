@@ -19,9 +19,13 @@ class LlmStub(ThreadingHTTPServer):
         self.authorizations: list[str | None] = []
         self._responses: list[tuple[int, dict[str, Any] | str, float]] = []
 
-    def answers(self, output: Any, *, after_seconds: float = 0) -> None:
-        """La próxima respuesta del modelo. Un `str` viaja tal cual; cualquier otra cosa, como JSON."""
+    def answers(self, output: Any, *, tokens: tuple[int, int] | None = (1, 1), after_seconds: float = 0) -> None:
+        """La próxima respuesta del modelo. Un `str` viaja tal cual; cualquier otra cosa, como JSON.
+
+        `tokens` son los de entrada y los de salida, o `None` si el proveedor no los informa.
+        """
         content = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
+        usage = tokens and {"prompt_tokens": tokens[0], "completion_tokens": tokens[1], "total_tokens": sum(tokens)}
         self.responds(
             200,
             {
@@ -32,7 +36,7 @@ class LlmStub(ThreadingHTTPServer):
                 "choices": [
                     {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}
                 ],
-                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                "usage": usage,
             },
             after_seconds=after_seconds,
         )

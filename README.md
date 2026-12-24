@@ -14,7 +14,7 @@ Repositorio de trabajo del equipo **Blue Journey** para la **Entrega 2 ("Co-Work
 
 Hace falta Docker Desktop (abierto), [`uv`](https://docs.astral.sh/uv/) y Node.js 22.13 o superior. Los comandos son los mismos en PowerShell, Git Bash, Linux y macOS, y salvo aclaración se corren desde la raíz del repo.
 
-1. **Clave del proveedor LLM.** Copiá el ejemplo y completá `GROQ_API_KEY` en `.env` ([se crea gratis en Groq](https://console.groq.com/keys)). `.env` nunca se versiona.
+1. **Clave del proveedor LLM.** Copiá el ejemplo y completá `GROQ_API_KEY` en `.env` ([se crea gratis en Groq](https://console.groq.com/keys)). Para correr las pruebas hace falta también `OPENROUTER_API_KEY` ([se crea en OpenRouter](https://openrouter.ai/settings/keys)): es el proveedor que contesta si Groq falla. `.env` nunca se versiona.
 
    ```bash
    cp .env.example .env
@@ -58,7 +58,7 @@ La suite de backend crea de cero su propia base (`blue_journey_test`) y levanta 
 
 ## Pruebas del Filtro Gandalf
 
-Con los servicios levantados, el seed cargado y una `GROQ_API_KEY` real en `.env`, desde la raíz del repo:
+Con los servicios levantados, el seed cargado y las dos claves reales en `.env` (`GROQ_API_KEY` y `OPENROUTER_API_KEY`), desde la raíz del repo:
 
 ```bash
 uv run python scripts/run_all_proofs.py
@@ -76,7 +76,7 @@ Corre las 4 pruebas contra los servicios y el proveedor LLM reales, corta en la 
 - **Qué modifican:** reinician la Biblioteca personal y las Propuestas del Oyente `ariel`, detienen y recrean `mcp` y `api` por un rato, y los dejan como estaban, también si fallan o las cortás con Ctrl+C. No tocan a los otros Oyentes ni `.env`.
 - **La evidencia se reescribe en cada corrida.** La versionada es de una corrida completa. Para descartar la tuya: `git restore docs/pruebas`.
 - **Una sola prueba:** `uv run python scripts/proof_1_zero_blind_buttons.py`. La auditoría completa también se exporta aparte, a `docs/pruebas/audit_trace.jsonl`: `uv run python scripts/export_audit_trace.py`.
-- **Una `FALLIDA` puede no ser un error de Blue Journey:** el modelo puede abstenerse o el proveedor quedarse sin cuota diaria. El reporte dice qué verificación falló. Volvé a correr las 4.
+- **Una `FALLIDA` puede no ser un error de Blue Journey:** el modelo puede abstenerse o un proveedor quedarse sin cuota. Los modelos gratuitos de OpenRouter además pueden responder `429` por un rato cuando están saturados. El reporte dice qué verificación falló. Volvé a correr las 4.
 
 ---
 

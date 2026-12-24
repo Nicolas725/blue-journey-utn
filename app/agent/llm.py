@@ -4,11 +4,12 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
-from openai.types.shared_params import ResponseFormatJSONObject, ResponseFormatJSONSchema
+from openai.types.shared_params import ResponseFormatJSONSchema
 
 from app.agent.hard_stops import HardStops, hard_stops
 from app.agent.providers import Provider, configured_chain
@@ -16,7 +17,7 @@ from app.contracts.agent_output import AgentOutput
 
 logger = logging.getLogger(__name__)
 
-Cause = Literal["rate_limit", "timeout", "connection", "server_error", "error_in_body", "configuration"]
+Cause = Literal["rate_limit", "timeout", "connection", "server_error", "error_in_body", "no_credit", "configuration"]
 # `Turn.record`, con la skill ya puesta.
 Record = Callable[..., Awaitable[None]]
 
@@ -34,12 +35,21 @@ class ProviderFailed(Exception):
         self.status = status
 
 
+@dataclass(frozen=True)
+class Answer:
+    content: str
+    # `None`: el proveedor no los informó.
+    input_tokens: int | None
+    output_tokens: int | None
+
+
 async def ask_llm(
     system: str, user: str, *, temperature: float, output_model: type[AgentOutput], record: Record
 ) -> str:
     """Hace una sola llamada y devuelve el JSON tal como lo escribió el modelo: quien llama lo valida.
 
-    Si un proveedor falla, pasa enseguida al siguiente y lo registra. Rotar no cuenta como otra llamada.
+    Si un proveedor falla, pasa enseguida al siguiente. Rotar no cuenta como otra llamada. Registra cada rotación y
+    quién contestó.
     """
     chain = configured_chain()
     # Alcanza con una clave: el que no la tiene no participa, y no es una falla.
@@ -51,13 +61,16 @@ async def ask_llm(
     attempts: list[dict[str, Any]] = []
     for provider, following in zip(ready, [*ready[1:], None], strict=False):
         try:
-            return await call_provider(provider, messages, temperature, output_model, hard_stops())
+            answer = await call_provider(provider, messages, temperature, output_model, hard_stops())
         except ProviderFailed as failure:
             attempts.append({"provider": provider.name, "cause": failure.cause, "status": failure.status})
             if failure.cause == "configuration":
                 # Con otro proveedor el error quedaría tapado, y se repetiría en cada vuelta.
                 logger.error("Revisá la configuración de %s: contestó HTTP %s", provider.name, failure.status)
                 break
+            if failure.cause == "no_credit":
+                # Rota como una cuota agotada, pero alguien tiene que cargar saldo: por eso es un error.
+                logger.error("%s se quedó sin saldo: contestó HTTP %s", provider.name, failure.status)
             if following:
                 detail = {
                     "failed_provider": provider.name,
@@ -66,6 +79,15 @@ async def ask_llm(
                     "status": failure.status,
                 }
                 await record("LLM_FALLBACK", detail=detail)
+        else:
+            detail = {
+                "provider": provider.name,
+                "model": provider.model,
+                "input_tokens": answer.input_tokens,
+                "output_tokens": answer.output_tokens,
+            }
+            await record("LLM_ANSWERED", detail=detail)
+            return answer.content
     misconfigured = bool(attempts) and attempts[-1]["cause"] == "configuration"
     await record(
         "LLM_UNAVAILABLE",
@@ -84,7 +106,7 @@ async def call_provider(
     temperature: float,
     output_model: type[AgentOutput],
     limits: HardStops,
-) -> str:
+) -> Answer:
     try:
         # El límite va acá y no en el cliente: el del SDK cuenta cada lectura por separado, no la llamada entera.
         async with (
@@ -101,7 +123,7 @@ async def call_provider(
                 model=provider.model,
                 messages=messages,
                 temperature=temperature,
-                response_format=response_format(output_model, strict=provider.strict_schema),
+                response_format=response_format(output_model),
                 extra_body=extra_body,
             )
     except TimeoutError:
@@ -112,7 +134,7 @@ async def call_provider(
         raise ProviderFailed(cause_of(error.status_code), error.status_code) from None
     except json.JSONDecodeError:
         raise ProviderFailed("error_in_body", 200) from None
-    return content_of(completion, provider)
+    return answer_of(completion, provider)
 
 
 def cause_of(status: int) -> Cause:
@@ -120,30 +142,33 @@ def cause_of(status: int) -> Cause:
         return "rate_limit"
     if status == 408:
         return "timeout"
+    if status == 402:
+        return "no_credit"
     return "server_error" if status >= 500 else "configuration"
 
 
-def content_of(completion: ChatCompletion, provider: Provider) -> str:
-    """El texto de la respuesta. OpenRouter puede contestar `200` con un `error`, arriba de todo o en la opción."""
+def answer_of(completion: ChatCompletion, provider: Provider) -> Answer:
+    """La respuesta y sus tokens. OpenRouter puede contestar `200` con un `error`, arriba de todo o en la opción."""
     choices = getattr(completion, "choices", None)
     if not choices or getattr(completion, "error", None) or getattr(choices[0], "error", None):
         raise ProviderFailed("error_in_body", 200)
-    if completion.usage:
+    usage = completion.usage
+    if usage:
         logger.info(
             "Contestó %s: %s tokens de entrada, %s de salida, finish_reason=%s",
             provider.name,
-            completion.usage.prompt_tokens,
-            completion.usage.completion_tokens,
+            usage.prompt_tokens,
+            usage.completion_tokens,
             choices[0].finish_reason,
         )
-    return choices[0].message.content or ""
+    return Answer(
+        content=choices[0].message.content or "",
+        input_tokens=usage.prompt_tokens if usage else None,
+        output_tokens=usage.completion_tokens if usage else None,
+    )
 
 
-def response_format(
-    output_model: type[AgentOutput], *, strict: bool
-) -> ResponseFormatJSONObject | ResponseFormatJSONSchema:
-    if not strict:
-        return {"type": "json_object"}
+def response_format(output_model: type[AgentOutput]) -> ResponseFormatJSONSchema:
     return {
         "type": "json_schema",
         "json_schema": {"name": output_model.__name__, "strict": True, "schema": output_model.model_json_schema()},

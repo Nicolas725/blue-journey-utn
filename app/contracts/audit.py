@@ -9,6 +9,7 @@ AuditStage = Literal[
     "INTENT_RECEIVED",
     "ROUTER_NO_SKILL",
     "SKILL_LOADED",
+    "LLM_ANSWERED",
     "LLM_FALLBACK",
     "LLM_UNAVAILABLE",
     "VALIDATION_FAILED",

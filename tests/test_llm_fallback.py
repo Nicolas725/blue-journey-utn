@@ -46,17 +46,16 @@ def providers(monkeypatch: pytest.MonkeyPatch, llm: LlmStub) -> Iterator[dict[st
         yield running
 
 
-def ask(api: httpx.Client) -> httpx.Response:
-    return api.post(
-        "/cowork/intent",
-        headers={"X-Listener-Id": "ariel"},
-        json={
-            "selected_ids": ["kind-of-blue-1959"],
-            "current_view": "album_detail",
-            "human_intent": "recomendame discos parecidos a este",
-            "constraints": {"max_recommendations": 3},
-        },
-    )
+RECOMMEND = {
+    "selected_ids": ["kind-of-blue-1959"],
+    "current_view": "album_detail",
+    "human_intent": "recomendame discos parecidos a este",
+    "constraints": {"max_recommendations": 3},
+}
+
+
+def ask(api: httpx.Client, **change: Any) -> httpx.Response:
+    return api.post("/cowork/intent", headers={"X-Listener-Id": "ariel"}, json=RECOMMEND | change)
 
 
 PICK = {
@@ -66,6 +65,7 @@ PICK = {
 
 
 audit_after_skill = partial(database_rows.audit_after_skill, columns="stage, detail")
+full_audit_after_skill = partial(audit_after_skill, with_llm_answers=True)
 
 
 DELIVERED = ("RECOMMENDATIONS_DELIVERED", {"album_ids": ["a-love-supreme-1965"]})
@@ -179,9 +179,10 @@ def test_the_default_chain_ends_in_ollama_and_each_provider_gets_only_what_it_ac
             "reasoning_effort": "low",
         },
         "openrouter": {
-            "model": "google/gemma-4-31b-it:free",
-            "response_format": "json_object",
+            "model": "nvidia/nemotron-3.5-super-vl:free",
+            "response_format": "json_schema",
             "max_tokens": 1500,
+            "reasoning": {"enabled": False},
         },
         "huggingface": {
             "model": "openai/gpt-oss-20b:cheapest",
@@ -287,6 +288,82 @@ def test_the_candidate_limit_comes_from_the_environment(
     assert len(json.loads(llm.requests[0]["messages"][1]["content"])["candidates"]) == 2
 
 
+# ---------- Quién contestó ----------
+
+
+def answered(provider: str, model: str, input_tokens: int | None, output_tokens: int | None) -> tuple[str, Any]:
+    detail = {"provider": provider, "model": model, "input_tokens": input_tokens, "output_tokens": output_tokens}
+    return "LLM_ANSWERED", detail
+
+
+def test_the_audit_says_which_provider_answered_and_how_many_tokens_it_used(
+    api: TestClient, admin: psycopg.Connection, providers: dict[str, LlmStub]
+) -> None:
+    providers["groq"].responds(429, RATE_LIMIT)
+    providers["openrouter"].answers(PICK, tokens=(1830, 212))
+
+    trace_id = ask(api).json()["trace_id"]
+
+    assert full_audit_after_skill(admin) == [
+        (
+            "LLM_FALLBACK",
+            {"failed_provider": "groq", "next_provider": "openrouter", "cause": "rate_limit", "status": 429},
+        ),
+        answered("openrouter", "nvidia/nemotron-3.5-super-vl:free", 1830, 212),
+        DELIVERED,
+    ]
+    who = admin.execute("SELECT trace_id::text, listener_id, skill FROM audit_log WHERE stage = 'LLM_ANSWERED'")
+    assert who.fetchall() == [(trace_id, "ariel", "recommend_albums")]
+
+
+CHANGE = {"abstention": None, "human_summary": "Un cambio en tu Biblioteca personal."}
+
+
+@pytest.mark.parametrize(
+    ("skill", "request_change", "output"),
+    [
+        pytest.param("recommend_albums", {}, PICK, id="recommend"),
+        pytest.param(
+            "add_to_library",
+            {"selected_ids": ["a-love-supreme-1965"], "human_intent": "agregá este"},
+            CHANGE | {"album_ids": ["a-love-supreme-1965"]},
+            id="add",
+        ),
+        pytest.param(
+            "remove_from_library",
+            {"selected_ids": ["folk-singer-1964"], "human_intent": "quitá este"},
+            CHANGE | {"album_ids": ["folk-singer-1964"]},
+            id="remove",
+        ),
+    ],
+)
+def test_every_answer_is_audited_with_any_skill_and_also_in_the_correction(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, skill: str, request_change: dict[str, Any], output: Any
+) -> None:
+    llm.answers("esto no es JSON", tokens=(900, 40))
+    llm.answers(output, tokens=(1000, 120))
+
+    assert ask(api, **request_change).status_code == 200
+
+    [first, failed, second, _] = full_audit_after_skill(admin)
+    assert first == answered("groq", "openai/gpt-oss-20b", 900, 40)
+    assert failed[0] == "VALIDATION_FAILED"
+    assert second == answered("groq", "openai/gpt-oss-20b", 1000, 120)
+    skills = admin.execute("SELECT DISTINCT skill FROM audit_log WHERE stage = 'LLM_ANSWERED'").fetchall()
+    assert skills == [(skill,)]
+
+
+def test_an_answer_without_token_counts_is_audited_too(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    llm.answers(PICK, tokens=None)
+
+    assert ask(api).status_code == 200
+
+    assert full_audit_after_skill(admin) == [answered("groq", "openai/gpt-oss-120b", None, None), DELIVERED]
+
+
 # ---------- Sin proveedores ----------
 
 
@@ -323,7 +400,57 @@ def test_an_exhausted_chain_is_a_clear_error_that_changes_nothing(
     assert domain_data(admin) == before
 
 
-@pytest.mark.parametrize("status", [400, 401, 402])
+def errors(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.levelno == logging.ERROR]
+
+
+NO_CREDIT = {"error": {"message": "Insufficient credits: org_secreta", "code": 402}}
+
+
+def test_a_provider_without_credit_is_replaced_and_leaves_an_error_in_the_server_log(
+    api: TestClient, admin: psycopg.Connection, providers: dict[str, LlmStub], caplog: pytest.LogCaptureFixture
+) -> None:
+    providers["groq"].responds(402, NO_CREDIT)
+    providers["openrouter"].answers(PICK)
+
+    assert ask(api).status_code == 200
+
+    assert [len(stub.requests) for stub in providers.values()] == [1, 1, 0, 0]
+    assert audit_after_skill(admin) == [
+        (
+            "LLM_FALLBACK",
+            {"failed_provider": "groq", "next_provider": "openrouter", "cause": "no_credit", "status": 402},
+        ),
+        DELIVERED,
+    ]
+    assert errors(caplog) == ["groq se quedó sin saldo: contestó HTTP 402"]
+
+
+def test_without_credit_in_the_last_provider_the_chain_is_exhausted(
+    api: TestClient,
+    admin: psycopg.Connection,
+    llm: LlmStub,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    llm.responds(402, NO_CREDIT)
+
+    response = ask(api)
+
+    assert (response.status_code, response.json()["detail"]["reason"]) == (503, "llm_unavailable")
+    assert audit_after_skill(admin) == [
+        (
+            "LLM_UNAVAILABLE",
+            {
+                "reason": "chain_exhausted",
+                "attempts": [{"provider": "groq", "cause": "no_credit", "status": 402}],
+                "without_key": [],
+            },
+        )
+    ]
+    assert errors(caplog) == ["groq se quedó sin saldo: contestó HTTP 402"]
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 422])
 def test_a_configuration_error_is_recorded_and_does_not_rotate(
     api: TestClient,
     admin: psycopg.Connection,
@@ -350,8 +477,7 @@ def test_a_configuration_error_is_recorded_and_does_not_rotate(
             },
         )
     ]
-    [error] = [record.getMessage() for record in caplog.records if record.levelno == logging.ERROR]
-    assert error == f"Revisá la configuración de groq: contestó HTTP {status}"
+    assert errors(caplog) == [f"Revisá la configuración de groq: contestó HTTP {status}"]
     assert domain_data(admin) == before
 
 
@@ -423,8 +549,9 @@ def test_the_time_of_the_turn_is_shared_by_the_correction(
     api: TestClient, admin: psycopg.Connection, llm: LlmStub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TURN_TIMEOUT_SECONDS", "2")
-    llm.answers(INVENTED, after_seconds=1.2)
-    llm.answers(PICK, after_seconds=1.2)
+    # Ninguna pasa sola el límite; las dos juntas sí. La primera es corta, para que entre lo que se audita después.
+    llm.answers(INVENTED, after_seconds=0.5)
+    llm.answers(PICK, after_seconds=1.8)
 
     assert ask(api).json()["detail"]["reason"] == "time_limit"
     assert [stage for stage, _ in audit_after_skill(admin)] == ["VALIDATION_FAILED", "HARD_STOP"]

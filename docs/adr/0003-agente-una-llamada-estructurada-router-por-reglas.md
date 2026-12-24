@@ -33,7 +33,7 @@ La decisión no cambia: una llamada estructurada por vuelta, router por reglas y
 
 | Decía | Por qué se corrigió | Registro |
 |---|---|---|
-| «Con salida estructurada, la vuelta se comporta igual con cualquier proveedor que la atienda, así que la rotación de la Prueba 4 no pone en riesgo la demo.» | Lo igual con todos es el formato pedido y el validador. OpenRouter, con su modelo `:free` por defecto, no garantiza un schema. | D-14 |
+| «Con salida estructurada, la vuelta se comporta igual con cualquier proveedor que la atienda, así que la rotación de la Prueba 4 no pone en riesgo la demo.» | Lo igual con todos es el formato pedido y el validador. Que el modelo lo respete depende de cada uno (abajo). | D-14 |
 | «Como la evidencia ya viene acotada por el KAG […], validarla en código alcanza.» | El código garantiza los discos, la evidencia y los enlaces, no lo que afirma el texto de la explicación. | D-08 |
 | «La consigna acepta las dos variantes.» | Quien acepta reglas o un SLM es la guía. La consigna nombra un SLM. | D-24 |
 | Los Hard Stops quedan «registrados en la auditoría cuando se activan». | No todos dejan un evento (abajo). | D-26 |
@@ -61,4 +61,12 @@ La decisión no cambia: una llamada estructurada por vuelta, router por reglas y
   | 8 candidatos | ningún evento propio |
 
 - **Worst-Case Tokens (D-27).** Con la corrección incluida es `(P + S) + (P + R + E + S)`: P es el pedido, S la respuesta (hasta 1.500), R la respuesta rechazada y E el texto del error. Es una estimación. P se acota con un test que limita el pedido más largo a 6.500 × 3 caracteres (`tests/test_recommend_albums.py`), a unos 3 caracteres por token. Cada cambio de proveedor puede reenviar el pedido.
-- **Pendiente de [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57):** cómo respeta el formato el OpenRouter real (D-14) y los tokens medidos en cada respuesta (D-27).
+- **Qué mostró el OpenRouter real (D-14 y D-27, [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57)).** El 24/12/2026, `nvidia/nemotron-3.5-super-vl:free` respetó el esquema a la primera en los pedidos de las tres skills. Son pocas respuestas: no demuestra que lo haga siempre. El modelo anterior, `google/gemma-4-31b-it:free`, no llegó a probarse: contestó `429` por saturación de su proveedor. Tokens medidos, con un álbum seleccionado:
+
+  | Skill | Entrada | Salida | Caracteres del pedido por token |
+  |---|---|---|---|
+  | `recommend_albums` | 3.114 | 220 | 3,3 |
+  | `add_to_library` | 1.109 | 42 | 3,4 |
+  | `remove_from_library` | 1.088 | 37 | 3,5 |
+
+  Estimar P con 3 caracteres por token da un número algo mayor que el real. Desde [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57), los tokens de cada respuesta quedan en `audit_log` (`LLM_ANSWERED`).

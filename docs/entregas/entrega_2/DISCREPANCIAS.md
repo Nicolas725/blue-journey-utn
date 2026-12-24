@@ -133,7 +133,7 @@ Reúne los lugares donde la consigna, las decisiones, los documentos, el código
 - **Qué afecta:** el argumento central contra ReAct en §8 y el ADR 0003.
 - **Recomendación:** escribir que el contrato de salida y el validador son los mismos con todos, y que respetar la forma depende del modelo. El argumento sigue en pie sin prometer de más. Actualizarlo con lo que muestre [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57) (ver D-05).
 - **Decisión del equipo:** Se corrige la frase del ADR 0003 y no se usa en el informe. Lo que es igual con todos los proveedores es el formato pedido y el validador; que el modelo lo respete depende de cada uno. Se completa con lo que muestre #57.
-- **Aplicado en:** [ADR 0003, actualización](../../adr/0003-agente-una-llamada-estructurada-router-por-reglas.md#actualización-24122026). Falta sumar lo que muestre [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57).
+- **Aplicado en:** [ADR 0003, actualización](../../adr/0003-agente-una-llamada-estructurada-router-por-reglas.md#actualización-24122026). Incluye lo que mostró [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57).
 
 ### D-15 · «Corregir preferencias» y «resolver discrepancias» figuran como diseñadas, sin diseño escrito
 - **Impacto:** Corrige
@@ -237,7 +237,7 @@ Reúne los lugares donde la consigna, las decisiones, los documentos, el código
 - **Qué afecta:** §8 y ADR 0003. [#58](https://github.com/Nicolas725/blue-journey-utn/issues/58) también pide el número recalculado.
 - **Recomendación:** usar dos números: el de la vuelta con corrección, `(P + S) + (P + R + E + S)`, y la aclaración de que cada rotación puede volver a mandar el prompt. P es el prompt, S la salida (1.500), R la respuesta rechazada y E el texto del error. Un test limita el pedido más largo a `6500 * 3` caracteres (`tests/test_recommend_albums.py:210`): sirve para estimar P, a 3 caracteres por token, y hay que decir que es una estimación.
 - **Decisión del equipo:** El informe calcula el peor caso con la corrección incluida: pedido + respuesta, más pedido + respuesta rechazada + error + respuesta nueva. Aclara que es una estimación y que cada cambio de proveedor puede reenviar el pedido. Se corrige el ADR 0003 y se ajusta con los datos de [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57).
-- **Aplicado en:** [ADR 0003, actualización](../../adr/0003-agente-una-llamada-estructurada-router-por-reglas.md#actualización-24122026). Falta ajustarlo con los datos de [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57).
+- **Aplicado en:** [ADR 0003, actualización](../../adr/0003-agente-una-llamada-estructurada-router-por-reglas.md#actualización-24122026). Incluye los tokens medidos en [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57).
 
 ### D-28 · Las reducciones de tokens prometidas no se midieron
 - **Impacto:** Corrige
