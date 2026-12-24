@@ -1,13 +1,5 @@
-# Estos archivos se ejecutan o se leen dentro de contenedores Linux: siempre LF, también en Windows.
-*.sh        text eol=lf
-*.sql       text eol=lf
-*.py        text eol=lf
-*.toml      text eol=lf
-*.yml       text eol=lf
-*.json      text eol=lf
-uv.lock     text eol=lf
-Dockerfile  text eol=lf
-SKILL.md    text eol=lf
+# Todo archivo de texto se mantiene en LF, tanto en git como en Windows.
+* text=auto eol=lf
 
 # La evidencia queda byte a byte como la escribieron las pruebas.
 docs/pruebas/* text eol=lf
