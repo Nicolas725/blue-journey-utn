@@ -1,4 +1,4 @@
-"""Prueba 2: el agente trabaja sobre lo que seleccionó el Oyente y carga como máximo una skill (contratos §13).
+"""Prueba 2: el agente trabaja sobre lo que seleccionó el Oyente y carga como máximo una skill (docs/contratos/webapp-y-pruebas.md §13).
 
 uv run python scripts/proof_2_contextual_skills.py
 """

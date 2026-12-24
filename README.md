@@ -45,6 +45,7 @@ Para usarla: elegí un Oyente arriba a la derecha, tildá uno o más álbumes y 
 - **Apagar el agente:** `docker compose stop mcp`, o `MCP_ENABLED=false docker compose up -d --force-recreate --no-deps mcp` (en PowerShell, `$env:MCP_ENABLED="false"` antes del comando). La webapp pasa a «Agente apagado · solo lectura» y las lecturas siguen. Para encenderlo de nuevo, `docker compose up -d mcp`, sin la variable (en PowerShell, antes `Remove-Item Env:MCP_ENABLED`).
 - **Si cambia `db/init/`** (esquema, roles o permisos), hay que recrear la base: `docker compose down -v` y de nuevo los pasos de arriba. Borra los datos locales.
 - **Si cambian las dependencias de Python**, hay que reconstruir la imagen: `docker compose up -d --build`.
+- **Si cambia `.env`**, hay que recrear los servicios en ejecución con `docker compose up -d` para que vean los valores nuevos. `docker compose run` sí lee el `.env` actual, así que probar ahí no confirma qué está usando un contenedor que ya estaba corriendo.
 
 ## Tests
 

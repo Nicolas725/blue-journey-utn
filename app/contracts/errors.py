@@ -5,7 +5,7 @@ MCP_DISABLED_MESSAGE = "El agente/MCP está desactivado. Zero Blind Buttons impi
 
 
 class ErrorDetail(BaseModel):
-    """Contenido de `detail` en todos los errores propios (docs/contratos.md §9)."""
+    """Contenido de `detail` en todos los errores propios (docs/contratos/errores-y-auditoria.md §9)."""
 
     reason: str
     message: str

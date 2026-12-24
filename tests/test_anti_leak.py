@@ -1,4 +1,4 @@
-"""La auditoría anti-leak de la Prueba 4: qué cuenta como una clave expuesta y cómo se informa (contratos §13)."""
+"""La auditoría anti-leak de la Prueba 4: qué cuenta como una clave expuesta y cómo se informa (docs/contratos/webapp-y-pruebas.md §13)."""
 
 from pathlib import Path
 

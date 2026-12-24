@@ -2,7 +2,7 @@
 
 La Entrega 1 diseñó un Router SLM local, un Coordinador en bucle ReAct de hasta 4 pasos y un Critic LLM con T=0. El prototipo de la Entrega 2 **no construye ninguno de los tres**:
 
-- **Router:** la skill se elige con **reglas deterministas**: primero `current_view`, después palabras clave de `human_intent`. Si no coincide ninguna regla, o coinciden dos, no se carga ninguna skill ni se llama al LLM, y la respuesta es `no_skill`. El caso de dos coincidencias se registra además en el log del servidor. Los [contratos](../contratos.md) (§10) cambiaron esto: también va a `audit_log` como `ROUTER_NO_SKILL` con `cause: ambiguous`.
+- **Router:** la skill se elige con **reglas deterministas**: primero `current_view`, después palabras clave de `human_intent`. Si no coincide ninguna regla, o coinciden dos, no se carga ninguna skill ni se llama al LLM, y la respuesta es `no_skill`. El caso de dos coincidencias se registra además en el log del servidor. Los [contratos (§10)](../contratos/errores-y-auditoria.md#10-auditoría-log_event-audit_log-y-audit_tracejsonl) cambiaron esto: también va a `audit_log` como `ROUTER_NO_SKILL` con `cause: ambiguous`.
 - **Agente:** **un grafo fijo por skill** en el que el código lee los MCP Resources de los `selected_ids` y hace **una sola llamada al LLM con salida Pydantic**. El código valida que la Tool elegida esté en `allowed_mcp_tools` de la skill y que los ids estén dentro de los `selected_ids`, y recién ahí la ejecuta. (Al construirlo quedó **un solo grafo** con una rama por tipo de skill: comparten la llamada al LLM y el validador.)
 - **Critic:** se reemplaza por un **validador determinístico**. Admite una sola corrección; si falla de nuevo, el sistema se abstiene.
 

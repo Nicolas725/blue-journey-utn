@@ -1,6 +1,6 @@
 """Prueba 4: cada cambio se rastrea de punta a punta, el agente cambia de proveedor LLM y no hay claves expuestas.
 
-uv run python scripts/proof_4_traceability_fallback.py   (docs/contratos.md §13)
+uv run python scripts/proof_4_traceability_fallback.py   (docs/contratos/webapp-y-pruebas.md §13)
 """
 
 import json
@@ -21,7 +21,7 @@ from proof_kit.anti_leak import (
 from proof_kit.intents import ADD, RECOMMEND
 from proof_kit.output import as_json
 
-# Los campos de cada línea del archivo exportado (docs/contratos.md §10).
+# Los campos de cada línea del archivo exportado (docs/contratos/errores-y-auditoria.md §10).
 TRACE_FIELDS = [
     "ts",
     "trace_id",

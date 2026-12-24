@@ -22,7 +22,7 @@ export function LibraryView({ library, albums, newAlbumIds, selection, onOpenAlb
   const firstNew = useRef<HTMLLIElement>(null)
   const firstNewId = Object.keys(library ?? {}).find((albumId) => newAlbumIds.includes(albumId))
   useEffect(() => {
-    firstNew.current?.scrollIntoView({ block: 'center' })
+    if (firstNewId) firstNew.current?.scrollIntoView({ block: 'center' })
   }, [firstNewId])
 
   return (

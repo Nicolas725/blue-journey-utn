@@ -1,4 +1,4 @@
-"""Los pedidos que comparten las pruebas, con los textos fijos de la webapp (docs/contratos.md §12).
+"""Los pedidos que comparten las pruebas, con los textos fijos de la webapp (docs/contratos/webapp-y-pruebas.md §12).
 
 Para otra selección u otra vista: `ADD.model_copy(update={"selected_ids": [...]})`.
 """

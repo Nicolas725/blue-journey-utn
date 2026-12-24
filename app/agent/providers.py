@@ -9,7 +9,7 @@ DEFAULT_CHAIN = "groq,openrouter,huggingface,ollama"
 
 @dataclass(frozen=True)
 class Provider:
-    """Todos hablan la API de OpenAI, pero no aceptan las mismas opciones (docs/contratos.md §9)."""
+    """Todos hablan la API de OpenAI, pero no aceptan las mismas opciones (docs/contratos/errores-y-auditoria.md §9)."""
 
     name: str
     # Prefijo de `<PREFIJO>_BASE_URL` y `<PREFIJO>_MODEL`.

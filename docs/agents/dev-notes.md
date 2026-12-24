@@ -1,0 +1,68 @@
+# Notas de desarrollo
+
+Conocimiento operativo verificado contra el código del repositorio que no surge de una lectura rápida. Para levantar el entorno, correr las suites o ejecutar las pruebas del Filtro Gandalf, ver [`AGENT_BOOTSTRAP.md`](../../AGENT_BOOTSTRAP.md) y [`README.md`](../../README.md). El vocabulario de dominio sigue [`GLOSSARY.md`](../../GLOSSARY.md).
+
+## Flujo de trabajo con worktrees y git
+
+- **Corré `git` siempre desde tu propio worktree** (usando el worktree como directorio de trabajo o `git -C <worktree>`). No cambies al checkout principal para inspeccionar otras ramas: consultalas por nombre (`dev`, `ticket/<N>-...`, etc.) desde el mismo worktree.
+- **Rama de integración única:** `dev` integra tanto **código** como **documentación** (`Merge ticket #N: <título>`). Cada ticket parte de `dev`; `main` queda reservada para cortes de release desde `dev`.
+
+## Regla de integración (sin re-correr suites innecesariamente)
+
+1. Quien implementa informa el **SHA exacto del commit** en el que pasaron tanto los controles de verificación locales como ambas suites (backend y frontend).
+2. Quien integra verifica que ese SHA sea la punta actual de la rama del ticket y compara el árbol de git resultante del merge contra el árbol de la rama aprobada (`git diff <merge-tree> <branch-tree>` o equivalente sobre el árbol).
+3. Si coinciden exactamente, integra (`Merge ticket #N: <título>`) y sube sin volver a correr los controles ni las suites.
+4. Si el commit informado no es la punta de la rama o el árbol del merge difiere del aprobado, vuelve a correr los controles locales y ambas suites completas antes de subir.
+
+## Aislamiento del entorno por worktree
+
+> Sección transitoria: pendiente de ser reemplazada por la CLI de entorno aislado por worktree (`#73`).
+
+Mientras no exista la CLI, cada worktree se aísla manualmente pasando variables de entorno en cada comando Compose y de frontend: `COMPOSE_PROJECT_NAME`, `API_PORT`, `MCP_PORT`, `DB_PORT` y `WEB_PORT` (ver [`README.md`](../../README.md) y [`AGENT_BOOTSTRAP.md`](../../AGENT_BOOTSTRAP.md)). No omitirlas: sin ellas Compose apunta al stack por defecto.
+
+## Controles de verificación locales
+
+> Sección breve: se completará en `#72` cuando esté integrado el comando único de verificación local (modo rápido y modo completo).
+
+No se usan git hooks obligatorios (`pre-commit` / `pre-push`), así que los controles locales y las suites se ejecutan explícitamente antes de informar el commit aprobado para integrar.
+
+## Entorno
+
+- `mcp` **no se recarga solo** cuando cambia el código: `docker-compose.yml` lo levanta con `python -m app.mcp_server` sin `--reload` (a diferencia de `api`, que sí corre con `--reload`).
+- Un servicio en ejecución **no ve los cambios de `.env`** hasta que se lo recrea con `docker compose up -d`. En cambio, `docker compose run` sí lee el `.env` actual, así que probar ahí no dice nada del contenedor que ya estaba corriendo.
+- `docker-compose.yml` no usa `env_file:`: toda variable nueva que necesita un servicio debe declararse explícitamente en `environment:` como `${VAR:-valor}`.
+- Con `MCP_ENABLED=false`, `/health` de `mcp` responde `503` y el healthcheck lo marca como *unhealthy*: en ese caso no sirve `docker compose up --wait`.
+
+## Tests de backend
+
+- En `tests/conftest.py`, cada test trunca y vuelve a cargar con el seed el esquema `public`, **pero no `langgraph`**: los checkpoints persisten entre tests dentro de la misma sesión (la base completa se elimina y recrea una sola vez por sesión).
+- Existen fixtures para cada falla del MCP en `tests/conftest.py`: `disabled_mcp_url` (puerto `8002`, `MCP_ENABLED="false"`), `stopped_mcp_url` (puerto efímero sin proceso escuchando), `hung_mcp_url` (socket que acepta y nunca responde) y `failing_mcp` (proxy `FailingMcp` de `tests/failing_mcp.py`, que parchea `MCP_URL`).
+- El fixture automático (`autouse=True`) `llm` en `tests/conftest.py` apunta `FALLBACK_CHAIN="groq"`, `GROQ_BASE_URL` y `GROQ_API_KEY="stub-key"` al stub de `tests/llm_stub.py`, impidiendo llamadas a proveedores reales. `running_llm_stub()` crea proveedores adicionales.
+- `MCP_URL` se lee desde `os.environ` en cada llamada (`is_mcp_enabled()` y `ask_server()` en `app/api/mcp.py`), así que en los tests alcanza con `monkeypatch.setenv`.
+
+## Tests de frontend
+
+- MSW es la **versión 3** (`"msw": "^3.0.13"` en `frontend/package.json`). La opción `onUnhandledFrame: 'error'` está configurada en `frontend/tests/setup.ts`; los handlers por defecto y el registro `requests` están en `frontend/tests/server.ts`; y las acciones compartidas (`chooseListener`, `tab`, `panel`, `select`, `sentTo`) están en `frontend/tests/actions.ts`.
+- jsdom no se comporta como Chrome (por ejemplo, `frontend/tests/setup.ts` mockea `window.scrollTo = vi.fn()` porque jsdom no renderiza): un stub tiene que devolver lo mismo que el navegador, y todo cambio de UI se inspecciona en un navegador real.
+
+## API y MCP
+
+- Al MCP se entra únicamente por `app/api/mcp.py`. `McpDisabled` se maneja de forma global en `app/api/main.py` (`cowork.answer_mcp_disabled`) como `503 mcp_disabled`, de modo que los flujos no la capturan.
+- Un `confirm_*` que se cortó por tiempo o desconexión de protocolo (`McpAnswerLost`, subclase de `McpDisabled`) **pudo haberse guardado igual**: `/cowork/approve` responde aclarando que no se sabe si la decisión llegó a aplicarse.
+- Los endpoints `/cowork/*` usan `require_turn_listener` y el pool (`app/api/cowork.py`), liberando la conexión antes de esperar al LLM. Los endpoints de lectura (`app/api/albums.py`, `app/api/library.py`) usan `CurrentListener` con conexión por pedido.
+- La auditoría se registra con `log_event` desde FastAPI (`Turn.record` en `app/api/turn.py`) y con `record_event(connection, event)` (`app/mcp_server/audit.py`) dentro de una Tool, compartiendo la transacción del llamador.
+
+## Agente
+
+- El estado del grafo (`AgentState` en `app/agent/state.py`) guarda solo datos JSON. `raw_output` es un `str` de primer nivel en el estado (no necesita ir envuelto en un diccionario); lo que evita que el carácter nulo (`U+0000`) rompa el checkpoint en JSONB es quitarlo explícitamente en `app/agent/graph.py` (`raw_output.replace("\0", "")`). En entradas HTTP, `StorableText` (`app/contracts/text.py`) rechaza `\x00` y sustitutos UTF-16 sueltos.
+- Al reanudar el grafo (`app/api/skill_flows.py`) se pasa `context=decision` (instancia de `Decision`, definida en `app/agent/state.py`), **no** `AgentContext`: la vuelta ya terminó.
+- `turn.settle()` se llama justo antes de `propose_*` (`app/agent/library_change.py`) para que una **Propuesta** ya guardada no termine en `time_limit` (también se invoca automáticamente en `Turn.record()` cuando la etapa está en `OUTCOMES`).
+- Al agregar una skill nueva: registrarla en `OUTPUT_MODELS` (`app/agent/graph.py`) y, si suma una nueva razón de **Abstención**, en `ABSTENTION_MESSAGES`. Si modifica la **Biblioteca personal**, registrarla en `LIBRARY_OPERATIONS` (`app/agent/library_change.py`). Las rutas `after_gathering` y `after_checking` de `app/agent/graph.py` no enumeran skills individuales: ramifican por `"abstention" in state`, `"output" not in state` y `changes_the_library(runtime)`. Solo si se incorpora un tipo de flujo distinto hace falta tocar `choose_gathering` / `after_checking`.
+
+## LLM real y pruebas
+
+- `openai/gpt-oss-20b` en Groq requiere `options={"reasoning_effort": "low"}` y `output_tokens_parameter="max_completion_tokens"` (`app/agent/providers.py`) porque los tokens de razonamiento comparten el límite de salida (`1.500` tokens por defecto).
+- La cuota gratuita observada en Groq es de ~`8.000` TPM. `tests/test_recommend_albums.py` acota el pedido más pesado a `characters < 6500 * 3` (estimando ~`6.500` tokens de entrada para dejar margen a los `1.500` de salida). Las pruebas separan cada vuelta real un minuto mediante `wait_for_llm_quota()` (`scripts/proof_kit/proof.py`, configurable con `PROOF_LLM_PAUSE_SECONDS`, `60` por defecto).
+- Ensayo sin gastar cuota: `FALLBACK_CHAIN=ollama`, `OLLAMA_BASE_URL=http://host.docker.internal:<puerto>/v1` (Ollama no exige clave y `docker-compose.yml` declara `extra_hosts: host.docker.internal:host-gateway` para Linux), `PROOF_LLM_PAUSE_SECONDS=0` y un stub compatible con OpenAI en la máquina host.
+- Si el modelo responde con una **Abstención** (`llm_abstained`) en una prueba con LLM real, la prueba queda `FALLIDA` y se vuelve a correr: el control no se afloja (ver también [`README.md`](../../README.md)).
+- La Prueba 4 corre última (`scripts/run_all_proofs.py`): exporta la auditoría de toda la corrida y busca claves en los 4 reportes.

@@ -103,7 +103,7 @@ class Proof:
         self.check(description, actual == expected, f"Se esperaba `{expected}` y se obtuvo `{actual}`.")
 
     def check_error(self, description: str, response: httpx.Response, status: int, reason: str) -> None:
-        """Un error propio de la API: el código HTTP y su `detail.reason` (docs/contratos.md §9)."""
+        """Un error propio de la API: el código HTTP y su `detail.reason` (docs/contratos/errores-y-auditoria.md §9)."""
         try:
             actual = f"{response.status_code} {response.json()['detail']['reason']}"
         except (ValueError, KeyError, TypeError):
