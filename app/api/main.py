@@ -2,9 +2,11 @@ import logging.config
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import cast
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from starlette.types import ExceptionHandler
 
 from app.agent.graph import open_agent
 from app.agent.hard_stops import hard_stops
@@ -49,9 +51,10 @@ app.include_router(library.router)
 app.include_router(agent_status.router)
 app.include_router(cowork.router)
 app.include_router(demo_llm.router)
-app.add_exception_handler(RequestValidationError, answer_invalid_request)
-app.add_exception_handler(McpDisabled, cowork.answer_mcp_disabled)
-app.add_exception_handler(ProposalRejected, cowork.answer_rejection)
+# Starlette tipa `add_exception_handler` con `Exception` base; cada handler solo recibe la subclase registrada.
+app.add_exception_handler(RequestValidationError, cast(ExceptionHandler, answer_invalid_request))
+app.add_exception_handler(McpDisabled, cast(ExceptionHandler, cowork.answer_mcp_disabled))
+app.add_exception_handler(ProposalRejected, cast(ExceptionHandler, cowork.answer_rejection))
 
 
 @app.get("/health")

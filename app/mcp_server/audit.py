@@ -1,10 +1,12 @@
+from typing import Any
+
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
 from app.contracts.audit import AuditEvent
 
 
-async def record_event(connection: AsyncConnection, event: AuditEvent) -> None:
+async def record_event(connection: AsyncConnection[Any], event: AuditEvent) -> None:
     """Guarda el evento en la transacción de quien llama."""
     await connection.execute(
         """

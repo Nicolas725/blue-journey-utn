@@ -2,7 +2,6 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-
 ListenerLevel = Literal["beginner", "intermediate"]
 
 # La Biblioteca personal con la que arrancan todos los Oyentes. También es a la que vuelven las pruebas.

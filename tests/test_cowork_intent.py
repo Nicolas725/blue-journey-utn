@@ -1,7 +1,6 @@
 """Una vuelta de Co-Work en la frontera HTTP: `POST /cowork/intent` hasta que la skill elegida recibe el control."""
 
 import json
-import logging
 import shutil
 import uuid
 from pathlib import Path
@@ -103,7 +102,11 @@ def test_only_the_matching_skill_is_loaded(
 ) -> None:
     ask(api, current_view=view, human_intent=human_intent)
 
-    loaded = [(listener_id, name, detail) for _, stage, listener_id, name, detail in audit(admin) if stage == "SKILL_LOADED"]
+    loaded = [
+        (listener_id, name, detail)
+        for _, stage, listener_id, name, detail in audit(admin)
+        if stage == "SKILL_LOADED"
+    ]
     assert loaded == [("ariel", skill, {"skill_version": SKILL_VERSIONS[skill]})]
     assert stages(admin)[:2] == ["INTENT_RECEIVED", "SKILL_LOADED"]
 

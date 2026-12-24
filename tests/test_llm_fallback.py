@@ -18,9 +18,9 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+import database_rows
 from app.api import turn
 from app.api.main import app
-import database_rows
 from conftest import wait_until_it_answers
 from database_rows import domain_data
 from llm_stub import LlmStub, running_llm_stub
@@ -263,7 +263,8 @@ def test_the_number_of_calls_comes_from_the_environment(
 
 
 @pytest.mark.parametrize(
-    ("variable", "value"), [("FALLBACK_CHAIN", "grok,ollama"), ("TURN_TIMEOUT_SECONDS", "sesenta"), ("MAX_CANDIDATES", "0")]
+    ("variable", "value"),
+    [("FALLBACK_CHAIN", "grok,ollama"), ("TURN_TIMEOUT_SECONDS", "sesenta"), ("MAX_CANDIDATES", "0")],
 )
 def test_an_invalid_setting_stops_the_api_at_startup(
     monkeypatch: pytest.MonkeyPatch, variable: str, value: str

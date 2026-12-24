@@ -1,4 +1,7 @@
-"""La Biblioteca personal, leída igual desde los dos procesos: `api` la publica y `mcp` calcula el JSON Patch sobre ella."""
+"""La Biblioteca personal, leída igual desde los dos procesos.
+
+`api` la publica y `mcp` calcula el JSON Patch sobre ella.
+"""
 
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow

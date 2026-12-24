@@ -1,6 +1,7 @@
 """Proveedores LLM que fallan a propósito, para mostrar la rotación y el límite de tiempo sin gastar cuotas externas.
 
-La API se llama a sí misma por HTTP: en la cadena figuran como `mock429` y `mockslow` (docs/contratos/webapp-y-pruebas.md §13).
+La API se llama a sí misma por HTTP: en la cadena figuran como `mock429` y `mockslow`
+(docs/contratos/webapp-y-pruebas.md §13).
 """
 
 import asyncio

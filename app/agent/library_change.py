@@ -6,7 +6,7 @@ Sirven para toda skill de `LIBRARY_OPERATIONS`. La Tool que se llama sale del no
 
 import asyncio
 from dataclasses import dataclass
-from typing import Any, get_args
+from typing import Any, cast, get_args
 
 from fastmcp.exceptions import ToolError
 from langgraph.runtime import Runtime
@@ -54,12 +54,12 @@ async def call_skill_tool(skill: Skill, name: str, arguments: dict[str, Any]) ->
         return await call_tool(name, arguments)
     except ToolError as error:
         if (reason := str(error)) in get_args(RejectionReason):
-            raise ProposalRejected(reason) from None
+            raise ProposalRejected(cast(RejectionReason, reason)) from None
         raise
 
 
 async def gather_library(state: AgentState, runtime: AgentRuntime) -> AgentState:
-    """Lee los álbumes y la Biblioteca personal por MCP Resources. Si no hay nada para cambiar, el modelo no se llama."""
+    """Lee los álbumes y la Biblioteca personal por MCP Resources. Si no hay nada que cambiar, no llama al modelo."""
     turn = runtime.context.turn
     operation = LIBRARY_OPERATIONS[runtime.context.loaded.skill.name]
     selected_ids = turn.intent.selected_ids

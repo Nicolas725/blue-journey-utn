@@ -1,5 +1,6 @@
 """Única salida de los scripts, a la consola y a los archivos. Todo pasa por `redact`."""
 
+import io
 import json
 import re
 import sys
@@ -46,7 +47,8 @@ class Output:
 def use_utf8_console() -> None:
     """La consola de Windows no siempre escribe en UTF-8, y menos si se redirige a un archivo."""
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8", errors="replace")
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def as_json(value: Any) -> str:

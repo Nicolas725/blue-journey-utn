@@ -1,4 +1,7 @@
-"""`export_audit_trace.py`: toda la tabla `audit_log`, una línea por fila (docs/contratos/errores-y-auditoria.md §10)."""
+"""`export_audit_trace.py`: toda la tabla `audit_log`, una línea por fila.
+
+Ver docs/contratos/errores-y-auditoria.md §10.
+"""
 
 import json
 from pathlib import Path

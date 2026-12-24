@@ -1,4 +1,7 @@
-"""La auditoría anti-leak de la Prueba 4: qué cuenta como una clave expuesta y cómo se informa (docs/contratos/webapp-y-pruebas.md §13)."""
+"""La auditoría anti-leak de la Prueba 4: qué cuenta como una clave expuesta y cómo se informa.
+
+Ver docs/contratos/webapp-y-pruebas.md §13.
+"""
 
 from pathlib import Path
 
@@ -92,6 +95,8 @@ def test_the_example_file_may_not_fill_in_a_credential():
 
 
 def test_an_env_file_is_read_like_docker_compose_does():
-    text = "\ufeff# comentario\n\nGROQ_API_KEY = \"abc#1\"\r\nexport HF_TOKEN='x y'\nOTRA=valor # nota\nVACIA=\nsuelta\n"
+    text = (
+        '\ufeff# comentario\n\nGROQ_API_KEY = "abc#1"\r\nexport HF_TOKEN=\'x y\'\nOTRA=valor # nota\nVACIA=\nsuelta\n'
+    )
 
     assert read_env(text) == {"GROQ_API_KEY": "abc#1", "HF_TOKEN": "x y", "OTRA": "valor", "VACIA": ""}

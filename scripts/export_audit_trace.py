@@ -1,4 +1,6 @@
-"""Exporta toda la tabla `audit_log` a `docs/pruebas/audit_trace.jsonl`, una línea por fila (docs/contratos/errores-y-auditoria.md §10).
+"""Exporta toda la tabla `audit_log` a `docs/pruebas/audit_trace.jsonl`, una línea por fila.
+
+Ver docs/contratos/errores-y-auditoria.md §10.
 
 uv run python scripts/export_audit_trace.py
 """

@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from fastmcp import Client
 from fastmcp.exceptions import MCPError
 
+
 @pytest.fixture
 def read(mcp_url: str) -> Any:
     def read(uri: str) -> Any:
