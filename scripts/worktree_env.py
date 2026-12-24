@@ -158,6 +158,8 @@ def _read_main_llm_keys(common_dir: Path) -> dict[str, str]:
         raise WorktreeEnvError(f"No se encontró {main_env} para copiar las claves LLM.")
     try:
         values = _parse_env(main_env.read_text(encoding="utf-8"))
+    except UnicodeDecodeError:
+        raise WorktreeEnvError(f"No se pudo leer {main_env}: codificación UTF-8 inválida.") from None
     except OSError as exc:
         raise WorktreeEnvError(f"No se pudo leer {main_env}: {exc.strerror or type(exc).__name__}") from None
     return {name: values[name] for name in LLM_KEY_NAMES if values.get(name, "").strip()}

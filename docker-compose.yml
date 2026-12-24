@@ -11,9 +11,6 @@ x-backend: &backend
     - ./tests:/code/tests:ro
     # Solo para la suite: los scripts de prueba corren nativos.
     - ./scripts:/code/scripts:ro
-    - ./pyproject.toml:/code/pyproject.toml:ro
-    - ./docker-compose.yml:/code/docker-compose.yml:ro
-    - ./.env.example:/code/.env.example:ro
   depends_on:
     db:
       condition: service_healthy
@@ -103,6 +100,16 @@ services:
     <<: *backend
     profiles: [test]
     command: pytest -p no:cacheprovider -n auto
+    volumes:
+      - ./app:/code/app
+      - ./db:/code/db:ro
+      - ./skills:/code/skills:ro
+      - ./tests:/code/tests:ro
+      - ./scripts:/code/scripts:ro
+      # Solo la suite de backend inspecciona estos archivos de configuración del repo.
+      - ./pyproject.toml:/code/pyproject.toml:ro
+      - ./docker-compose.yml:/code/docker-compose.yml:ro
+      - ./.env.example:/code/.env.example:ro
     environment:
       DATABASE_URL_ADMIN: postgresql://bj_admin:${BJ_ADMIN_PASSWORD:-bj_admin}@db:5432/blue_journey_test
       DATABASE_URL_MCP: postgresql://bj_mcp:${BJ_MCP_PASSWORD:-bj_mcp}@db:5432/blue_journey_test

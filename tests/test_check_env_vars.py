@@ -29,10 +29,11 @@ def test_passes_when_every_compose_variable_is_declared_or_excepted(tmp_path: Pa
         "    image: ${COMPOSE_PROJECT_NAME}-backend\n"
         "    environment:\n"
         "      API_PORT: ${API_PORT:-8000}\n"
+        "      EXPORTED_VAR: ${EXPORTED_VAR:-ok}\n"
         "      MCP_ENABLED: ${MCP_ENABLED:-true}\n",
         encoding="utf-8",
     )
-    env_example.write_text("API_PORT=\n", encoding="utf-8")
+    env_example.write_text("API_PORT=\nexport EXPORTED_VAR=valor\n", encoding="utf-8")
 
     result = run_check("--compose", str(compose), "--env-example", str(env_example))
 

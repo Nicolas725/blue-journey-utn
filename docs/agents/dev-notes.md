@@ -5,7 +5,7 @@ Conocimiento operativo verificado contra el código del repositorio que no surge
 ## Flujo de trabajo con worktrees y git
 
 - **Corré `git` siempre desde tu propio worktree** (usando el worktree como directorio de trabajo o `git -C <worktree>`). No cambies al checkout principal para inspeccionar otras ramas: consultalas por nombre (`dev`, `ticket/<N>-...`, etc.) desde el mismo worktree.
-- **Rama de integración única:** `dev` integra tanto **código** como **documentación** (`Merge ticket #N: <título>`). Cada ticket parte de `dev`; `main` queda reservada para cortes de release desde `dev`.
+- **Rama de integración única:** `dev` integra tanto **código** como **documentación** (`Merge ticket #N: <título>`). Cada ticket parte de `dev`; `dev` es también la rama por defecto y cada entrega se marca con un tag sobre `dev`.
 
 ## Regla de integración (sin re-correr suites innecesariamente)
 
@@ -29,7 +29,7 @@ El punto de entrada único es [`scripts/check.py`](../../scripts/check.py), con 
 - **Modo rápido (por defecto):** `uv run python scripts/check.py` — corre `ruff check app scripts tests`, `mypy app scripts`, Biome (`npm run lint` / `npm.cmd run lint` en `frontend/`) y [`scripts/check_env_vars.py`](../../scripts/check_env_vars.py) (compara `docker-compose.yml` contra `.env.example` y la lista `EXCEPTIONS` documentada con motivo).
 - **Modo completo:** `uv run python scripts/check.py --full` — ejecuta los cuatro controles rápidos y agrega la suite de backend (`docker compose run --rm --build tests`) y la suite de frontend (`npm test` / `npm.cmd test` en `frontend/`).
 
-Propaga código de salida distinto de cero e informa qué pasos fallaron si cualquiera de ellos falla. No se instalan git hooks obligatorios (`pre-commit` / `pre-push`): los controles y las suites se ejecutan explícitamente antes de informar el commit aprobado para integrar. En worktrees aislados, exportar las variables de entorno de la sección anterior antes de invocar `scripts/check.py` para que los comandos Compose apunten al proyecto y puertos del worktree.
+Propaga código de salida distinto de cero e informa qué pasos fallaron si cualquiera de ellos falla. No se instalan git hooks obligatorios (`pre-commit` / `pre-push`): los controles y las suites se ejecutan explícitamente antes de informar el commit aprobado para integrar. En un worktree armado con `scripts/worktree_env.py up`, `docker compose` lee automáticamente `<worktree>/.env`, sin necesidad de exportar variables de entorno a mano.
 
 ## Entorno
 
@@ -40,8 +40,8 @@ Propaga código de salida distinto de cero e informa qué pasos fallaron si cual
 
 ## Tests de backend
 
-- En `tests/conftest.py`, cada test trunca y vuelve a cargar con el seed el esquema `public`, **pero no `langgraph`**: los checkpoints persisten entre tests dentro de la misma sesión (la base completa se elimina y recrea una sola vez por sesión).
-- Existen fixtures para cada falla del MCP en `tests/conftest.py`: `disabled_mcp_url` (puerto `8002`, `MCP_ENABLED="false"`), `stopped_mcp_url` (puerto efímero sin proceso escuchando), `hung_mcp_url` (socket que acepta y nunca responde) y `failing_mcp` (proxy `FailingMcp` de `tests/failing_mcp.py`, que parchea `MCP_URL`).
+- En `tests/conftest.py`, cada worker de `pytest-xdist` (con tope `MAX_AUTO_WORKERS = 4`) aísla su propia base `blue_journey_<worker>_test` (la base se elimina y recrea una sola vez por sesión). Al inicio de la sesión se corre `seed()` una vez para poblar el esquema `seed_snapshot`; en cada test se trunca `public` y se restaura desde `seed_snapshot` (ajustando la secuencia de `album_relations`), **pero sin tocar `langgraph`**: los checkpoints persisten entre tests dentro de la misma sesión de cada worker.
+- Existen fixtures para el MCP y cada falla en `tests/conftest.py`: tanto `mcp_url` (`MCP_ENABLED="true"`, actualiza `os.environ["MCP_URL"]` y lo restaura al terminar) como `disabled_mcp_url` (`MCP_ENABLED="false"`) usan puertos efímeros libres (`free_port()`); además están `stopped_mcp_url` (puerto efímero sin proceso escuchando), `hung_mcp_url` (socket que acepta y nunca responde) y `failing_mcp` (proxy `FailingMcp` de `tests/failing_mcp.py`, que parchea `MCP_URL`).
 - El fixture automático (`autouse=True`) `llm` en `tests/conftest.py` apunta `FALLBACK_CHAIN="groq"`, `GROQ_BASE_URL` y `GROQ_API_KEY="stub-key"` al stub de `tests/llm_stub.py`, impidiendo llamadas a proveedores reales. `running_llm_stub()` crea proveedores adicionales.
 - `MCP_URL` se lee desde `os.environ` en cada llamada (`is_mcp_enabled()` y `ask_server()` en `app/api/mcp.py`), así que en los tests alcanza con `monkeypatch.setenv`.
 
