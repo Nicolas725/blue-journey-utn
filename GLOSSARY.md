@@ -17,7 +17,7 @@ La colección privada de álbumes de un **Oyente**. Solo cambia mediante una **P
 _Avoid_: Colección, favoritos, mi lista
 
 **Catálogo semilla**:
-El conjunto acotado de álbumes reales que se carga una única vez al instalar el prototipo, y sobre el que trabajan las **Recomendaciones**.
+El conjunto acotado de álbumes reales sobre el que trabajan las **Recomendaciones**. Se carga con un script de instalación, que se puede repetir, y no cambia mientras se usa la aplicación.
 _Avoid_: Dataset, catálogo completo
 
 ## Interacción Co-Work

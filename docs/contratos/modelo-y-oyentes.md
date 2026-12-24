@@ -47,7 +47,7 @@ El glosario usa los términos del dominio en español. Este es el nombre de cada
 
 ### Tablas y columnas
 
-Renombra el modelo de [Definir el modelo de datos y el Catálogo semilla](https://github.com/Nicolas725/blue-journey-utn/issues/7). Las columnas marcadas como **(nueva)** las agrega este ticket. Los roles `bj_admin`, `bj_mcp` y `bj_api`, los permisos y los slugs `TEXT` quedan igual.
+Renombra el modelo de [Definir el modelo de datos y el Catálogo semilla](https://github.com/Nicolas725/blue-journey-utn/issues/7). Las columnas marcadas como **(nueva)** las agrega este ticket. Los roles `bj_admin`, `bj_mcp` y `bj_api` y los slugs `TEXT` quedan igual. Los permisos vigentes están en [Permisos por rol](#permisos-por-rol).
 
 El contenedor `api` recibe `DATABASE_URL_ADMIN` (`bj_admin`) porque ahí se corre el seed (`docker compose exec api uv run python -m app.seed`), y `app/seed.py` es el único código que la lee. La API y el agente se conectan siempre con `DATABASE_URL_API` (`bj_api`), que no puede escribir datos del dominio ([ADR 0002](../adr/0002-mcp-proceso-aparte-unico-escritor.md)).
 
@@ -75,11 +75,39 @@ En `album_musicians`:
 
 `proposals.operation_type` vale `add_to_library` o `remove_from_library`, el nombre de la skill que creó la Propuesta.
 
+### Permisos por rol
+
+Es lo que otorga `db/init/30-grants.sql`. Reemplaza a la matriz de [Definir el modelo de datos y el Catálogo semilla](https://github.com/Nicolas725/blue-journey-utn/issues/7).
+
+| Tablas | `bj_mcp` | `bj_api` |
+|---|---|---|
+| Catálogo semilla (`albums`, `musicians`, `album_musicians`, `styles`, `album_styles`, `album_relations`) y `listeners` | `SELECT` | `SELECT` |
+| `personal_library` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` | `SELECT` |
+| `proposals` | `SELECT`, `INSERT`, `UPDATE` | `SELECT` |
+| `audit_log` | `SELECT`, `INSERT` | `SELECT` |
+| Schema `langgraph` (checkpoints) | ninguno | todos: crea y administra sus tablas |
+
+- **`bj_admin`** es el dueño de la base: crea el esquema y corre el seed. Ni la API ni el MCP se conectan con ese rol.
+- **`DELETE`** existe solo sobre `personal_library`, para `confirm_remove_from_library`.
+- **`audit_log` solo crece:** la aplicación puede agregar registros, no modificarlos ni borrarlos.
+
+### Fuentes de los datos del Catálogo semilla
+
+| Dato | Fuente | Qué respalda el enlace |
+|---|---|---|
+| Datos del álbum y créditos | MusicBrainz | `albums.source_url` lleva al disco en MusicBrainz. |
+| Resumen (`documentary_summary`) | Artículos de Wikipedia en inglés, a partir de los que un agente de IA lo redactó en español | No tiene enlace propio. El de MusicBrainz respalda los datos del disco, no el resumen. |
+| Relaciones entre discos (`album_relations`) | Wikipedia (19) y Guitar Player (1) | `album_relations.source_url` lleva al artículo. MusicBrainz no documenta influencias, escenas ni respuestas musicales. |
+| Estilos (`album_styles`) | Clasificación de Blue Journey: los asignó el equipo | Ninguno. En una conexión por estilo, el enlace lleva al disco y no respalda el estilo ([§11](skills-y-mcp.md#11-skills-router-y-mcp-resources)). |
+
+- **Fuentes aceptadas para las relaciones.** Wikipedia y Guitar Player ([decisión](https://github.com/Nicolas725/blue-journey-utn/issues/51)). Se conservan las dos relaciones cuya fuente conecta a los artistas y no a los discos: *Midnight Blue* → *Folk Singer* e *Idle Moments* → *A Love Supreme*. Su explicación dice solo lo que dice la fuente.
+- **Licencia.** `source_license` (`CC0-1.0`) vale para los datos de los álbumes, no para las relaciones.
+
 ## 2. Oyentes y Selector de Oyente
 
 - **Oyentes del seed.** El seed carga 4 Oyentes fijos en `listeners`: `juan-manuel`, `lucas`, `nicolas` y `ariel`, cada uno con su `display_name`. Reemplazan a `oyente-demo`.
 - **Biblioteca inicial.** Los 4 arrancan con la misma Biblioteca personal: `kind-of-blue-1959` y `folk-singer-1964`. El seed se la da solo a los Oyentes que crea esa corrida: repetirlo actualiza el Catálogo semilla y no cambia la Biblioteca personal de nadie.
-- **No es autenticación.** No hay contraseña. El Selector de Oyente solo dice a nombre de quién se pide, se aprueba y se guarda cada cambio. Cambiar de Oyente no modifica datos, así que no es un Botón ciego.
+- **No es autenticación.** No hay contraseña. El Selector de Oyente solo dice a nombre de quién se pide, se aprueba y se guarda cada cambio. Cambiar de Oyente no modifica datos, así que no es un Botón ciego. El alcance del freno HITL en un prototipo sin autenticación está en [§6](aprobacion-y-patch.md#hasta-dónde-llega-el-freno).
 - **Header en cada pedido.** El front manda el Oyente elegido en el header `X-Listener-Id` en **todos** los pedidos a `/api/*` y `/cowork/*`. Las excepciones son `GET /api/listeners` y `GET /api/agent-status`, que se piden antes de elegir y no dependen del Oyente.
   - Si el header falta o el Oyente no existe: `400`.
   - El día que haya un login de verdad, solo cambia de dónde sale el header.

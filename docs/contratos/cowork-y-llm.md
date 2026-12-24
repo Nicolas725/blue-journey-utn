@@ -24,7 +24,7 @@ Son los 4 campos que fija la consigna. La identidad del Oyente viaja en el heade
 | `human_intent` | `str`: obligatorio, entre 1 y 500 caracteres, con espacios recortados. Es el pedido del Oyente en sus palabras: el router lo usa para elegir la skill, el LLM para redactar y la auditoría lo guarda. |
 | `constraints` | `Constraints`: `{ "max_recommendations": int 1..5 = 5 }` |
 
-Los 4 campos son obligatorios. Dentro de `constraints`, `max_recommendations` se puede omitir y vale 5.
+Los 4 campos son obligatorios. Dentro de `constraints`, `max_recommendations` se puede omitir. Ese 5 es el valor de la API cuando el dato falta: en la webapp, el Oyente elige la cantidad en un selector de 1 a 5 que empieza en 3, y el pedido siempre la lleva ([§12](webapp-y-pruebas.md#12-webapp-qué-pedido-emite-cada-control)).
 
 **Orden de los chequeos.** Cada pedido genera su `trace_id` y pasa por: MCP encendido (`503 mcp_disabled`), Oyente (`400 unknown_listener`), forma del pedido (`422`), álbumes (`404 unknown_album`) y router ([§11](skills-y-mcp.md#11-skills-router-y-mcp-resources)). `INTENT_RECEIVED` se registra cuando el pedido ya es válido, antes de buscar los álbumes: un `404 unknown_album` también deja traza. La única excepción al orden es un cuerpo que no es JSON: responde `422` antes que nada, también con el MCP apagado.
 
@@ -133,7 +133,7 @@ Una Abstención nunca crea una Propuesta ni modifica nada. El `message` va en es
 { "response_type": "no_skill", "trace_id": "6f1c…", "cause": "ambiguous", "message": "No me queda claro qué querés hacer. Probá con «recomendame…», «agregá…» o «quitá…»." }
 ```
 
-`cause` vale `"none"` si no coincidió ninguna regla del router, o `"ambiguous"` si coincidieron dos. En los dos casos no se carga ninguna skill ni se llama al LLM.
+`cause` vale `"none"` si no coincidió ninguna regla del router, o `"ambiguous"` si coincidieron dos o más. En los dos casos no se carga ninguna skill ni se llama al LLM.
 
 ## 5. Salida estructurada del LLM
 
