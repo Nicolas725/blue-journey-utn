@@ -280,6 +280,22 @@ def test_up_copy_keys_fails_when_main_env_is_missing(tmp_path: Path) -> None:
     assert not (wt / ".env").exists()
 
 
+def test_up_copy_keys_fails_cleanly_on_invalid_utf8_without_leaking_secret(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "main-repo")
+    wt = _add_worktree(repo, tmp_path / "wt-invalid-utf8", "branch-invalid-utf8")
+    groq = "gsk_" + "Utf8Sentinel" * 2
+    (repo / ".env").write_bytes(f"GROQ_API_KEY={groq}\n".encode() + b"BAD=\xff\xfe\n")
+
+    result = _run_cli(wt, "up", "--copy-keys")
+
+    assert result.returncode != 0
+    assert "Traceback" not in result.stderr
+    assert ".env" in result.stderr
+    assert groq not in result.stdout
+    assert groq not in result.stderr
+    assert not (wt / ".env").exists()
+
+
 def test_up_copy_keys_from_subdirectory_copies_hf_token_to_root(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path / "main-repo")
     wt = _add_worktree(repo, tmp_path / "wt-subdir", "branch-subdir")

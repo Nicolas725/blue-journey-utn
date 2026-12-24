@@ -18,7 +18,7 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See `docs/ag
 
 Read `docs/agents/dev-notes.md` before changing code or running the test suites (links to `AGENT_BOOTSTRAP.md` and `README.md` for setup and test commands).
 
-`dev` is the single integration branch for both code and documentation (`Merge ticket #N: <título>`), reserving `main` strictly for release cuts from `dev`.
+`dev` is the single integration branch and default branch for both code and documentation (`Merge ticket #N: <título>`). Each delivery is tagged on `dev`.
 
 ## Delivery dates
 

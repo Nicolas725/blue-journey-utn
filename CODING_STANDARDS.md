@@ -48,7 +48,7 @@ Un control de seguridad (detección de claves expuestas, separación de permisos
 
 ## Regla 3 — Todo diff que cambia un comportamiento o un permiso actualiza en el mismo cambio el contrato o el ADR que lo describe
 
-Cuando un diff cambia permisos SQL, reglas de negocio, cantidades, motivos de **Abstención**, skills, temperaturas, fuentes de candidatos o el reparto de decisiones entre el código y el LLM, el mismo cambio debe actualizar [`docs/contratos.md`](docs/contratos.md) y/o el ADR vigente en [`docs/adr/`](docs/adr/) (en un ADR, agregando una nota de actualización sin borrar la decisión original).
+Cuando un diff cambia permisos SQL, reglas de negocio, cantidades, motivos de **Abstención**, skills, temperaturas, fuentes de candidatos o el reparto de decisiones entre el código y el LLM, el mismo cambio debe actualizar el documento temático correspondiente en [`docs/contratos/`](docs/contratos.md) (por ejemplo, [`modelo-y-oyentes.md`](docs/contratos/modelo-y-oyentes.md) para permisos y esquema, [`cowork-y-llm.md`](docs/contratos/cowork-y-llm.md) para motivos de **Abstención** y contratos del LLM, o [`skills-y-mcp.md`](docs/contratos/skills-y-mcp.md) para skills, temperaturas y candidatos; índice completo en [`docs/contratos.md`](docs/contratos.md)) y/o el ADR vigente en [`docs/adr/`](docs/adr/) (en un ADR, agregando una nota de actualización sin borrar la decisión original).
 
 **Qué verificar en el diff:**
 
@@ -71,4 +71,4 @@ Cuando un diff cambia permisos SQL, reglas de negocio, cantidades, motivos de **
 
 - [ ] Si un test promete «nunca» o «siempre», ¿ejercita todas las operaciones aplicables (alta, baja, modificación, repetición) sin recortar datos para pasar?
 - [ ] Si el diff agrega o toca un control de seguridad, ¿corre sobre datos sin ocultar/truncar y tiene un test que planta la falla y lo ve ponerse en rojo?
-- [ ] Si el diff cambia un comportamiento o un permiso, ¿actualiza `docs/contratos.md` o el ADR correspondiente en el mismo cambio y respeta `GLOSSARY.md`?
+- [ ] Si el diff cambia un comportamiento o un permiso, ¿actualiza el documento correspondiente en `docs/contratos/` (indexado desde `docs/contratos.md`) o el ADR vigente en el mismo cambio y respeta `GLOSSARY.md`?
