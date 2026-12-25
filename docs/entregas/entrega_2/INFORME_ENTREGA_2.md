@@ -489,7 +489,16 @@ Ante un error, la tarjeta sigue abierta para volver a decidir. Se cierra solo si
 
 ## 8. Varios proveedores y controles del agente
 
-**La cadena de proveedores.** El código llama a todos de la misma manera, compatible con la API de OpenAI, y sigue una lista ordenada: `FALLBACK_CHAIN=groq,openrouter,huggingface,ollama`. Las claves se leen de un archivo `.env` que no se versiona. Groq va primero porque es gratuito, respeta el formato pedido y está probado con el servicio real. OpenRouter lo sigue y también está probado. Hugging Face y Ollama, que corre en la propia computadora, están configurados pero no los probamos. Todos reciben el mismo prompt, piden el mismo formato y pasan por el mismo validador; que un modelo respete ese formato depende de cada uno.
+**La cadena de proveedores.** El código llama a todos de la misma manera, compatible con la API de OpenAI, y sigue una lista ordenada: `FALLBACK_CHAIN=groq,openrouter,huggingface,ollama`. Las claves se leen de un archivo `.env` que no se versiona.
+
+| Orden | Proveedor | Modelo | ¿Probado con el servicio real? |
+| --- | --- | --- | --- |
+| 1 | Groq | `openai/gpt-oss-20b` | Sí |
+| 2 | OpenRouter | `nvidia/nemotron-3.5-super-vl:free` | Sí |
+| 3 | Hugging Face | `openai/gpt-oss-20b:cheapest` | No |
+| 4 | Ollama, en la propia computadora | `qwen3:4b` | No |
+
+Groq va primero porque es gratuito, respeta el formato pedido y está probado. Si a un proveedor le falta la clave, el agente lo saltea. Todos reciben el mismo prompt, piden el mismo formato y pasan por el mismo validador; que un modelo respete ese formato depende de cada uno.
 
 | Qué contestó el proveedor | Qué hace el agente |
 | --- | --- |
@@ -510,13 +519,25 @@ ReAct tiene sentido cuando no se sabe de antemano qué pasos hacen falta. Aquí 
 
 **Reglas en lugar de un SLM.** La consigna nombra un SLM rápido (un modelo de lenguaje chico) para elegir la skill, y la guía de la cátedra acepta también reglas. Elegimos reglas: con tres skills alcanzan, y Groq ya no ofrece gratis un modelo chico. Además, las reglas no cuestan nada, no suman espera y dan siempre la misma respuesta.
 
-**Un validador en lugar del Critic.** El Critic era un segundo modelo que revisaba al primero. Duplica las llamadas, y su veredicto puede cambiar según el proveedor. Lo reemplaza un control en código que comprueba el formato, que los discos estén entre los permitidos y que cada explicación nombre solo músicos, discos y sellos con respaldo. Si algo falla, el modelo recibe el error y una oportunidad de corregir; si falla de nuevo, el agente se abstiene.
+**Un validador en lugar del Critic.** El Critic era un segundo modelo que revisaba al primero. Duplica las llamadas, y su veredicto puede cambiar según el proveedor. Lo reemplaza un control en código que comprueba:
 
-**Qué medimos del control de nombres.** Lo medimos en dos vueltas con Groq real:
+- que la respuesta tenga el formato pedido;
+- que los discos estén entre los permitidos, sin repetirse ni pasar el máximo;
+- que cada explicación de una Recomendación nombre solo músicos, discos y sellos con respaldo. Es el **control de nombres**.
 
-- **[Primera vuelta](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-8042247182), 20 pedidos, se aceptaba hasta 1 Abstención:** 3 necesitaron corrección y 2 de ellos terminaron en Abstención. Quedó apagado. La causa de las 2 Abstenciones: el modelo recibía caminos de músico puente que el control no acepta. Esos 2 pedidos habían terminado primero en `503`, porque Groq rechazó la corrección con un `400`; los repetimos una vez, y contamos la repetición.
-- **El cambio:** dejamos de mandarle esos caminos. El Oyente los sigue viendo.
-- **[Segunda vuelta](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-8073276090), 10 pedidos, se activaba solo con 0 Abstenciones:** ninguna corrección y ninguna Abstención. Quedó activado. Los 10 se eligieron entre los difíciles: los 3 que habían necesitado corrección y otros 7 en los que el modelo antes leía esos caminos.
+Si algo falla, el modelo recibe el error y una oportunidad de corregir; si falla de nuevo, el agente se abstiene.
+
+**El control de nombres está activado.** Antes lo medimos en dos vueltas con Groq real:
+
+| | [Primera vuelta](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-8042247182) | [Segunda vuelta](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-8073276090) |
+| --- | --- | --- |
+| Pedidos | 20 | 10, elegidos entre los difíciles |
+| Abstenciones aceptadas | Hasta 1 | 0 |
+| Necesitaron corrección | 3 | 0 |
+| Terminaron en Abstención | 2 | 0 |
+| Resultado | Quedó apagado | Quedó activado |
+
+Las 2 Abstenciones tenían la misma causa: el modelo recibía conexiones por músico puente (§4) que el control no acepta. Dejamos de mandárselas, aunque el Oyente las sigue viendo. Esos 2 pedidos habían terminado primero en `503`, porque Groq rechazó la corrección con un `400`; los repetimos una vez y contamos la repetición.
 
 Son pocos pedidos: alcanzan para el criterio acordado, no para asegurar que no vaya a haber Abstenciones. Tampoco miden si las explicaciones son ciertas (§11).
 
@@ -530,7 +551,7 @@ Son pocos pedidos: alcanzan para el criterio acordado, no para asegurar que no v
 | Tokens de salida por llamada | 1.500 | No tiene evento propio: se ve en los datos de la llamada (`finish_reason`) |
 | Candidatos que recibe el modelo | 8 | No deja registro |
 
-Los 20 s y 60 s reemplazan los 25 s de la Entrega 1, para dejar tiempo de pasar a otro proveedor si el primero no contesta.
+Los 20 s y 60 s reemplazan los 25 s de la Entrega 1, para dejar tiempo de pasar a otro proveedor si el primero no contesta. Si tres proveedores seguidos agotan sus 20 s, la consulta se corta antes de llegar al cuarto.
 
 **Worst-Case Tokens: el peor caso.** Un token es un fragmento de palabra, la unidad en la que se miden el uso y los límites. El peor caso es una respuesta rechazada y su corrección, que vuelve a mandar el pedido junto con la respuesta anterior y el error:
 
@@ -540,7 +561,15 @@ Los 20 s y 60 s reemplazan los 25 s de la Entrega 1, para dejar tiempo de pasar 
 - **S, la salida:** 1.500, el Hard Stop. **R, la respuesta rechazada:** como mucho, esos mismos 1.500.
 - **E, el texto del error:** suele ser una frase por cada problema. No tiene un tope fijo, por eso queda aparte.
 
-Es una estimación, no una medición, y cada cambio de proveedor puede volver a enviar el pedido. Los consumos reales fueron mucho menores. En la evidencia, con un disco seleccionado, una Recomendación de Groq usó 3.448 tokens de entrada y entre 262 y 264 de salida; un alta, hasta 1.357 y 97; una baja, hasta 1.266 y 112. Con OpenRouter, la prueba de las tres skills dio 3.114 / 220, 1.109 / 42 y 1.088 / 37 ([medición](https://github.com/Nicolas725/blue-journey-utn/issues/57#issuecomment-8041497972)).
+Es una estimación, no una medición, y cada cambio de proveedor puede volver a enviar el pedido. La cuenta gratuita de Groq informa un límite de 8.000 tokens por minuto. En el peor caso, la corrección no entraría en el mismo minuto: Groq la rechazaría y la atendería el siguiente proveedor. Lo deducimos de los límites; no lo vimos pasar.
+
+Los consumos reales fueron mucho menores:
+
+| Tokens de entrada / salida, con un disco | Groq (evidencia) | OpenRouter ([medición aparte](https://github.com/Nicolas725/blue-journey-utn/issues/57#issuecomment-8041497972)) |
+| --- | --- | --- |
+| Recomendación | 3.448 / hasta 264 | 3.114 / 220 |
+| Alta | hasta 1.357 / 97 | 1.109 / 42 |
+| Baja | hasta 1.266 / 112 | 1.088 / 37 |
 
 ## 9. Evidencia de las 4 pruebas
 
