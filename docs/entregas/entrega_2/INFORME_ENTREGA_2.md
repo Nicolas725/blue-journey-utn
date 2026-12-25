@@ -27,7 +27,7 @@ Entrega 2 · Informe técnico · Diciembre 2026
 | Modelos de lenguaje | Groq (`openai/gpt-oss-20b`) y OpenRouter (`nvidia/nemotron-3.5-super-vl:free`), los dos probados con el servicio real. Hugging Face y Ollama están configurados y sin probar. |
 | Repositorio | [github.com/Nicolas725/blue-journey-utn](https://github.com/Nicolas725/blue-journey-utn) (privado) · rama `dev` · tag `entrega-2` |
 | Commit entregado | **⚠ COMPLETAR POR EL EQUIPO: hash del commit con el tag `entrega-2`** |
-| Resumen ejecutivo | El agente recomienda discos a partir de los que la persona selecciona y explica cada conexión con evidencia. También prepara los cambios de la Biblioteca personal, pero no los aplica: muestra el cambio exacto y espera una aprobación. Si el agente se apaga, la aplicación queda en solo lectura. Cada paso del agente queda registrado. Las 4 pruebas obligatorias quedaron aprobadas en una misma corrida, el 25/12/2026. |
+| Resumen ejecutivo | Quien recién se acerca al jazz y al blues no siempre sabe qué escuchar después ni por qué. Blue Journey lo ayuda con un agente de IA. El agente recomienda discos a partir de los que la persona selecciona y explica cada conexión con evidencia. También prepara los cambios de la Biblioteca personal, pero no los aplica: muestra el cambio exacto y espera una aprobación. Si el agente se apaga, la aplicación queda en solo lectura. Cada paso del agente queda registrado. Las 4 pruebas obligatorias quedaron aprobadas en una misma corrida, el 25/12/2026. |
 
 ## 1. Resumen del proyecto
 
@@ -41,7 +41,7 @@ El prototipo trabaja sobre el **Catálogo semilla**: 20 discos reales, 107 músi
 
 | Prueba obligatoria | Puntos | Qué pide | Dónde está el diseño | Evidencia |
 | --- | --- | --- | --- | --- |
-| 1. Cero Botones ciegos (eliminatoria) | 30 | Con el agente apagado no se puede cambiar nada | §3 y §4 | §9.1 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md) |
+| 1. Cero Botones ciegos (eliminatoria) | 30 | Con el agente apagado no se puede cambiar ni generar nada | §3 y §4 | §9.1 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md) |
 | 2. Selección y carga de skills | 25 | El pedido lleva la selección y se carga solo la skill que corresponde | §5 y §6 | §9.2 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_2_SELECCION_Y_SKILL.md) |
 | 3. Freno humano (eliminatoria) | 25 | Se ve el cambio exacto antes de aplicarlo y hace falta aprobarlo | §5 y §7 | §9.3 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md) |
 | 4. Trazabilidad y varios proveedores | 20 | Queda registro de punta a punta y, si un proveedor falla, sigue otro | §5 y §8 | §9.4 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md) |
