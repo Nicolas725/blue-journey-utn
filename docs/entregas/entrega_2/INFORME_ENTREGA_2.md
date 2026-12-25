@@ -443,16 +443,23 @@ Prerequisites: Docker Desktop (running), [`uv`](https://docs.astral.sh/uv/), Nod
 
 ## 7. El freno humano (HITL)
 
-HITL (*Human in the Loop*) quiere decir que una persona decide antes de que el cambio ocurra. Toda escritura de la Biblioteca personal tiene dos fases.
+HITL (*Human in the Loop*) quiere decir que una persona decide antes de que el cambio ocurra. El prototipo tiene dos operaciones sensibles: agregar discos a la Biblioteca personal y quitarlos. Las dos siguen el mismo camino, en dos fases.
 
-**Fase 1: proponer y detenerse.**
+**Fase 1: proponer y detenerse.** Si no hay nada que cambiar, por ejemplo porque todos los discos seleccionados ya están en la Biblioteca personal, el agente se abstiene sin llamar al modelo. Si hay algo que cambiar:
 
 1. El modelo devuelve qué discos cambiar y un resumen. No elige la Tool ni escribe el diff: eso lo hace el código.
 2. El validador comprueba que esos discos estén entre los seleccionados y que el cambio corresponda: no se agrega uno que ya está ni se quita uno que no está.
 3. La Tool `propose_add_to_library` o `propose_remove_from_library` calcula el diff y el JSON Patch, y guarda la Propuesta. La Biblioteca personal no se toca.
-4. El grafo llama a `interrupt()`, la función de LangGraph que pausa la ejecución y guarda su estado en la base. La webapp muestra la tarjeta con el diff, que se cierra con «Aprobar» o «Cancelar». Si al decidir hay un error, sigue abierta, salvo que la Propuesta ya esté resuelta (`proposal_already_resolved`) o no exista (`unknown_proposal`): ahí no queda nada que decidir.
+4. El grafo llama a `interrupt()`, la función de LangGraph que pausa la ejecución y guarda su estado en la base. La webapp muestra una tarjeta con cada disco, cómo está ahora y cómo quedaría (captura 3, en §9.3). Solo se cierra con «Aprobar» o «Cancelar».
 
-**Fase 2: decidir.** `POST /cowork/approve` reanuda el grafo con la decisión. Si el Oyente aprueba, una Tool `confirm_…` vuelve a controlar todo con la fila bloqueada y aplica el cambio en **una sola transacción**: o se guarda completo, con su auditoría, o no se guarda nada.
+**Qué Tool espera la aprobación.** `propose_…` se llama antes de la decisión, pero solo guarda la Propuesta. La Tool que cambia la Biblioteca personal es `confirm_…`, y el agente la llama únicamente si el Oyente aprueba.
+
+**Fase 2: decidir.**
+
+1. El Oyente decide y la webapp llama a `POST /cowork/approve`, que reanuda el grafo.
+2. Si aprueba, la Tool `confirm_…` vuelve a controlar que la Propuesta exista, sea de ese Oyente y siga pendiente. Mientras lo hace, la bloquea: si llegan dos decisiones a la vez, vale una sola.
+3. Aplica el cambio en **una sola transacción**: o se guarda completo, con su auditoría, o no se guarda nada.
+4. Si cancela, la Tool `cancel_proposal` cierra la Propuesta y la Biblioteca personal no cambia.
 
 | Estado de la Propuesta | Cuándo |
 | --- | --- |
@@ -470,9 +477,11 @@ HITL (*Human in the Loop*) quiere decir que una persona decide antes de que el c
 
 **Los casos que el freno rechaza:**
 
-- Aprobar la Propuesta de otro Oyente: `403 forbidden_listener`.
+- Decidir sobre la Propuesta de otro Oyente: `403 forbidden_listener`.
 - Decidir dos veces sobre la misma: `409 proposal_already_resolved`.
 - Aprobar un cambio que ya no se puede aplicar, por ejemplo porque el disco ya está: `409 patch_conflict`, y no se escribe nada.
+
+Ante un error, la tarjeta sigue abierta para volver a decidir. Se cierra solo si la Propuesta ya está resuelta o no existe, porque no queda nada que decidir.
 
 **Si el servidor MCP se corta justo al aprobar,** la API no puede saber si el cambio llegó a guardarse. El mensaje no afirma ni una cosa ni la otra. El Oyente vuelve a decidir: si ya se había guardado, recibe `409` y no se aplica de nuevo ([contratos §6](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos/aprobacion-y-patch.md#cuando-no-se-sabe-si-la-decisión-se-aplicó)).
 
