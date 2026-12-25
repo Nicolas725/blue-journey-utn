@@ -1,6 +1,6 @@
 # Agente con una llamada LLM estructurada por vuelta, router por reglas y validador en código
 
-> La decisión sigue vigente. El 24/12/2026 se corrigieron algunas frases y se sumaron notas: la [actualización](#actualización-24122026) dice cuáles eran y qué cambió.
+> La decisión sigue vigente. El 24/12/2026 se corrigieron algunas frases y se sumaron notas, y el 25/12/2026 se agregó una más: la [actualización](#actualización-24122026) dice cuáles eran y qué cambió.
 
 La Entrega 1 diseñó un Router SLM local, un Coordinador en bucle ReAct de hasta 4 pasos y un Critic LLM con T=0. El prototipo de la Entrega 2 **no construye ninguno de los tres**:
 
@@ -8,7 +8,7 @@ La Entrega 1 diseñó un Router SLM local, un Coordinador en bucle ReAct de hast
 - **Agente:** **un grafo fijo por skill** en el que el código lee los MCP Resources de los `selected_ids` y hace **una sola llamada al LLM con salida Pydantic**. El código valida que la Tool elegida ([la deriva el código](#actualización-24122026)) esté en `allowed_mcp_tools` de la skill y que los ids estén dentro de los `selected_ids`, y recién ahí la ejecuta. (Al construirlo quedó **un solo grafo** con una rama por tipo de skill: comparten la llamada al LLM y el validador.)
 - **Critic:** se reemplaza por un **validador determinístico**. Admite una sola corrección; si falla de nuevo, el sistema se abstiene.
 
-El motivo principal es la `FALLBACK_CHAIN` (`groq,openrouter,huggingface,ollama`). Ollama no soporta `tool_choice`, y el tool calling de los modelos `:free` no es confiable. Con salida estructurada, todos los proveedores reciben el mismo formato pedido y pasan por el mismo validador. Que el modelo respete ese formato depende de cada uno: si no lo respeta, actúa el validador, con una corrección o una **Abstención**. El LLM sigue decidiendo lo de fondo: qué recomendar, cómo explicarlo y qué Propuesta armar. El código solo decide lo que no debe quedar librado al modelo.
+El motivo principal es la `FALLBACK_CHAIN` (`groq,openrouter,huggingface,ollama`). Ollama no soporta `tool_choice`, y el tool calling de los modelos `:free` no es confiable. Con salida estructurada, todos los proveedores reciben el mismo formato pedido y pasan por el mismo validador. Que el modelo respete ese formato depende de cada uno: si no lo respeta, actúa el validador, con una corrección o una **Abstención** ([salvo que el proveedor lo informe como un error](#actualización-24122026)). El LLM sigue decidiendo lo de fondo: qué recomendar, cómo explicarlo y qué Propuesta armar. El código solo decide lo que no debe quedar librado al modelo.
 
 ## Considered Options
 
@@ -57,9 +57,10 @@ La decisión no cambia: una llamada estructurada por vuelta, router por reglas y
   | 60 s por vuelta | `HARD_STOP` |
   | 20 s por proveedor | `LLM_FALLBACK` con `cause: timeout`; si era el último de la cadena, `LLM_UNAVAILABLE` |
   | 2 llamadas por vuelta | `VALIDATION_FAILED` con `attempt: 2` |
-  | 1.500 tokens de salida | ningún evento propio |
+  | 1.500 tokens de salida | ningún evento propio. Se ve en los `diagnostics` de la llamada: `finish_reason: length` si el proveedor entregó la respuesta cortada, u `output_limit_reached: true` si contestó con un error ([contratos §10](../contratos/errores-y-auditoria.md#diagnostics-qué-pasó-en-cada-llamada-a-un-proveedor)) |
   | 8 candidatos | ningún evento propio |
 
+- **Cuando el proveedor informa que el modelo no respetó el formato (25/12/2026, [#50](https://github.com/Nicolas725/blue-journey-utn/issues/50)).** Groq revisa el formato antes de entregar la respuesta. Si no se cumple, contesta un `400` con `code: json_validate_failed` y no hay una salida que validar. En ese caso no actúa el validador ni se gasta la corrección: la llamada pasa al siguiente proveedor, con `cause: generation_failed` ([contratos §9](../contratos/errores-y-auditoria.md#cuándo-se-rota-de-proveedor)). Si era el último, la respuesta es `503 llm_unavailable`. Toda salida que un proveedor sí entrega pasa por el validador, como antes.
 - **Worst-Case Tokens (D-27).** Con la corrección incluida es `(P + S) + (P + R + E + S)`: P es el pedido, S la respuesta (hasta 1.500), R la respuesta rechazada y E el texto del error. Es una estimación. P se acota con un test que limita el pedido más largo a 6.500 × 3 caracteres (`tests/test_recommend_albums.py`), a unos 3 caracteres por token. Cada cambio de proveedor puede reenviar el pedido.
 - **Qué mostró el OpenRouter real (D-14 y D-27, [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57)).** El 24/12/2026, `nvidia/nemotron-3.5-super-vl:free` respetó el esquema a la primera en los pedidos de las tres skills. Son pocas respuestas: no demuestra que lo haga siempre. El modelo anterior, `google/gemma-4-31b-it:free`, no llegó a probarse: contestó `429` por saturación de su proveedor. Tokens medidos, con un álbum seleccionado:
 
