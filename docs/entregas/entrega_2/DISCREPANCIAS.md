@@ -21,7 +21,7 @@ Reúne los lugares donde la consigna, las decisiones, los documentos, el código
 - Para decidir una entrada, reemplazar `_pendiente_` por la fuente que vale y el cambio que implica. Alcanza con «Se acepta la recomendación» o con «Vale X, porque…».
 - Si ya hay una decisión escrita en la spec o en un issue, la recomendación la cita. Igual queda en `_pendiente_`, para que el equipo la confirme.
 - Los agentes no avanzan mientras quede una entrada en `_pendiente_`.
-- **Aplicado en** enlaza lo que cambió por la decisión, y lo suma [#61](https://github.com/Nicolas725/blue-journey-utn/issues/61). Sin esa línea, la decisión no cambia ningún documento, vale solo para el informe ([#63](https://github.com/Nicolas725/blue-journey-utn/issues/63)) o la aplica el ticket que nombra.
+- **Aplicado en** enlaza lo que cambió por la decisión. Lo suma [#61](https://github.com/Nicolas725/blue-journey-utn/issues/61), salvo en D-07, D-11 y D-12: ahí se agregó después, cuando [#50](https://github.com/Nicolas725/blue-journey-utn/issues/50) y [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57) ya las habían aplicado. Sin esa línea, la decisión no cambia ningún documento, vale solo para el informe ([#63](https://github.com/Nicolas725/blue-journey-utn/issues/63)) o la aplica el ticket que nombra.
 - **En la misma parada se decide el control de nombres de [#50](https://github.com/Nicolas725/blue-journey-utn/issues/50)**, con los 5 puntos de su [comentario de detalle](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-7968987927). Está ligado a D-07 y D-08.
 - **Entradas que dependen entre sí:** D-04 con D-49; D-07 con D-08. Las demás dependencias están dichas en cada entrada.
 
@@ -80,6 +80,7 @@ Reúne los lugares donde la consigna, las decisiones, los documentos, el código
 - **Qué afecta:** Prueba 2 y §6, §9 y §11 del informe. El caso de la línea 136 es el más serio: le atribuye a la fuente algo que no dice. El veredicto no lo ve, porque el validador no mira el contenido (`docs/contratos.md:342`).
 - **Recomendación:** que valga la skill. Reforzar las dos instrucciones antes de generar la evidencia nueva y declarar el límite en §11, sin usar esos extractos en el informe ni editar la evidencia a mano. Se decide junto con el **control de nombres de [#50](https://github.com/Nicolas725/blue-journey-utn/issues/50)**: su [comentario de detalle](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-7968987927) aclara que no frena estas frases y deja la pregunta abierta en el punto 4. La regla de los términos técnicos no figura en ese issue y conviene sumarla.
 - **Decisión del equipo:** Vale la skill. Se refuerzan sus reglas sobre atribuir a la fuente, describir el sonido y explicar términos técnicos, y se construye el control de nombres. Las dos cosas se hacen en [#50](https://github.com/Nicolas725/blue-journey-utn/issues/50), antes de regenerar la evidencia. Lo que el control no frena se declara en §11, y el informe no usa esos extractos.
+- **Aplicado en:** [`recommend_albums/SKILL.md`](../../../skills/recommend_albums/SKILL.md), reglas 3, 5 y 6, y [contratos §5](../../contratos/cowork-y-llm.md#5-salida-estructurada-del-llm), control de nombres. Lo hizo [#50](https://github.com/Nicolas725/blue-journey-utn/issues/50).
 
 ### D-08 · «0% de datos inventados» no se cumple ni se midió
 - **Impacto:** Corrige
@@ -111,6 +112,7 @@ Reúne los lugares donde la consigna, las decisiones, los documentos, el código
 - **Qué afecta:** Prueba 4 y la trazabilidad en §8 y §9. La deducción es válida: si Groq hubiera fallado, habría otra rotación o un `503`. Los contratos tampoco se incumplen, porque el proveedor sí queda en `LLM_FALLBACK`. Pero en una vuelta sin rotación la auditoría no dice quién contestó.
 - **Recomendación:** registrar proveedor y modelo en el evento que cierra la vuelta, junto con [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57) (ver D-05): ahí importa demostrar que contestó OpenRouter. Si no se hace, cambiar el texto de la verificación.
 - **Decisión del equipo:** Cada respuesta de un proveedor de IA queda en `audit_log` con un evento propio, que lleva proveedor, modelo y tokens de entrada y de salida. La Prueba 4 lo usa para mostrar quién contestó, en vez de deducirlo. Se hace en [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57).
+- **Aplicado en:** [contratos §10](../../contratos/errores-y-auditoria.md#etapas-stage), etapa `LLM_ANSWERED`, y [contratos §13](../../contratos/webapp-y-pruebas.md#prueba-4--trazabilidad-punta-a-punta-failover-multi-proveedor-y-anti-leak-proof_4_traceability_fallbackpy), Prueba 4. Lo hizo [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57).
 
 ### D-12 · Quedarse sin saldo (`402`) corta la cadena
 - **Impacto:** Corrige
@@ -118,6 +120,7 @@ Reúne los lugares donde la consigna, las decisiones, los documentos, el código
 - **Qué afecta:** Prueba 4, contratos §9 y §8 del informe. Con un proveedor sin crédito, la vuelta termina en `503` aunque quede otro disponible. La cuota agotada (`429`) sí rota.
 - **Recomendación:** hay una decisión escrita: [#41](https://github.com/Nicolas725/blue-journey-utn/issues/41) pide que ante `402` «no se rota a ciegas», y [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57) dice que `401` y `402` «cortan la cadena a propósito». Conviene mantenerla y explicarla en §8, porque rotar taparía un problema que alguien tiene que arreglar. Si se quiere seguir la guía al pie de la letra, se puede rotar solo ante `402`, con una `cause` propia.
 - **Decisión del equipo:** Ante un `402` (sin saldo) se pasa al siguiente proveedor. Queda en `audit_log` con un motivo propio y como error en el log del servidor. Los demás errores de configuración, como una clave inválida, siguen cortando la cadena. Cambia lo decidido en [#41](https://github.com/Nicolas725/blue-journey-utn/issues/41) y se hace en [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57).
+- **Aplicado en:** [contratos §9](../../contratos/errores-y-auditoria.md#cuándo-se-rota-de-proveedor). Lo hizo [#57](https://github.com/Nicolas725/blue-journey-utn/issues/57).
 
 ### D-13 · Ollama queda último por un motivo que ya no vale, y 20 s pueden no alcanzarle
 - **Impacto:** Corrige

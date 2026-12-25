@@ -13,7 +13,14 @@ from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 from openai.types.shared_params import ResponseFormatJSONSchema
 
 from app.agent.hard_stops import HardStops, hard_stops
-from app.agent.llm_diagnostics import Diagnostics, did_not_generate, failure_from, generation_from, quota_from
+from app.agent.llm_diagnostics import (
+    Diagnostics,
+    did_not_generate,
+    failure_from,
+    generation_from,
+    quota_from,
+    token_count,
+)
 from app.agent.providers import Provider, configured_chain
 from app.contracts.agent_output import AgentOutput
 
@@ -50,7 +57,7 @@ class ProviderFailed(Exception):
 @dataclass(frozen=True)
 class Answer:
     content: str
-    # `None`: el proveedor no los informó.
+    # `None`: el proveedor no los informó, o mandó otra cosa que un número.
     input_tokens: int | None
     output_tokens: int | None
     diagnostics: Diagnostics = field(default_factory=dict)
@@ -77,15 +84,12 @@ async def ask_llm(
         try:
             answer = await call_provider(provider, messages, temperature, output_model, hard_stops())
         except ProviderFailed as failure:
-            diagnostics = {"duration_ms": milliseconds_since(started), **failure.diagnostics}
-            attempts.append(
-                {
-                    "provider": provider.name,
-                    "cause": failure.cause,
-                    "status": failure.status,
-                    "diagnostics": diagnostics,
-                }
-            )
+            what_happened = {
+                "cause": failure.cause,
+                "status": failure.status,
+                "diagnostics": {"duration_ms": milliseconds_since(started), **failure.diagnostics},
+            }
+            attempts.append({"provider": provider.name, **what_happened})
             if failure.cause == "configuration":
                 # Con otro proveedor el error quedaría tapado, y se repetiría en cada vuelta.
                 logger.error("Revisá la configuración de %s: contestó HTTP %s", provider.name, failure.status)
@@ -94,14 +98,8 @@ async def ask_llm(
                 # Rota como una cuota agotada, pero alguien tiene que cargar saldo: por eso es un error.
                 logger.error("%s se quedó sin saldo: contestó HTTP %s", provider.name, failure.status)
             if following:
-                detail = {
-                    "failed_provider": provider.name,
-                    "next_provider": following.name,
-                    "cause": failure.cause,
-                    "status": failure.status,
-                    "diagnostics": diagnostics,
-                }
-                await record("LLM_FALLBACK", detail=detail)
+                rotation = {"failed_provider": provider.name, "next_provider": following.name}
+                await record("LLM_FALLBACK", detail={**rotation, **what_happened})
         else:
             detail = {
                 "provider": provider.name,
@@ -188,20 +186,23 @@ def answer_of(completion: ChatCompletion, provider: Provider, quota: Diagnostics
     choices = getattr(completion, "choices", None)
     if not choices or getattr(completion, "error", None) or getattr(choices[0], "error", None):
         raise ProviderFailed("error_in_body", 200, quota)
+    # El SDK no valida la respuesta: en cualquiera de estos campos puede venir un texto.
     usage = completion.usage
+    input_tokens, output_tokens = token_count(usage, "prompt_tokens"), token_count(usage, "completion_tokens")
+    generation = generation_from(choices[0].finish_reason, usage)
     if usage:
         logger.info(
             "Contestó %s: %s tokens de entrada, %s de salida, finish_reason=%s",
             provider.name,
-            usage.prompt_tokens,
-            usage.completion_tokens,
-            choices[0].finish_reason,
+            input_tokens,
+            output_tokens,
+            generation.get("finish_reason"),
         )
     return Answer(
         content=choices[0].message.content or "",
-        input_tokens=usage.prompt_tokens if usage else None,
-        output_tokens=usage.completion_tokens if usage else None,
-        diagnostics={**generation_from(choices[0].finish_reason, usage), **quota},
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        diagnostics={**generation, **quota},
     )
 
 

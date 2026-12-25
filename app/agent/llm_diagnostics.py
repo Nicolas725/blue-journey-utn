@@ -1,7 +1,9 @@
 """Lo que un proveedor dice de su cuota y de sus fallas, para los logs y la auditoría (contratos §10).
 
-De lo que manda el proveedor salen solo números y valores de una lista cerrada. Su mensaje se busca, pero nunca se
-copia: puede traer datos de la cuenta. Todo es opcional: lo que falta o viene con otra forma no se informa.
+De lo que manda el proveedor salen números, valores de una lista cerrada y dos textos suyos: el `code` y el `type` del
+error. Esos dos se copian tal cual si tienen la forma de `IDENTIFIER`, aunque sean desconocidos: sin ellos no se puede
+diagnosticar un `400`. El patrón mira la forma, no el significado. En el mensaje se buscan datos, pero nunca se copia:
+puede traer los de la cuenta. Todo es opcional: lo que falta o viene con otra forma no se informa.
 """
 
 import re
@@ -32,7 +34,8 @@ SECONDS = re.compile(r"\d{1,9}(?:\.\d{1,9})?", re.ASCII)
 DURATION_PART = re.compile(r"(\d{1,9}(?:\.\d{1,9})?)(ms|d|h|m|s)", re.ASCII)
 UNIT_SECONDS = {"d": 86400, "h": 3600, "m": 60, "s": 1, "ms": 0.001}
 
-# Palabras en minúscula unidas con `_`. Sin números ni prefijos de cuentas o claves (`org_…`, `gsk_…`).
+# De 1 a 5 palabras de 2 a 20 letras minúsculas, unidas con `_`. Sin números ni prefijos de cuentas o claves (`org_…`,
+# `gsk_…`).
 IDENTIFIER = re.compile(r"(?!(?:org|user|project|key|gsk|sk|hf)_)[a-z]{2,20}(?:_[a-z]{2,20}){0,4}")
 FINISH_REASONS = {"stop", "length", "content_filter", "tool_calls", "function_call", "error"}
 
@@ -76,13 +79,18 @@ def did_not_generate(status: int, body: object) -> bool:
 
 def generation_from(finish_reason: object, usage: object) -> Diagnostics:
     """Cómo terminó una respuesta. Los tokens de razonamiento ya están contados entre los de salida."""
-    reasoning = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None)
+    details = getattr(usage, "completion_tokens_details", None)
     return informed(
         {
             "finish_reason": finish_reason if str(finish_reason) in FINISH_REASONS else None,
-            "reasoning_tokens": reasoning if type(reasoning) is int else None,
+            "reasoning_tokens": token_count(details, "reasoning_tokens"),
         }
     )
+
+
+def token_count(usage: object, name: str) -> int | None:
+    value = getattr(usage, name, None)
+    return value if type(value) is int else None
 
 
 def count(text: str | None) -> int | None:

@@ -41,7 +41,6 @@ APPROVED_CHANGE = ["INTENT_RECEIVED", "SKILL_LOADED", "HITL_PROPOSAL_CREATED", "
 
 
 def traceability_and_fallback(proof: Proof) -> None:
-    check_provider_keys(proof)
     check_fallback_to_groq(proof)
     check_fallback_to_openrouter(proof)
     check_exhausted_chain(proof)
@@ -257,4 +256,5 @@ if __name__ == "__main__":
         traceability_and_fallback,
         title="PRUEBA 4 — Trazabilidad de punta a punta, varios proveedores LLM y ninguna clave expuesta",
         evidence="PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md",
+        check_first=check_provider_keys,
     )

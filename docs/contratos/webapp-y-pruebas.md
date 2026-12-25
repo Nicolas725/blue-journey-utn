@@ -67,7 +67,7 @@ Valida las dos capas de defensa pedidas por la consigna: proceso MCP detenido (d
 La tabla de escrituras del reporte muestra solo agregar y quitar de la Biblioteca personal. Corregir preferencias, resolver discrepancias y publicar en el catálogo quedan fuera del alcance, y el reporte lo dice.
 
 1. **Solo las operaciones del agente aceptan cambios:**
-   - en `GET /openapi.json`, las únicas rutas que no son `GET` son las de `/cowork/*`. Los dos simuladores de `DEMO_MODE` no figuran ahí, y el reporte lo aclara;
+   - en `GET /openapi.json`, las únicas rutas que no son `GET` son las de `/cowork/*`. Los dos simuladores de `DEMO_MODE` no figuran ahí, y el reporte lo aclara. La prueba solo ve las rutas publicadas: que no haya otra oculta lo comprueba la suite, que recorre las reales (`tests/test_proof_1.py`);
    - en PostgreSQL, el rol `bj_api` solo tiene `SELECT` sobre las tablas de `public`. Cuenta también un permiso sobre una sola columna o dado a todos los roles.
 2. **Precondición (MCP encendido):** verificar `GET /api/agent-status` → `{"mcp_enabled": true}`, crear una Propuesta pendiente (`AWAITING_HUMAN_APPROVAL`) para `ariel` (por ejemplo sobre `a-love-supreme-1965`) y tomar un snapshot de `personal_library` y `proposals` vía `psql`.
 3. **Apagado por detención (`docker compose stop mcp`):**
@@ -102,7 +102,7 @@ Verifica los 3 flujos HITL (alta aprobada, alta cancelada y baja aprobada) y 2 r
 
 ### Prueba 4 — Trazabilidad punta a punta, failover multi-proveedor y anti-leak (`proof_4_traceability_fallback.py`)
 
-Necesita `GROQ_API_KEY` y `OPENROUTER_API_KEY`. Si falta una, la prueba queda `FALLIDA` y dice cuál, antes de recrear servicios o llamar a un proveedor.
+Necesita `GROQ_API_KEY` y `OPENROUTER_API_KEY`. Si falta una, la prueba queda `FALLIDA` y dice cuál, antes de reiniciar los datos de `ariel`, recrear servicios o llamar a un proveedor.
 
 1. **Failover determinístico ante `429`:** recrear `api` con `DEMO_MODE=1` y `FALLBACK_CHAIN=mock429,groq,openrouter,huggingface,ollama`; pedir una Recomendación y verificar `200 recommendations` + eventos `LLM_FALLBACK` (`mock429 → groq`), `LLM_ANSWERED` de `groq` con su modelo y sus tokens, y `RECOMMENDATIONS_DELIVERED` bajo el mismo `trace_id`.
 2. **Un segundo proveedor real (`groq → openrouter`):** recrear `api` con `DEMO_MODE=1`, `FALLBACK_CHAIN=groq,openrouter` y `GROQ_BASE_URL` apuntando al mock; pedir una Recomendación y verificar lo mismo, ahora con `LLM_FALLBACK` de `groq` a `openrouter` y `LLM_ANSWERED` de `openrouter`. El reporte aclara que el `429` de Groq es simulado y que OpenRouter es el servicio real.

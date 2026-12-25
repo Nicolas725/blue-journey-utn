@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import cache
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from app.api.skills import normalize
 from app.contracts.seed_catalog import SeedAlbum, SeedCatalog
@@ -14,8 +14,13 @@ from app.seed import SEED_CATALOG_FILE
 
 
 def is_name_control_enabled() -> bool:
-    """Encendido, salvo que `NAME_CONTROL_ENABLED` diga lo contrario."""
-    return TypeAdapter(bool).validate_python(os.environ.get("NAME_CONTROL_ENABLED") or "true")
+    """Encendido, salvo que `NAME_CONTROL_ENABLED` diga lo contrario. Con un valor inválido lanza `ValueError`."""
+    value = os.environ.get("NAME_CONTROL_ENABLED") or "true"
+    try:
+        return TypeAdapter(bool).validate_python(value)
+    except ValidationError:
+        # El error de Pydantic no dice de qué variable habla.
+        raise ValueError(f"NAME_CONTROL_ENABLED tiene que ser `true` o `false`, y vale {value!r}") from None
 
 
 @dataclass

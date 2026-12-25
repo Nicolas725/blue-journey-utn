@@ -96,7 +96,10 @@ def zero_blind_buttons(proof: Proof) -> None:
 
 
 def check_only_the_agent_accepts_writes(proof: Proof) -> None:
-    """Cubre cualquier Botón ciego que se agregue, sin conocer su ruta."""
+    """Cubre cualquier Botón ciego que figure en `/openapi.json`, sin conocer su ruta.
+
+    Una ruta con `include_in_schema=False` no se ve desde acá: `tests/test_proof_1.py` recorre las reales de la API.
+    """
     answer = proof.request("GET", "/openapi.json", listener=None, max_lines=10)
     proof.check_equal("La API publica sus rutas", answer.status_code, 200)
     writes = sorted(

@@ -10,9 +10,11 @@ from typing import Any
 import httpx
 import psycopg
 import pytest
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
+from starlette.routing import Mount, WebSocketRoute
 
 from app.api import cowork
 from app.api.main import app
@@ -95,6 +97,45 @@ def test_an_api_that_does_not_publish_its_routes_fails_the_proof(
 
     with pytest.raises(CheckFailed):
         check_only_the_agent_accepts_writes(proof)
+
+
+def writes_outside_cowork(application: FastAPI) -> set[str]:
+    """Las rutas reales, publicadas o no, que no son solo de lectura. Una sin métodos, como un `Mount`, cuenta."""
+    return {
+        f"{method} {route.path}"
+        for route in iter_route_contexts(application.routes)
+        for method in route.methods or {"?"}
+        if method not in ("GET", "HEAD") and not (route.path or "").startswith("/cowork/")
+    }
+
+
+def test_only_the_demo_mocks_accept_writes_outside_cowork_even_among_the_hidden_routes() -> None:
+    # Sin `DEMO_MODE=1` contestan 404 (tests/test_llm_fallback.py).
+    assert writes_outside_cowork(app) == {
+        "POST /mock-llm/v1/chat/completions",
+        "POST /mock-slow/v1/chat/completions",
+    }
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+def test_a_hidden_write_route_is_only_seen_among_the_real_routes(
+    proof: Proof, serve: Callable[[FastAPI], None], method: str
+) -> None:
+    hidden = APIRouter(prefix="/api", include_in_schema=False)
+    hidden.add_api_route("/library", lambda: None, methods=[method])
+    planted = FastAPI()
+    planted.include_router(cowork.router)
+    planted.include_router(hidden)
+    serve(planted)
+
+    check_only_the_agent_accepts_writes(proof)
+
+    assert writes_outside_cowork(planted) == {f"{method} /api/library"}
+
+
+@pytest.mark.parametrize("route", [Mount("/admin", app=FastAPI()), WebSocketRoute("/admin", lambda _: None)])
+def test_a_route_without_methods_counts_as_a_write(route: Mount | WebSocketRoute) -> None:
+    assert writes_outside_cowork(FastAPI(routes=[route])) == {"? /admin"}
 
 
 # ---------- Permisos de `bj_api` ----------
