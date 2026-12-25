@@ -72,7 +72,7 @@ El código del grafo lee el Resource de **cada** álbum de `selected_ids` y la B
 
 A igual `matches` y `hop` se mantiene el orden de lectura: el de `selected_ids` y, dentro de cada álbum, el del Resource. Si un álbum seleccionado se queda sin candidatos, los demás completan los lugares. Por eso el mismo pedido sobre el mismo estado arma siempre la misma lista.
 
-**Lo que lee el modelo es más corto.** De cada candidato recibe solo los 3 primeros caminos (o uno por álbum seleccionado, si conecta con más de 3) y sin `source_url`. Con todos, una selección de 5 álbumes pasa los 8.000 tokens por minuto del plan gratuito de Groq, que cuenta también los 1.500 de salida. La respuesta al Oyente lleva la `evidence` completa.
+**Lo que lee el modelo es más corto.** De cada candidato recibe solo los 3 primeros caminos (o uno por álbum seleccionado, si conecta con más de 3) y sin `source_url`. Antes se sacan los `bridge_musician` de un álbum seleccionado que también tiene una conexión directa: son los mismos que no acepta el control de nombres ([§5](cowork-y-llm.md#5-salida-estructurada-del-llm)). Con todos, una selección de 5 álbumes pasa los 8.000 tokens por minuto del plan gratuito de Groq, que cuenta también los 1.500 de salida. La respuesta al Oyente lleva la `evidence` completa.
 
 Ejemplos (con candidatos ilustrativos):
 

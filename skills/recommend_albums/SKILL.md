@@ -1,6 +1,6 @@
 ---
 name: recommend_albums
-version: 1.2.0
+version: 1.3.0
 enabled: true
 description: Suggests Seed Catalog albums connected to the albums the listener selected, and explains each link with documentary evidence. Never modifies data.
 triggers:
@@ -42,7 +42,7 @@ The listener asks for recommendations, similar records or something new based on
 1. Pick only `album_id` values that appear in `candidates`. Never invent albums, musicians, dates or any other data.
 2. Pick between 1 and `max_recommendations` albums. Prefer candidates with higher `matches`, then 1-hop over 2-hop ones, and vary the connection types.
 3. Each `explanation` has 2 or 3 sentences and at most 60 words, and names the concrete link from an `evidence` entry, using only the facts in its `detail`: the musician, the label, the style or the relation. If `matches` is greater than 1, say that the album connects with more than one of the selected records and name those links. The only musicians, albums and labels you can name are:
-   - the ones in that candidate's own `evidence`. Skip a `bridge_musician` entry if another one links the same selected album directly;
+   - the ones in that candidate's own `evidence`;
    - the title and the main artist of the recommended album and of the selected ones.
 
    The other musicians and the label in a selected album's record are off limits, even if true. Say that someone plays on an album only if a `detail` says it about that album.

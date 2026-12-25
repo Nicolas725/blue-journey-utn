@@ -15,7 +15,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from app.agent.candidates import assemble_candidates, for_the_model
+from app.agent.candidates import assemble_candidates, for_the_model, supporting_paths
 from app.agent.catalog_names import catalog_names, is_name_control_enabled
 from app.agent.hard_stops import hard_stops
 from app.agent.library_change import LIBRARY_OPERATIONS, gather_library, human_gate, propose_change, resolve_proposal
@@ -25,7 +25,7 @@ from app.agent.validator import InvalidOutput, quoted, validate_output
 from app.api.mcp import read_albums, read_resource
 from app.contracts.agent_output import AddToLibraryOutput, AgentOutput, RecommendOutput, RemoveFromLibraryOutput
 from app.contracts.cowork import AbstentionReason, AbstentionResponse, RecommendationsResponse
-from app.contracts.recommendations import CandidatePath, Recommendation
+from app.contracts.recommendations import CandidatePath, Evidence, Recommendation
 from app.database import create_pool
 
 ABSTENTION_MESSAGES: dict[AbstentionReason, str] = {
@@ -99,13 +99,15 @@ def unsupported_names(state: AgentState, selected_ids: list[str], output: AgentO
     """Control de nombres: una explicación solo nombra lo que respaldan sus conexiones o los álbumes en juego."""
     if not isinstance(output, RecommendOutput) or not is_name_control_enabled():
         return
-    evidence = {candidate["album_id"]: candidate["evidence"] for candidate in state["candidates"]}
+    evidence = {
+        candidate["album_id"]: [Evidence(**path) for path in candidate["evidence"]] for candidate in state["candidates"]
+    }
     for index, pick in enumerate(output.recommendations):
         # Un `album_id` inventado ya es un error, y no tiene evidencia con la que comparar.
         if pick.album_id in evidence:
             names = catalog_names().unsupported(
                 pick.explanation,
-                evidence=naming_details(evidence[pick.album_id]),
+                evidence=[path.detail for path in supporting_paths(evidence[pick.album_id])],
                 album_ids=[pick.album_id, *selected_ids],
             )
             for name in names:
@@ -113,20 +115,6 @@ def unsupported_names(state: AgentState, selected_ids: list[str], output: AgentO
                     f"recommendations.{index}.explanation names {quoted(name)}, "
                     "which the evidence of that album does not support: leave it out"
                 )
-
-
-def naming_details(evidence: list[dict[str, Any]]) -> list[str]:
-    """Los `detail` que respaldan un nombre. Un puente no cuenta si su álbum seleccionado ya se conecta directo.
-
-    El que une Kind of Blue con Blue Train pasa por Cannonball Adderley, que no toca en Blue Train: si contara, la
-    explicación podría ubicarlo ahí.
-    """
-    direct = {path["evidence_path"][0] for path in evidence if path["connection_type"] != "bridge_musician"}
-    return [
-        path["detail"]
-        for path in evidence
-        if path["connection_type"] != "bridge_musician" or path["evidence_path"][0] not in direct
-    ]
 
 
 async def check_output(state: AgentState, runtime: AgentRuntime) -> AgentState:

@@ -50,13 +50,25 @@ def taking_turns[T](items: Iterable[T], selected_album: Callable[[T], str]) -> l
     return [item for item in chain.from_iterable(zip_longest(*by_selected.values())) if item is not None]
 
 
+def supporting_paths(evidence: list[Evidence]) -> list[Evidence]:
+    """Los caminos que respaldan una explicación: los que puede leer el modelo y los que acepta el control de nombres.
+
+    Un puente no cuenta si su álbum seleccionado ya se conecta directo. El que une Kind of Blue con Blue Train pasa
+    por Cannonball Adderley, que no toca en Blue Train: si contara, la explicación podría ubicarlo ahí.
+    """
+    direct = {path.evidence_path[0] for path in evidence if path.connection_type != "bridge_musician"}
+    return [
+        path for path in evidence if path.connection_type != "bridge_musician" or path.evidence_path[0] not in direct
+    ]
+
+
 def for_the_model(candidate: Candidate) -> dict[str, Any]:
     """El candidato como lo lee el modelo: solo sus caminos más fuertes y sin `source_url`, que él nunca escribe.
 
     Con todos los caminos, 5 álbumes seleccionados pasan el límite de tokens por minuto del plan gratuito de Groq.
     Queda siempre al menos un camino por cada álbum seleccionado con el que conecta.
     """
-    strongest = candidate.evidence[: max(PATHS_FOR_THE_MODEL, candidate.matches)]
+    strongest = supporting_paths(candidate.evidence)[: max(PATHS_FOR_THE_MODEL, candidate.matches)]
     return {
         **candidate.model_dump(exclude={"evidence"}),
         "evidence": [path.model_dump(exclude={"source_url"}) for path in strongest],

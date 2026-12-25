@@ -201,6 +201,34 @@ def test_the_model_reads_the_strongest_paths_and_the_listener_gets_them_all(api:
     assert "source_url" not in milestones["evidence"][0]
 
 
+def connections_sent(llm: LlmStub, album_id: str) -> list[tuple[str, str]]:
+    """De qué álbum seleccionado sale cada camino de un candidato que leyó el modelo, y de qué tipo es."""
+    [found] = [candidate for candidate in context_sent(llm)["candidates"] if candidate["album_id"] == album_id]
+    return [(path["evidence_path"][0], path["connection_type"]) for path in found["evidence"]]
+
+
+def test_the_model_does_not_read_a_bridge_from_an_album_that_connects_directly(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(picks("blue-train-1957"))
+
+    [recommendation] = ask(api).json()["recommendations"]
+
+    assert connections_sent(llm, "blue-train-1957") == [("kind-of-blue-1959", "shared_musician")] * 2
+    # El Oyente sigue viendo todos los caminos.
+    assert [path["connection_type"] for path in recommendation["evidence"]] == [
+        "shared_musician", "shared_musician", "bridge_musician", "bridge_musician",
+    ]
+
+
+def test_the_model_reads_a_bridge_from_an_album_without_a_direct_connection(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(picks("moanin-1958"))
+
+    ask(api, selected_ids=["milestones-1958", "a-love-supreme-1965"])
+
+    assert {("milestones-1958", "same_style"), ("a-love-supreme-1965", "bridge_musician")} == set(
+        connections_sent(llm, "moanin-1958")
+    )
+
+
 def test_the_heaviest_selection_fits_the_free_quota_of_the_provider(api: TestClient, llm: LlmStub) -> None:
     llm.answers(picks("giant-steps-1960"))
 
