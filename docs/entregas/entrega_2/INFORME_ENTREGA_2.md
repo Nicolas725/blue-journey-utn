@@ -1,6 +1,6 @@
 # BLUE JOURNEY
 
-Sistema agéntico para investigar y descubrir discos de jazz y blues
+Sistema agéntico para descubrir discos de jazz y blues
 
 ![Encabezado de página: Centro de e-Learning UTN BA — www.centrodeelearning.com](../entrega_1/img/entrega1_encabezado.png)
 
@@ -14,7 +14,7 @@ Sistema agéntico para investigar y descubrir discos de jazz y blues
 
 Entrega 2 · Informe técnico · Diciembre 2026
 
-## PORTADA FORMAL Y FICHA TÉCNICA
+## FICHA TÉCNICA
 
 | **Campo de Ficha Técnica** | **Especificación del Equipo** |
 | --- | --- |
