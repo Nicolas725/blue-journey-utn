@@ -285,9 +285,17 @@ class Proof:
         )
 
 
-def run_proof(steps: Callable[[Proof], None], *, title: str, evidence: str, intro: str = "") -> NoReturn:
+def run_proof(
+    steps: Callable[[Proof], None],
+    *,
+    title: str,
+    evidence: str,
+    intro: str = "",
+    check_first: Callable[[Proof], None] | None = None,
+) -> NoReturn:
     """Corre una prueba entera: prepara, ejecuta `steps`, restaura siempre, escribe el reporte y termina el proceso.
 
+    `check_first` mira lo que la prueba necesita antes de preparar, que puede recrear servicios y reinicia datos.
     Sale con `0` solo si el veredicto es `APROBADA`.
     """
     use_utf8_console()
@@ -300,6 +308,8 @@ def run_proof(steps: Callable[[Proof], None], *, title: str, evidence: str, intr
         environment = stack.environment()
         output.hide_values_of(environment)
         proof.secrets = configured_keys(environment)
+        if check_first:
+            check_first(proof)
         proof._prepare()
         steps(proof)
         report.finished = True

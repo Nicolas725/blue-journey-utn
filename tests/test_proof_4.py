@@ -1,6 +1,8 @@
 """La rotación de `groq` a `openrouter` de la Prueba 4 (docs/contratos/webapp-y-pruebas.md §13), sin Docker."""
 
 import json
+import runpy
+import signal
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -9,10 +11,12 @@ from typing import Any
 
 import pytest
 
-from proof_4_traceability_fallback import check_exhausted_chain, check_fallback_to_openrouter, traceability_and_fallback
-from proof_kit import Output, Proof, StackError
+import proof_4_traceability_fallback
+from proof_4_traceability_fallback import check_exhausted_chain, check_fallback_to_openrouter
+from proof_kit import Output, Proof
 from proof_kit.proof import CheckFailed
 from proof_kit.report import Report
+from proof_kit.stack import INTERRUPTIONS
 
 KEYS = {"GROQ_API_KEY": "clave-de-groq", "OPENROUTER_API_KEY": "clave-de-openrouter"}
 RECEIVED = {"stage": "INTENT_RECEIVED", "detail": {}}
@@ -35,16 +39,25 @@ DELIVERED = {"stage": "RECOMMENDATIONS_DELIVERED", "detail": {"album_ids": ["a-l
 
 
 class StackStandIn:
-    """`Stack` sin Docker: anota lo que se recrea y devuelve siempre la misma auditoría."""
+    """`Stack` sin Docker: anota lo que se le hace al entorno y devuelve siempre la misma auditoría."""
 
     def __init__(self, api: HTTPServer) -> None:
         self.api = api
         self.variables = dict(KEYS)
         self.trail: list[dict[str, Any]] = []
         self.recreated: list[dict[str, str]] = []
+        # Lo que hace la preparación: puede recrear servicios y reinicia los datos de `ariel`.
+        self.prepared: list[str] = []
+        self.altered: list[str] = []
 
     def environment(self) -> dict[str, str]:
         return self.variables
+
+    def start(self) -> None:
+        self.prepared.append("start")
+
+    def execute(self, sql: str, **parameters: str) -> None:
+        self.prepared.append("execute")
 
     def recreate(self, service: str, *, health_status: int = 200, **overrides: str) -> None:
         self.recreated.append(overrides)
@@ -90,15 +103,27 @@ def proof(stack: StackStandIn, tmp_path: Path) -> Proof:
 
 @pytest.mark.parametrize("missing", KEYS)
 def test_without_one_of_the_two_keys_it_says_which_one_before_touching_anything(
-    proof: Proof, stack: StackStandIn, missing: str
+    stack: StackStandIn, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
 ) -> None:
     # Vacía, como la deja `.env.example`.
     stack.variables[missing] = ""
+    monkeypatch.setattr("proof_kit.proof.Stack", lambda: stack)
+    monkeypatch.setattr("proof_kit.proof.EVIDENCE_DIR", tmp_path)
+    monkeypatch.setattr("proof_kit.anti_leak.ROOT", tmp_path)
+    (tmp_path / ".env.example").write_text("")
+    handlers = {number: signal.getsignal(number) for number in INTERRUPTIONS}
 
-    with pytest.raises(StackError, match=f"Falta `{missing}` en `.env`"):
-        traceability_and_fallback(proof)
+    try:
+        with pytest.raises(SystemExit) as finished:
+            runpy.run_path(proof_4_traceability_fallback.__file__, run_name="__main__")
+    finally:
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
 
-    assert stack.recreated == []
+    assert finished.value.code == 1
+    [report] = tmp_path.glob("PRUEBA_4_*.md")
+    assert f"Falta `{missing}` en `.env`" in report.read_text(encoding="utf-8")
+    assert (stack.prepared, stack.recreated) == ([], [])
 
 
 def test_the_real_openrouter_answers_after_a_simulated_429_from_groq(proof: Proof, stack: StackStandIn) -> None:
