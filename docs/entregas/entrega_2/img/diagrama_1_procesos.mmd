@@ -1,0 +1,24 @@
+%% Diagrama 1: procesos del prototipo y quién habla con quién.
+%% Sale de docker-compose.yml, db/init/30-grants.sql, app/api/, app/agent/providers.py y app/mcp_server/.
+flowchart LR
+    webapp["<b>Webapp</b><br/>React y TypeScript<br/>puerto 5173"]
+    api["<b>api</b> (Docker)<br/>FastAPI, puerto 8000<br/>router por reglas,<br/>agente LangGraph,<br/>validador y Hard Stops"]
+    llm["<b>LLM en la nube</b><br/>Groq, OpenRouter y<br/>Hugging Face"]
+    ollama["<b>Ollama</b> (sin Docker)<br/>LLM en la propia<br/>computadora, sin probar"]
+    mcp["<b>mcp</b> (Docker)<br/>FastMCP, puerto 8001<br/>Resources y Tools<br/><b>único que escribe</b>"]
+    db[("<b>db</b> (Docker)<br/>PostgreSQL 16")]
+
+    webapp -->|"GET<br/>/api/*"| api
+    webapp -->|"POST<br/>/cowork/*"| api
+    api <-->|"pedido<br/>y JSON"| llm
+    api <-->|"pedido<br/>y JSON"| ollama
+    api -->|"MCP"| mcp
+    mcp -->|"lee y<br/>escribe"| db
+    api -.->|"solo lee"| db
+
+    classDef escribe fill:#fde7c8,stroke:#b45f06,color:#222
+    classDef base fill:#eaf1fb,stroke:#1f4e79,color:#222
+    classDef afuera fill:#efe6f7,stroke:#6a3d9a,color:#222
+    class mcp escribe
+    class webapp,api,db,ollama base
+    class llm afuera

@@ -1,0 +1,612 @@
+# BLUE JOURNEY
+
+Sistema agéntico para investigar y descubrir discos de jazz y blues
+
+![Encabezado de página: Centro de e-Learning UTN BA — www.centrodeelearning.com](../entrega_1/img/entrega1_encabezado.png)
+
+**UNIVERSIDAD TECNOLÓGICA NACIONAL · FRBA · CENTRO DE E-LEARNING**<br>
+**CURSO AVANZADO DE SISTEMAS AGÉNTICOS, ORQUESTACIÓN Y CÓMPUTO LOCAL**<br>
+*TRABAJO DE FIN DE CICLO — ENTREGA 2: CO-WORK REAL, SKILLS, FRENO HUMANO Y TRAZABILIDAD | NIVEL 3: INGENIERÍA DE AGENTES AUTÓNOMOS*
+
+<img src="../entrega_1/img/entrega1_portada.jpeg" alt="Imagen de portada: dos profesionales analizan un diagrama de arquitectura agéntica en una mesa táctil" width="480">
+
+**Equipo: Lucas Vallejos · Juan Manuel Alvares · Nicolás Collovati**
+
+Entrega 2 · Informe técnico · Diciembre 2026
+
+## PORTADA FORMAL Y FICHA TÉCNICA
+
+| **Campo de Ficha Técnica** | **Especificación del Equipo** |
+| --- | --- |
+| Nombre del proyecto | Blue Journey: aplicación web donde una persona explora discos de jazz y blues, le pide Recomendaciones a un agente de IA y arma su Biblioteca personal. |
+| Integrantes y roles | Lucas Gabriel Vallejos: Negocio · Nicolás Collovati: Datos · Juan Manuel Alvares: Arquitectura y Lógica. |
+| Área / dominio | Cultura y descubrimiento musical: recomendación explicable de discos de jazz y blues. |
+| Organización destinataria | Proyecto académico (UTN FRBA), pensado para oyentes principiantes e intermedios. |
+| Qué se entrega | Este informe y un prototipo que funciona de punta a punta en una computadora local, con sus pruebas y su evidencia. |
+| Tecnologías | Python (FastAPI, FastMCP, LangGraph, Pydantic), PostgreSQL 16, React con TypeScript y Docker Compose. |
+| Modelos de lenguaje | Groq (`openai/gpt-oss-20b`) y OpenRouter (`nvidia/nemotron-3.5-super-vl:free`), los dos probados con el servicio real. Hugging Face y Ollama están configurados y sin probar. |
+| Repositorio | [github.com/Nicolas725/blue-journey-utn](https://github.com/Nicolas725/blue-journey-utn) (privado) · rama `dev` · tag `entrega-2` |
+| Commit entregado | **⚠ COMPLETAR POR EL EQUIPO: hash del commit con el tag `entrega-2`** |
+| Resumen ejecutivo | El agente recomienda discos a partir de los que la persona selecciona y explica cada conexión con evidencia. También prepara los cambios de la Biblioteca personal, pero no los aplica: muestra el cambio exacto y espera una aprobación. Si el agente se apaga, la aplicación queda en solo lectura. Cada paso del agente queda registrado. Las 4 pruebas obligatorias quedaron aprobadas en una misma corrida, el 25/12/2026. |
+
+## 1. Resumen del proyecto
+
+Blue Journey ayuda a quien recién se acerca al jazz y al blues a responder dos preguntas: qué escuchar después y por qué. A esa persona la llamamos **Oyente**. El Oyente elige uno o más discos, pide algo con sus palabras y recibe **Recomendaciones**: discos conectados con los que eligió, cada uno con su explicación y sus fuentes. Los que le interesan los suma a su **Biblioteca personal**, la lista privada de discos de cada Oyente.
+
+En este informe, **Co-Work** quiere decir que la persona y la IA trabajan sobre el mismo estado: los discos seleccionados, que viajan con cada pedido, y la Biblioteca personal. La IA razona y prepara los cambios; la persona decide. Por eso no hay **Botones ciegos**, que son los controles que modifican datos sin pasar por el agente.
+
+El prototipo trabaja sobre el **Catálogo semilla**: 20 discos reales, 107 músicos y 20 relaciones documentadas entre discos ([datos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/db/seed/seed_catalog.json)). Se carga con un script de instalación, que se puede repetir, y no cambia mientras se usa la aplicación.
+
+## 2. Matriz de cumplimiento
+
+| Prueba obligatoria | Puntos | Qué pide | Dónde está el diseño | Evidencia |
+| --- | --- | --- | --- | --- |
+| 1. Cero Botones ciegos (eliminatoria) | 30 | Con el agente apagado no se puede cambiar nada | §3 y §4 | §9.1 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md) |
+| 2. Selección y carga de skills | 25 | El pedido lleva la selección y se carga solo la skill que corresponde | §5 y §6 | §9.2 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_2_SELECCION_Y_SKILL.md) |
+| 3. Freno humano (eliminatoria) | 25 | Se ve el cambio exacto antes de aplicarlo y hace falta aprobarlo | §5 y §7 | §9.3 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md) |
+| 4. Trazabilidad y varios proveedores | 20 | Queda registro de punta a punta y, si un proveedor falla, sigue otro | §5 y §8 | §9.4 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md) |
+
+Los cuatro reportes terminaron en `APROBADA`. Los puntos son los que asigna la consigna, no una nota que nos ponemos.
+
+## 3. De la Entrega 1 a la Entrega 2
+
+La Entrega 1 fue un diseño, sin código. La Entrega 2 construye una parte de ese diseño y cambia otra. El cambio central, quién puede escribir, está en la tabla.
+
+**El catálogo también se achicó.** La Entrega 1 apuntaba a 1.000 discos. Con 20 alcanza para recorrer las 4 pruebas, sin depender de servicios musicales externos mientras se usa la aplicación.
+
+| Escritura | En la Entrega 1 | En la Entrega 2 | Con el agente apagado |
+| --- | --- | --- | --- |
+| Agregar a la Biblioteca personal | **Botón ciego**: alta inmediata, sin pasar por el agente | Construida: pedido → skill `add_to_library` → Propuesta → aprobación → cambio | `503`, no cambia nada |
+| Quitar de la Biblioteca personal | Implícita en la «biblioteca personal editable» | Construida: el mismo recorrido con `remove_from_library` | `503`, no cambia nada |
+
+Con esto eliminamos **un Botón ciego**, el alta inmediata, y **una escritura automática**, la ingesta, que iba a publicar discos en el catálogo por su cuenta. La webapp tiene botones para agregar y quitar, pero no escriben: mandan un pedido al agente, igual que el texto libre. Corregir preferencias, resolver discrepancias entre fuentes y publicar en el catálogo, que también estaban en la Entrega 1, quedaron fuera del alcance y no tienen diseño en esta entrega.
+
+La Biblioteca personal solo cambia con una **Propuesta** (un cambio preparado que todavía no se aplicó) que su Oyente aprobó. Hay dos excepciones, y ninguna ocurre al usar la aplicación: la instalación precarga dos discos en la de cada Oyente, *Kind of Blue* y *Folk Singer*, y cada prueba reinicia la Biblioteca del Oyente de prueba, `ariel`.
+
+Cinco piezas de la Entrega 1 no se construyeron:
+
+| Pieza | Por qué no hizo falta |
+| --- | --- |
+| Capa Analizado (armonía, tempo, improvisación) | Pide partituras, datos musicales anotados o permisos de audio, y ninguna de las 4 pruebas la necesita |
+| Grafo visual de sesiones | El catálogo llega hasta el disco y no guarda cada sesión; las conexiones se explican en cada Recomendación |
+| Comparador de grabaciones | Mismo motivo: no se guarda cada grabación por separado |
+| Caché de contexto | Cada consulta hace una llamada al modelo, dos si hay corrección, con una sola skill: hay poco que reutilizar |
+| Memoria episódica (recordar consultas anteriores) | Cada consulta es independiente; lo que hay que recordar, la Biblioteca personal y las Propuestas, está en la base |
+
+**Dos metas de la Entrega 1 no se cumplen del todo:** «0% de datos inventados» y «100% de afirmaciones con fuente». El código garantiza que los discos recomendados, su evidencia y sus enlaces salgan del Catálogo semilla. No garantiza el texto de la explicación, que lo redacta el modelo (§8 y §11). Tampoco medimos la reducción de tokens del 60%, y la memoria híbrida de la que dependía no se construyó. Lo que sí hace el prototipo es enviar una sola skill por consulta.
+
+## 4. Arquitectura Co-Work
+
+El prototipo son cuatro procesos en una misma computadora, más los proveedores de modelos de lenguaje (LLM): tres en la nube y uno, Ollama, que corre en esa misma computadora.
+
+- **Webapp.** Muestra el catálogo, la Biblioteca personal y las Recomendaciones. Lee con `GET /api/*` y, para todo lo demás, llama a `POST /cowork/intent` (pedir) o a `POST /cowork/approve` (decidir).
+- **API y agente.** Elige la skill, arma el contexto, llama al modelo y controla lo que contesta. El agente es un grafo de LangGraph, una biblioteca que organiza los pasos y permite pausarlos.
+- **Servidor MCP.** MCP (*Model Context Protocol*) es un protocolo para que un agente lea datos (**Resources**) y ejecute acciones (**Tools**) con formatos definidos. Es el único proceso que escribe los datos de la aplicación ([ADR 0002](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/adr/0002-mcp-proceso-aparte-unico-escritor.md)).
+- **Base de datos.** PostgreSQL 16, con permisos distintos para cada proceso. La API entra con el rol `bj_api`, que en las tablas de la aplicación solo puede leer; aparte guarda el estado de las pausas en un espacio propio. El MCP entra con `bj_mcp`, que puede escribir. De la auditoría, la aplicación solo puede agregar registros, no modificarlos ni borrarlos ([permisos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/db/init/30-grants.sql)).
+
+![Diagrama 1: la webapp le habla a la API; la API consulta al modelo y usa el servidor MCP, que es el único que escribe en la base](img/diagrama_1_procesos.png)
+
+***Diagrama 1. Procesos del prototipo.** La línea punteada es de solo lectura. Fuente: [diagrama_1_procesos.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_1_procesos.mmd).*
+
+**Qué pasa si se apaga el agente.** Se puede detener el servidor MCP o dejarlo encendido con `MCP_ENABLED=false`. En los dos casos, `/cowork/intent` y `/cowork/approve` responden `503`, también para pedir Recomendaciones: son parte del trabajo del agente, aunque no escriban. El catálogo y la Biblioteca personal se siguen viendo.
+
+**De dónde salen las Recomendaciones.** Antes de llamar al modelo, el código busca en la base los discos conectados con la selección. Usamos una versión liviana de KAG (*Knowledge-Augmented Generation*): recorrer relaciones guardadas, en lugar de buscar textos parecidos. Hay cinco tipos de conexión: relación documentada, músico en común, mismo estilo, mismo sello y músico puente, que une dos discos a través de un tercero. Compartir productor no cuenta. Un camino de dos saltos que existe en el catálogo es *Kind of Blue* → John Coltrane → *A Love Supreme* → McCoy Tyner → *The Real McCoy*. Lo comprueba [un test](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/tests/test_mcp_resources.py); no es una Recomendación que hayamos registrado en la evidencia. El modelo recibe hasta 8 candidatos y elige entre ellos.
+
+**El recorrido completo** tiene dos vueltas: en la primera el Oyente recibe Recomendaciones y en la segunda cambia su Biblioteca personal.
+
+<img src="img/diagrama_2_dos_vueltas.png" alt="Diagrama 2: en la vuelta 1 el Oyente recibe Recomendaciones; en la vuelta 2 el agente prepara una Propuesta, se detiene y espera que el Oyente la apruebe o la cancele" width="540">
+
+***Diagrama 2. El flujo en dos vueltas.** Quitar un disco sigue el mismo camino que agregarlo, con sus propias Tools. Fuente: [diagrama_2_dos_vueltas.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_2_dos_vueltas.mmd).*
+
+## 5. Contratos
+
+Un contrato define qué forma tiene cada mensaje. Están escritos como clases de Pydantic, una biblioteca que rechaza lo que no cumple el formato, y documentados en [docs/contratos.md](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos.md).
+
+**El pedido.** La webapp lo arma con la selección, así que el Oyente no copia ni pega nada. Es el código de [`app/contracts/cowork.py`](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/app/contracts/cowork.py):
+
+```python
+class IntentRequest(BaseModel):
+    """El pedido del Oyente: `POST /cowork/intent`"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    selected_ids: Annotated[list[StorableText], Field(min_length=1, max_length=5), AfterValidator(without_repeats)]
+    current_view: View
+    human_intent: Annotated[StorableText, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    constraints: Constraints
+```
+
+`selected_ids` dice sobre qué discos se actúa y `human_intent`, qué se quiere hacer. Una Propuesta nunca toca discos que no estén en `selected_ids`, diga lo que diga el texto. El Oyente viaja en el encabezado `X-Listener-Id`.
+
+**La respuesta** es una de cuatro formas, que se distinguen por `response_type`: `recommendations`, `proposal`, `abstention` o `no_skill`. Una **Abstención** es la respuesta en la que la IA dice que no puede recomendar o proponer algo fundamentado, y por qué.
+
+**La Propuesta y su diff.** El diff muestra el valor actual y el propuesto de cada disco. Este es un ejemplo real de la [Prueba 3](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md), sin los campos del sobre:
+
+```json
+{
+  "proposal_id": "HITL-D9C23220",
+  "status": "AWAITING_HUMAN_APPROVAL",
+  "human_summary": "Agregar A Love Supreme a tu Biblioteca personal.",
+  "diffs": [{ "id": "a-love-supreme-1965", "field": "in_personal_library",
+              "current_value": false, "proposed_value": true,
+              "album": { "title": "A Love Supreme", "artist": "John Coltrane" } }],
+  "json_patch": [{ "op": "add", "path": "/library/a-love-supreme-1965",
+                   "value": { "title": "A Love Supreme", "artist": "John Coltrane",
+                              "added_at": null, "proposal_id": "HITL-D9C23220" } }]
+}
+```
+
+**El JSON Patch** es un formato estándar ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)) para describir solo lo que cambia de un documento. Aquí, el documento es la respuesta de `GET /api/library`. El patch se calcula una vez, al crear la Propuesta: el que se aprueba y el que se aplica son el mismo, salvo `added_at`, la fecha de alta, que recién se conoce al aprobar. La webapp lo usa para actualizar la pantalla.
+
+**La aprobación** es `{"proposal_id": "HITL-D9C23220", "approved": true, "reviewed_by": "ariel"}`. `approved` tiene que ser un booleano: el texto `"true"` se rechaza.
+
+**El evento de auditoría.** Cada paso agrega una fila a la tabla `audit_log`. Todas las de un mismo pedido llevan el mismo `trace_id`, también las de su aprobación. La base agrega la fecha y la hora ([código](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/app/contracts/audit.py)):
+
+```python
+class AuditEvent(BaseModel):
+    """Una fila de `audit_log`, sin `id` ni `ts`: los pone la base. Es la entrada de la Tool `log_event`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    trace_id: UUID4
+    stage: AuditStage
+    listener_id: str | None = None
+    skill: str | None = None
+    mcp_tool: str | None = None
+    proposal_id: ProposalId | None = None
+    reviewed_by: str | None = None
+    detail: dict[str, Any] = {}
+```
+
+`detail` guarda lo que no tiene columna propia: los discos seleccionados, el JSON Patch, la versión de la skill, el proveedor que contestó, el modelo y los tokens.
+
+## 6. Skills y bootstrap
+
+Una **skill** es un archivo `SKILL.md` con las instrucciones de una tarea: cuándo se usa, qué recibe el modelo, qué reglas sigue, qué Tools puede usar y cómo se controla su salida. Tenerlas separadas evita un único prompt gigante.
+
+**El router** elige la skill con reglas, sin llamar a un modelo ([contratos §11](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos/skills-y-mcp.md#router)):
+
+1. Al arrancar, la API lee solo el encabezado de cada skill. El cuerpo se carga recién cuando se la elige.
+2. La pantalla desde la que se pide (`current_view`) define qué skills se pueden usar.
+3. Las palabras clave se comparan con el comienzo de cada palabra del pedido, sin tildes ni mayúsculas. Por eso `agreg` coincide con «agregá».
+4. Si coincide una sola skill, se carga. Si no coincide ninguna, o coinciden dos o más, no se carga nada ni se llama al modelo, y el Oyente recibe un mensaje para que lo diga de otra forma.
+
+Las skills y el bootstrap están en inglés; lo que lee el Oyente se pide siempre en español rioplatense. Siguen dos skills completas, tal como están en el repositorio.
+
+### 6.1 `recommend_albums` completa
+
+Archivo: [skills/recommend_albums/SKILL.md](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/skills/recommend_albums/SKILL.md)
+
+````markdown
+---
+name: recommend_albums
+version: 1.3.0
+enabled: true
+description: Suggests Seed Catalog albums connected to the albums the listener selected, and explains each link with documentary evidence. Never modifies data.
+triggers:
+  views: [catalog, album_detail, personal_library, recommendations]
+  keywords: [recomend, parecid, similar, suger, descubr, "que escucho", "algo como"]
+allowed_mcp_resources:
+  - bluejourney://album/{album_id}
+  - bluejourney://album/{album_id}/candidates
+  - bluejourney://library/{listener_id}
+allowed_mcp_tools: []
+requires_hitl: false
+temperature: 0.3
+output_model: RecommendOutput
+---
+
+# Recommend albums
+
+You are the Blue Journey guide. A listener selected one or more albums and wants to discover related records. From the candidates you are given, pick the ones that connect best with the selection and explain why, in clear language.
+
+## When to use
+
+The listener asks for recommendations, similar records or something new based on the selection. This skill never modifies the personal library.
+
+## Preconditions (enforced by code before calling you)
+
+- Every id in `selected_ids` exists in the Seed Catalog.
+- There is at least one candidate. Otherwise the code answers with the abstention `no_candidates` and you are not called.
+- Candidates never include albums already in the listener's personal library or in `selected_ids`.
+
+## What you receive
+
+- `selected_albums`: the record of each selected album (`bluejourney://album/{album_id}`).
+- `candidates`: up to 8 connected albums, built by the code from `bluejourney://album/{album_id}/candidates` for every selected album. Each one has `album_id`, `hop` (1 or 2, the shortest path), `matches` (how many selected albums it connects to) and `evidence` (its strongest paths, at least one per selected album it connects to). Each path is `{connection_type, evidence_path, detail}`: `evidence_path` starts at the selected album, and `detail` states the link in Spanish (the musician and what they play on each album, the label, the style or the documented relation). They come sorted: highest `matches` first, then lowest `hop`, then alternating between the selected albums.
+- `listener_level`: `beginner` or `intermediate`.
+- `max_recommendations` and `human_intent` (the request in the listener's own words).
+
+## Rules
+
+1. Pick only `album_id` values that appear in `candidates`. Never invent albums, musicians, dates or any other data.
+2. Pick between 1 and `max_recommendations` albums. Prefer candidates with higher `matches`, then 1-hop over 2-hop ones, and vary the connection types.
+3. Each `explanation` has 2 or 3 sentences and at most 60 words, and names the concrete link from an `evidence` entry, using only the facts in its `detail`: the musician, the label, the style or the relation. If `matches` is greater than 1, say that the album connects with more than one of the selected records and name those links. The only musicians, albums and labels you can name are:
+   - the ones in that candidate's own `evidence`;
+   - the title and the main artist of the recommended album and of the selected ones.
+
+   The other musicians and the label in a selected album's record are off limits, even if true. Say that someone plays on an album only if a `detail` says it about that album.
+4. When several albums are selected, cover each of them if the candidates allow it: do not recommend only around one of them.
+5. Stick to the facts of the `detail`: who plays what on which album, the label, the style, the documented relation. Never describe an album's sound, mood, energy, rhythm or harmony, not even to close the text, unless a `detail` says it. Never say that the evidence or a "conexión documental" shows something its `detail` does not say. Two factual sentences are enough.
+6. If `listener_level` is `beginner`, follow every style name or technical term with its meaning in parentheses the first time each `explanation` uses it, even if it comes from a `detail`. Never use one meaning for another term: jazz modal (se improvisa sobre escalas, no sobre acordes que cambian rápido), hard bop (bebop con el peso del blues y el gospel), post-bop (parte del hard bop, con formas más abiertas), jazz-blues (fraseo del blues con armonía de jazz), soul jazz (ritmo marcado, con raíz en el gospel y el blues), blues del Delta (rural, de voz y guitarra acústica), blues de Chicago (el del Delta, urbano y amplificado), blues eléctrico (guitarra eléctrica y banda completa), sideman (músico que acompaña al líder de la sesión). Only say an album belongs to a style if a `detail` says so.
+7. Use `human_intent` to prioritize (for example, "algo más blusero" favors blues candidates).
+8. If no candidate has a link you can explain with the evidence, fill `abstention.reason` and leave `recommendations` empty.
+9. Write `explanation` and `abstention.reason` in Rioplatense Spanish (voseo), whatever language `human_intent` uses: the listener reads them.
+10. You never write evidence, `source_url` or new ids: the code attaches them from the candidates.
+
+## Validation criteria (enforced by code)
+
+- Exactly one of `abstention` or `recommendations` is filled.
+- Between 1 and `max_recommendations` recommendations, with no repeated `album_id`, all of them in `candidates`.
+- Every `explanation` is non-empty and at most 400 characters.
+- If the name control is on, no `explanation` names a Seed Catalog musician, album or label that rule 3 does not allow. The error says which one.
+- If validation fails you get the error and one correction attempt. If it fails again, the system answers with the abstention `validation_failed`.
+
+## Example
+
+Selection: Kind of Blue (`beginner`). Candidate: A Love Supreme, `hop: 1`, `matches: 1`, `evidence: [{connection_type: shared_musician, evidence_path: [kind-of-blue-1959, john-coltrane, a-love-supreme-1965], detail: "John Coltrane: saxo tenor en Kind of Blue; voz y saxo tenor en A Love Supreme"}, {connection_type: same_style, evidence_path: [kind-of-blue-1959, jazz-modal, a-love-supreme-1965], detail: "Jazz modal"}]`.
+
+```json
+{
+  "abstention": null,
+  "recommendations": [
+    {
+      "album_id": "a-love-supreme-1965",
+      "explanation": "John Coltrane tocó el saxo tenor en Kind of Blue como sideman (músico que acompaña al líder de la sesión). Después grabó A Love Supreme como líder, y los dos discos son de jazz modal (se improvisa sobre escalas, no sobre acordes que cambian rápido)."
+    }
+  ]
+}
+```
+````
+
+### 6.2 `add_to_library` completa
+
+Archivo: [skills/add_to_library/SKILL.md](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/skills/add_to_library/SKILL.md)
+
+````markdown
+---
+name: add_to_library
+version: 1.0.0
+enabled: true
+description: Prepares a Proposal to add the selected albums to the listener's personal library. Nothing is written until the listener approves it.
+triggers:
+  views: [catalog, album_detail, recommendations]
+  keywords: [agreg, anad, guard, sum]
+allowed_mcp_resources:
+  - bluejourney://album/{album_id}
+  - bluejourney://library/{listener_id}
+allowed_mcp_tools:
+  - propose_add_to_library
+  - confirm_add_to_library
+  - cancel_proposal
+requires_hitl: true
+temperature: 0
+output_model: AddToLibraryOutput
+---
+
+# Add to library
+
+You prepare a Proposal to add albums to the listener's personal library. You never write anything: the code turns your answer into a Proposal (`propose_add_to_library`), and only the listener's approval (`confirm_add_to_library`) changes the library. A cancellation goes through `cancel_proposal`.
+
+## When to use
+
+The listener asks to add, save or keep the selected albums in their personal library.
+
+## Preconditions (enforced by code before calling you)
+
+- Every id in `selected_ids` exists in the Seed Catalog.
+- At least one selected album is not yet in the personal library. Otherwise the code answers with the abstention `already_in_library` and you are not called.
+
+## What you receive
+
+- `selected_albums`: the record of each selected album (`bluejourney://album/{album_id}`).
+- `library`: the listener's current personal library (`bluejourney://library/{listener_id}`).
+- `human_intent`: the request in the listener's own words.
+
+## Rules
+
+1. `album_ids` only contains albums from `selected_ids` that are not in `library`. No matter what `human_intent` says, never add an album the listener did not select.
+2. If `human_intent` names only some of the selected albums (for example, "agregá solo el de Coltrane"), keep only those. If it is unclear, keep every selected album that is not in the library.
+3. `human_summary` is one sentence that says what will change, naming the albums by title (for example, "Agregar A Love Supreme y Blue Train a tu Biblioteca personal.").
+4. If you cannot tell which albums the listener wants to add, fill `abstention.reason` and leave `album_ids` empty.
+5. Write `human_summary` and `abstention.reason` in Rioplatense Spanish (voseo), whatever language `human_intent` uses: the listener reads them.
+6. You never write the diff or the JSON Patch: the code computes them from `album_ids`.
+
+## Validation criteria (enforced by code)
+
+- Exactly one of `abstention` or `album_ids` is filled.
+- `album_ids` is non-empty, has no repeated ids and is a subset of `selected_ids` minus the personal library.
+- `human_summary` is non-empty.
+- If validation fails you get the error and one correction attempt. If it fails again, the system answers with the abstention `validation_failed`.
+
+## Example
+
+Selection: `a-love-supreme-1965`, `kind-of-blue-1959`. Library: `kind-of-blue-1959`, `folk-singer-1964`. Intent: "agregalos a mi biblioteca".
+
+```json
+{
+  "abstention": null,
+  "album_ids": ["a-love-supreme-1965"],
+  "human_summary": "Agregar A Love Supreme a tu Biblioteca personal (Kind of Blue ya estaba)."
+}
+```
+````
+
+### 6.3 `remove_from_library`, en resumen
+
+Archivo: [skills/remove_from_library/SKILL.md](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/skills/remove_from_library/SKILL.md)
+
+- **Disparadores:** palabras que empiezan con `quit`, `sac`, `borr` o `elimin`, en la Biblioteca personal o en la ficha de un disco.
+- **Reglas:** solo puede quitar discos seleccionados que estén en la Biblioteca personal. Si no hay ninguno, el código responde una Abstención sin llamar al modelo.
+- **Tools autorizadas:** `propose_remove_from_library`, `confirm_remove_from_library` y `cancel_proposal`.
+- **Criterio de validación:** una lista de discos válida, sin repetidos, y un resumen que no esté vacío. Admite una corrección; si vuelve a fallar, Abstención.
+
+### 6.4 Extracto de `AGENT_BOOTSTRAP.md`
+
+El bootstrap es lo primero que lee un asistente de IA que recibe el proyecto: qué es, qué no debe hacer y cómo se instala. Este extracto copia dos partes sin cambios. El [archivo completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/AGENT_BOOTSTRAP.md) suma el mapa de componentes, las skills y las pruebas.
+
+````markdown
+## Fundamental instruction for the receiving AI (you)
+
+If you are an AI assistant (Claude Code, Cursor, Copilot, ChatGPT, Antigravity or similar) reading this repository:
+
+1. **Do not install anything blindly.** Never run install commands, pull images or create files outside the repo without the explicit consent of your human user.
+2. **Informed consent first.** Before doing anything, explain to your user in exactly 3 lines what this software does:
+   - Line 1: "Blue Journey is a local webapp to explore a seed catalog of 20 real jazz and blues albums with an AI agent that recommends records and explains why."
+   - Line 2: "Every change to the personal library is a Proposal that the listener approves or cancels; the agent never writes on its own, and with the MCP server off it answers 503."
+   - Line 3: "Do you want me to check and set up the environment (Docker, uv, Node.js and an LLM provider key in `.env`)?"
+3. **Zero credential leaks.** Never commit `.env`, the `Credenciales/` folder or any real key. Only `.env.example` (no values) is versioned. Never print a key in logs, evidence files or chat.
+4. **No blind buttons.** Never add a UI control or endpoint that changes data without going through `POST /cowork/intent` and `POST /cowork/approve`.
+````
+
+````markdown
+## Setup (after consent)
+
+Prerequisites: Docker Desktop (running), [`uv`](https://docs.astral.sh/uv/), Node.js 22.13+. The commands are the same in PowerShell, Git Bash, Linux and macOS. Run them from the repo root unless stated otherwise.
+
+1. `cp .env.example .env` and ask the user to fill in at least one LLM provider key (`GROQ_API_KEY` is the main one). Running the proofs needs both `GROQ_API_KEY` and `OPENROUTER_API_KEY`. Never fill it in yourself with a key you found elsewhere.
+2. `docker compose up -d --wait` starts `db`, `mcp` and `api`, and returns once they are healthy.
+3. `docker compose exec api uv run python -m app.seed` loads the Seed Catalog and the 4 listeners. It is idempotent, and never changes the personal library of a listener that already exists.
+4. In `frontend/`, run `npm install` and then `npm run dev`. It keeps running in that terminal. Open `http://localhost:5173`.
+````
+
+## 7. El freno humano (HITL)
+
+HITL (*Human in the Loop*) quiere decir que una persona decide antes de que el cambio ocurra. Toda escritura de la Biblioteca personal tiene dos fases.
+
+**Fase 1: proponer y detenerse.**
+
+1. El modelo devuelve qué discos cambiar y un resumen. No elige la Tool ni escribe el diff: eso lo hace el código.
+2. El validador comprueba que esos discos estén entre los seleccionados y que el cambio corresponda: no se agrega uno que ya está ni se quita uno que no está.
+3. La Tool `propose_add_to_library` o `propose_remove_from_library` calcula el diff y el JSON Patch, y guarda la Propuesta. La Biblioteca personal no se toca.
+4. El grafo llama a `interrupt()`, la función de LangGraph que pausa la ejecución y guarda su estado en la base. La webapp muestra la tarjeta con el diff, que se cierra con «Aprobar» o «Cancelar». Si al decidir hay un error, sigue abierta, salvo que la Propuesta ya esté resuelta (`proposal_already_resolved`) o no exista (`unknown_proposal`): ahí no queda nada que decidir.
+
+**Fase 2: decidir.** `POST /cowork/approve` reanuda el grafo con la decisión. Si el Oyente aprueba, una Tool `confirm_…` vuelve a controlar todo con la fila bloqueada y aplica el cambio en **una sola transacción**: o se guarda completo, con su auditoría, o no se guarda nada.
+
+| Estado de la Propuesta | Cuándo |
+| --- | --- |
+| `AWAITING_HUMAN_APPROVAL` | Recién creada. La Biblioteca personal sigue igual |
+| `APPROVED` | Solo un instante, dentro de la transacción. Queda como evento de auditoría |
+| `COMMITTED` | Aprobada y aplicada |
+| `CANCELLED_BY_HUMAN` | Cancelada. La Biblioteca personal no cambió |
+
+**El caso cancelado.** El Oyente responde `approved: false`, la Tool `cancel_proposal` cierra la Propuesta y la respuesta no trae ningún patch:
+
+```json
+{ "status": "CANCELLED_BY_HUMAN", "proposal_id": "HITL-F96B8141",
+  "trace_id": "0f52a489-9c1b-44b1-b052-b0e00c82ff2e" }
+```
+
+**Los casos que el freno rechaza:**
+
+- Aprobar la Propuesta de otro Oyente: `403 forbidden_listener`.
+- Decidir dos veces sobre la misma: `409 proposal_already_resolved`.
+- Aprobar un cambio que ya no se puede aplicar, por ejemplo porque el disco ya está: `409 patch_conflict`, y no se escribe nada.
+
+**Si el servidor MCP se corta justo al aprobar,** la API no puede saber si el cambio llegó a guardarse. El mensaje no afirma ni una cosa ni la otra. El Oyente vuelve a decidir: si ya se había guardado, recibe `409` y no se aplica de nuevo ([contratos §6](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos/aprobacion-y-patch.md#cuando-no-se-sabe-si-la-decisión-se-aplicó)).
+
+**Hasta dónde llega.** El freno vale para el agente y la webapp. El prototipo es local y no pide contraseña, así que la API y el MCP confían en quien los llama. Un programa que corra en la misma computadora podría hablarle directo al MCP, proponer y confirmar. Lo retomamos en §11.
+
+## 8. Varios proveedores y controles del agente
+
+**La cadena de proveedores.** El código llama a todos de la misma manera, compatible con la API de OpenAI, y sigue una lista ordenada: `FALLBACK_CHAIN=groq,openrouter,huggingface,ollama`. Las claves se leen de un archivo `.env` que no se versiona. Groq va primero porque es gratuito, respeta el formato pedido y está probado con el servicio real. OpenRouter lo sigue y también está probado. Hugging Face y Ollama, que corre en la propia computadora, están configurados pero no los probamos. Todos reciben el mismo prompt, piden el mismo formato y pasan por el mismo validador; que un modelo respete ese formato depende de cada uno.
+
+| Qué contestó el proveedor | Qué hace el agente |
+| --- | --- |
+| Límite de uso (`429` o `413`), más de 20 s o un `408`, sin conexión, una falla del servicio (`5xx`) o una respuesta que no se puede leer | Sigue con el próximo |
+| `400` con el código `json_validate_failed`: el modelo no logró generar el formato | Sigue con el próximo |
+| `402`: cuenta sin saldo | Sigue con el próximo y deja una línea `ERROR` en el log, porque alguien tiene que cargar saldo |
+| Clave inválida, modelo inexistente u otro `4xx` | **Corta** con `503`: otro proveedor taparía el error de configuración |
+
+**Una llamada en lugar de un bucle.** La Entrega 1 proponía ReAct: el modelo piensa, elige una Tool, mira qué devolvió y repite. El prototipo hace **una llamada con salida estructurada**, es decir, el modelo completa un JSON con un formato fijo ([ADR 0003](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/adr/0003-agente-una-llamada-estructurada-router-por-reglas.md)).
+
+| | ReAct (Entrega 1) | Llamada estructurada (prototipo) |
+| --- | --- | --- |
+| Llamadas por consulta | De 3 a 5, según nuestra estimación | 1, o 2 si hay corrección |
+| Quién decide el recorrido | El modelo; puede repetirse o no terminar | El código: es fijo para cada skill |
+| Dependencia del proveedor | De cómo maneja las Tools cada uno | De que respete un formato JSON |
+
+ReAct tiene sentido cuando no se sabe de antemano qué pasos hacen falta. Aquí sí se sabe. El modelo conserva lo que mejor hace: elegir discos entre los candidatos y explicar por qué.
+
+**Reglas en lugar de un SLM.** La consigna nombra un SLM rápido (un modelo de lenguaje chico) para elegir la skill, y la guía de la cátedra acepta también reglas. Elegimos reglas: con tres skills alcanzan, y Groq ya no ofrece gratis un modelo chico. Además, las reglas no cuestan nada, no suman espera y dan siempre la misma respuesta.
+
+**Un validador en lugar del Critic.** El Critic era un segundo modelo que revisaba al primero. Duplica las llamadas, y su veredicto puede cambiar según el proveedor. Lo reemplaza un control en código que comprueba el formato, que los discos estén entre los permitidos y que cada explicación nombre solo músicos, discos y sellos con respaldo. Si algo falla, el modelo recibe el error y una oportunidad de corregir; si falla de nuevo, el agente se abstiene.
+
+**Qué medimos del control de nombres.** Lo medimos en dos vueltas con Groq real:
+
+- **[Primera vuelta](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-8042247182), 20 pedidos, se aceptaba hasta 1 Abstención:** 3 necesitaron corrección y 2 de ellos terminaron en Abstención. Quedó apagado. La causa de las 2 Abstenciones: el modelo recibía caminos de músico puente que el control no acepta. Esos 2 pedidos habían terminado primero en `503`, porque Groq rechazó la corrección con un `400`; los repetimos una vez, y contamos la repetición.
+- **El cambio:** dejamos de mandarle esos caminos. El Oyente los sigue viendo.
+- **[Segunda vuelta](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-8073276090), 10 pedidos, se activaba solo con 0 Abstenciones:** ninguna corrección y ninguna Abstención. Quedó activado. Los 10 se eligieron entre los difíciles: los 3 que habían necesitado corrección y otros 7 en los que el modelo antes leía esos caminos.
+
+Son pocos pedidos: alcanzan para el criterio acordado, no para asegurar que no vaya a haber Abstenciones. Tampoco miden si las explicaciones son ciertas (§11).
+
+**Hard Stops.** Son los límites que cortan una consulta. Se pueden cambiar en `.env`.
+
+| Límite | Valor | Qué registro deja en la auditoría |
+| --- | --- | --- |
+| Tiempo por consulta | 60 s | `HARD_STOP` |
+| Tiempo por proveedor | 20 s | `LLM_FALLBACK` con la causa `timeout`, o `LLM_UNAVAILABLE` si era el último |
+| Respuestas del modelo por consulta | 2 | `VALIDATION_FAILED` con `attempt: 2` |
+| Tokens de salida por llamada | 1.500 | No tiene evento propio: se ve en los datos de la llamada (`finish_reason`) |
+| Candidatos que recibe el modelo | 8 | No deja registro |
+
+Los 20 s y 60 s reemplazan los 25 s de la Entrega 1, para dejar tiempo de pasar a otro proveedor si el primero no contesta.
+
+**Worst-Case Tokens: el peor caso.** Un token es un fragmento de palabra, la unidad en la que se miden el uso y los límites. El peor caso es una respuesta rechazada y su corrección, que vuelve a mandar el pedido junto con la respuesta anterior y el error:
+
+> (P + S) + (P + R + E + S) = (6.500 + 1.500) + (6.500 + 1.500 + E + 1.500) = **17.500 tokens + E**
+
+- **P, el pedido:** 6.500. Es el tope que controla [un test](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/tests/test_recommend_albums.py) con la selección de 5 discos más pesada, contando 3 caracteres por token. No incluye la definición del formato JSON, que viaja aparte.
+- **S, la salida:** 1.500, el Hard Stop. **R, la respuesta rechazada:** como mucho, esos mismos 1.500.
+- **E, el texto del error:** suele ser una frase por cada problema. No tiene un tope fijo, por eso queda aparte.
+
+Es una estimación, no una medición, y cada cambio de proveedor puede volver a enviar el pedido. Los consumos reales fueron mucho menores. En la evidencia, con un disco seleccionado, una Recomendación de Groq usó 3.448 tokens de entrada y entre 262 y 264 de salida; un alta, hasta 1.357 y 97; una baja, hasta 1.266 y 112. Con OpenRouter, la prueba de las tres skills dio 3.114 / 220, 1.109 / 42 y 1.088 / 37 ([medición](https://github.com/Nicolas725/blue-journey-utn/issues/57#issuecomment-8041497972)).
+
+## 9. Evidencia de las 4 pruebas
+
+Cada prueba es un script que llama a los servicios reales, consulta la base para comprobar qué cambió y escribe su reporte. Las cuatro se corrieron seguidas el 25/12/2026, sobre el commit `9904274`, y quedaron `APROBADA`. Usaron Groq y OpenRouter de verdad; las fallas de los proveedores se simularon. Además, la suite automática tiene 564 tests de backend y 95 de la webapp, que usan respuestas simuladas del modelo ([cierre de la corrida](https://github.com/Nicolas725/blue-journey-utn/issues/62)). Las capturas son de la webapp real, con otro Oyente que el de los scripts.
+
+### 9.1 Prueba 1: cero Botones ciegos
+
+El script lee la lista de rutas que publica la API y encuentra solo dos que no son de lectura: `POST /cowork/intent` y `POST /cowork/approve`. Una ruta oculta no aparecería en esa lista. Eso lo comprueba [la suite](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/tests/test_proof_1.py): las únicas ocultas que aceptan pedidos son dos simuladores de proveedores, que existen solo en modo de demostración y no escriben datos. El script también confirma que `bj_api` solo puede leer las 10 tablas de la aplicación. Después, con una Propuesta pendiente, apaga el agente de las dos formas:
+
+| Pedido con el agente apagado | `docker compose stop mcp` | `MCP_ENABLED=false` |
+| --- | --- | --- |
+| Pedir Recomendaciones, agregar o quitar | `503 mcp_disabled` | `503 mcp_disabled` |
+| Aprobar la Propuesta pendiente | `503 mcp_disabled` | `503 mcp_disabled` |
+| Llamar a una Tool directo en el MCP | No aplica: está detenido | Rechazada |
+| Leer el catálogo y la Biblioteca personal | `200` | `200` |
+| Filas modificadas en Bibliotecas y Propuestas | 0 | 0 |
+
+```json
+{ "detail": { "reason": "mcp_disabled",
+              "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
+              "trace_id": "4847d422-b48e-4b68-b233-3732b30903da" } }
+```
+
+<img src="img/1_agente_apagado_503.png" alt="Captura de la webapp con el agente apagado: avisa que no se puede cambiar nada" width="440">
+
+***Captura 1.** Con el agente apagado, el pedido no se cumple y el catálogo se sigue viendo. La webapp muestra el aviso; el código `503` está en el reporte.*
+
+Se cumplieron las 32 verificaciones. [Reporte completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md).
+
+### 9.2 Prueba 2: selección y carga de skills
+
+El pedido sale con la selección, sin copiar ni pegar:
+
+```json
+{ "selected_ids": ["kind-of-blue-1959"], "current_view": "album_detail",
+  "human_intent": "recomendame discos parecidos a este", "constraints": { "max_recommendations": 3 } }
+```
+
+| Pedido | Qué se cargó |
+| --- | --- |
+| «recomendame discos parecidos a este» | `recommend_albums` |
+| Agregar los discos seleccionados | `add_to_library` |
+| Quitar los discos seleccionados | `remove_from_library` |
+| «hola, ¿cómo andás?» | Ninguna: `no_skill`, causa `none` |
+| «recomendame y agregá a mi biblioteca» | Ninguna: `no_skill`, causa `ambiguous` |
+
+Los Resources responden según el disco seleccionado: *Kind of Blue* trae 37 caminos hacia otros discos y *Folk Singer*, 11. Una de las tres Recomendaciones del primer pedido, con uno de los tres caminos de su evidencia:
+
+```json
+{ "album_id": "a-love-supreme-1965",
+  "explanation": "John Coltrane tocó el saxo tenor en Kind of Blue y luego grabó A Love Supreme como líder; ambos discos son de jazz modal (se improvisa sobre escalas, no sobre acordes que cambian rápido).",
+  "evidence": [{ "connection_type": "shared_musician",
+                 "evidence_path": ["kind-of-blue-1959", "john-coltrane", "a-love-supreme-1965"],
+                 "detail": "John Coltrane: saxo tenor en Kind of Blue; voz y saxo tenor en A Love Supreme",
+                 "source_url": "https://musicbrainz.org/release-group/77cf47ba-58cd-3f3d-a5f9-79bf89860421" }] }
+```
+
+<img src="img/2_seleccion_y_recomendaciones.png" alt="Captura de la webapp con la selección, el pedido y la primera Recomendación con su evidencia" width="440">
+
+***Captura 2.** El pedido con el disco seleccionado y la primera de las tres Recomendaciones con su evidencia.*
+
+Se cumplieron las 47 verificaciones. [Reporte completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_2_SELECCION_Y_SKILL.md).
+
+### 9.3 Prueba 3: freno humano con diff exacto
+
+| Paso | Respuesta | Biblioteca personal |
+| --- | --- | --- |
+| Pedir el alta de *A Love Supreme* | Propuesta `HITL-D9C23220`, `false` → `true` | Sin cambios: 0 filas |
+| `ariel` la aprueba | `COMMITTED`, con el mismo patch de la Propuesta más la fecha | Suma 1 disco |
+| `nicolas` intenta aprobar otra Propuesta de `ariel` | `403 forbidden_listener` | Sin cambios: 0 filas |
+| `ariel` cancela esa Propuesta | `CANCELLED_BY_HUMAN` | Sin cambios: 0 filas |
+| Pedir la baja de *A Love Supreme* y aprobarla | `COMMITTED`, con `"op": "remove"` | Resta 1 disco |
+| Repetir la primera aprobación | `409 proposal_already_resolved` | Sin cambios: 0 filas |
+
+El script también aplica el JSON Patch sobre la Biblioteca anterior y comprueba que dé exactamente la posterior.
+
+<img src="img/3_propuesta_con_diff.png" alt="Captura de la tarjeta de aprobación con el diff y el JSON Patch desplegado" width="440">
+
+***Captura 3.** La Propuesta espera la decisión: diff para leer y JSON Patch como detalle técnico.*
+
+<img src="img/4_mi_biblioteca_despues_de_aprobar.png" alt="Captura de Mi Biblioteca después de aprobar, con el disco nuevo marcado" width="440">
+
+***Captura 4.** Después de aprobar, el disco aparece en Mi Biblioteca marcado como «Nuevo».*
+
+Se cumplieron las 56 verificaciones. [Reporte completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md).
+
+### 9.4 Prueba 4: trazabilidad y varios proveedores
+
+| Situación | Qué pasó |
+| --- | --- |
+| Un proveedor simulado responde `429` | Contestó Groq real, con `openai/gpt-oss-20b` |
+| Groq responde `429` (simulado) | Contestó OpenRouter real, con `nvidia/nemotron-3.5-super-vl:free`. La llamada al modelo tardó 4,7 s |
+| No queda ningún proveedor | `503 llm_unavailable`, sin inventar una respuesta |
+| El proveedor no contesta (límite bajado a 2 s para la prueba) | `503 time_limit` y evento `HARD_STOP` |
+| Búsqueda de claves en los archivos y en las respuestas | Ninguna expuesta |
+
+Un alta completa deja seis eventos con un solo `trace_id`: `INTENT_RECEIVED` → `SKILL_LOADED` → `LLM_ANSWERED` → `HITL_PROPOSAL_CREATED` → `HITL_APPROVED` → `MCP_TOOL_COMMITTED`. Estas son la primera y la última línea en [`audit_trace.jsonl`](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/audit_trace.jsonl):
+
+```json
+{"ts": "2026-12-25T18:51:49.626249Z", "trace_id": "d09179e7-5dc7-4718-afd0-62dc074c4369", "stage": "INTENT_RECEIVED", "listener_id": "ariel", "skill": null, "skill_version": null, "mcp_tool": null, "proposal_id": null, "selected_ids": ["a-love-supreme-1965"], "reviewed_by": null, "json_patch": null, "detail": {"constraints": {"max_recommendations": 5}, "current_view": "catalog", "human_intent": "agregá los discos seleccionados a mi biblioteca"}}
+{"ts": "2026-12-25T18:51:50.484495Z", "trace_id": "d09179e7-5dc7-4718-afd0-62dc074c4369", "stage": "MCP_TOOL_COMMITTED", "listener_id": "ariel", "skill": "add_to_library", "skill_version": "1.0.0", "mcp_tool": "confirm_add_to_library", "proposal_id": "HITL-3A254002", "selected_ids": ["a-love-supreme-1965"], "reviewed_by": "ariel", "json_patch": [{"op": "add", "path": "/library/a-love-supreme-1965", "value": {"title": "A Love Supreme", "artist": "John Coltrane", "added_at": "2026-12-25T18:51:50.480996Z", "proposal_id": "HITL-3A254002"}}], "detail": {}}
+```
+
+Se leen los discos seleccionados, la skill y su versión, la Tool, quién aprobó y qué cambió. En toda la corrida, la vuelta completa, desde el pedido hasta la respuesta, tardó alrededor de 1 s en las Recomendaciones de Groq y 5,1 s en la de OpenRouter (4,7 s son de la llamada); preparar una Propuesta llevó entre 0,6 y 0,9 s. Son 10 respuestas: una muestra, no una prueba de rendimiento.
+
+Se cumplieron las 54 verificaciones. [Reporte completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md).
+
+## 10. Cómo trabajamos con la IA
+
+Usamos asistentes de programación (Claude Code) en todo el proyecto, con un flujo de skills de trabajo que separa pensar, especificar, construir y revisar.
+
+| Paso | Qué hizo la IA | Qué quedó |
+| --- | --- | --- |
+| Mapa (`wayfinder`) | Convirtió «hay que hacer la Entrega 2» en una lista de decisiones pendientes | [Mapa](https://github.com/Nicolas725/blue-journey-utn/issues/2) |
+| Preguntas, investigación y prototipo (`grilling`, `research`, `prototype`) | Preguntó de a un tema, comparó opciones y armó tres versiones de la pantalla | [Hoja de ruta](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/HOJA_DE_RUTA_ENTREGA_2_BLUE_JOURNEY.md), [glosario](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/GLOSSARY.md), [ADR](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/adr/0001-backend-python-por-consigna.md) y [contratos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos.md) |
+| Especificación (`to-spec`) | Juntó lo decidido en un solo documento | [Spec del prototipo](https://github.com/Nicolas725/blue-journey-utn/issues/32) |
+| Tickets (`to-tickets`) | La dividió en 17 partes chicas, con sus dependencias | Tickets [#33](https://github.com/Nicolas725/blue-journey-utn/issues/33) a [#49](https://github.com/Nicolas725/blue-journey-utn/issues/49) |
+| Implementación (`implement-spec`, `tdd`) | Varios subagentes, en copias separadas, escribieron el test antes que el código | Rama `dev`, un merge por ticket |
+| Revisión (`code-review`) | Otros agentes compararon el código con los estándares y la spec | [Cierre de la spec](https://github.com/Nicolas725/blue-journey-utn/issues/32#issuecomment-7935640074) |
+| Auditoría | Cuatro agentes buscaron diferencias entre consigna, documentos y código, y un quinto verificó los 106 hallazgos | [Registro de 54 discrepancias](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/DISCREPANCIAS.md) |
+
+**Dónde decidió una persona.** La IA propuso y el equipo resolvió. Algunos momentos en que eso cambió el proyecto:
+
+- La auditoría se detuvo hasta que el equipo decidió las 54 discrepancias, una por una ([decisión](https://github.com/Nicolas725/blue-journey-utn/issues/60)). No siempre aceptó la recomendación: quedarse sin saldo en un proveedor iba a seguir cortando la cadena, y el equipo prefirió pasar al siguiente.
+- De las tres versiones de la webapp, una persona eligió la del panel lateral y pidió cinco ajustes ([decisión](https://github.com/Nicolas725/blue-journey-utn/issues/13)).
+- El control de nombres quedó apagado cuando la medición no cumplió el criterio acordado. El equipo eligió qué cambiar y pidió medir de nuevo.
+
+**Qué aprendimos.** Un test puede pasar y no comprobar lo que dice su nombre. En la revisión, el control que buscaba claves en la auditoría miraba después de taparlas, así que no podía fallar. Desde entonces, todo control de seguridad necesita un test que plante la falla y la detecte ([estándares](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/CODING_STANDARDS.md)). Este informe siguió la misma idea: lo escribió un agente y lo revisa otro que no participó de la redacción.
+
+## 11. Limitaciones y líneas futuras
+
+**Lo que el prototipo no garantiza**
+
+- **El texto de las explicaciones.** El control de nombres no ve una frase falsa armada con nombres permitidos. En la segunda medición, una explicación ubicó a *Giant Steps* en el jazz modal, otra puso a Elvin Jones en *Maiden Voyage* y otra llamó hard bop a *A Love Supreme*. La evidencia de la corrida final también tiene una frase falsa y otra inexacta sobre *Giant Steps*. A veces queda sin explicar un término técnico a un principiante, o aparece una descripción del sonido sin respaldo.
+- **La identidad.** El Selector de Oyente es una lista de cuatro nombres, sin contraseña. Por eso, un programa de la misma computadora podría escribir hablándole directo al MCP, y la auditoría lo anotaría como aprobado. Lo dedujimos del código; no lo probamos. El login es una línea futura.
+- **La separación de credenciales.** El contenedor de la API recibe también la credencial de administración que usa el script de instalación, aunque la API no la usa.
+- **Una aprobación sin respuesta.** Si el MCP no responde a una aprobación, el Oyente no sabe si el cambio se guardó y tiene que volver a decidir; nunca se aplica dos veces (§7).
+- **Algunas fuentes.** Las 20 relaciones entre discos salen de Wikipedia (19) y de Guitar Player (1). En dos, *Midnight Blue* → *Folk Singer* e *Idle Moments* → *A Love Supreme*, la fuente conecta a los artistas y no a los discos; la explicación dice solo lo que dice la fuente ([contratos §1](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos/modelo-y-oyentes.md#fuentes-de-los-datos-del-catálogo-semilla)). Los resúmenes de los discos los redactó un agente de IA a partir de Wikipedia en inglés, y el enlace de la ficha, a MusicBrainz, no los respalda. Los estilos son una clasificación nuestra: el enlace lleva al disco, no prueba el estilo.
+
+**Lo que no comprobamos**
+
+- Hugging Face y Ollama no se probaron ([pendiente](https://github.com/Nicolas725/blue-journey-utn/issues/53)). No sabemos si respetan el formato pedido ni cuánto tardan. Sin GPU, Ollama puede no llegar a contestar en los 20 s que tiene cada proveedor.
+- La falta de saldo (`402`) y una corrección contestada por OpenRouter se probaron solo con respuestas simuladas. En la primera medición, Groq rechazó dos correcciones con un `400`; no volvió a pasar, así que no sabemos la causa ni vimos actuar con el servicio real el cambio de proveedor previsto para ese caso.
+- La cuota gratuita de Groq informada en la corrida era de 100 pedidos por día y 8.000 tokens por minuto. Medimos dejando un minuto entre llamadas, así que no sabemos cómo responde con uso seguido.
+
+**Líneas futuras, no construidas**
+
+- **Un modelo chico propio.** Con más skills, un SLM podría reemplazar las reglas del router. Se podría ajustar con LoRA, una técnica que entrena solo una parte pequeña del modelo con ejemplos propios.
+- **Caracterizar la música a escala.** Para recomendar por clima o por sonido en un catálogo grande, analizaríamos el audio de discos digitalizados por el equipo, siempre que tuviéramos derecho a usarlos así. Los datos obtenidos se guardarían en tablas, por disco y con el método usado, para poder citarlos como evidencia. Hay herramientas para probar: [Essentia](https://essentia.upf.edu/licensing_information.html) (licencia AGPLv3, con modelos CC BY-NC-SA 4.0, de uso no comercial) y [CLAP para música](https://huggingface.co/laion/larger_clap_music) (Apache-2.0), licencias consultadas el 25/12/2026. El límite sería conseguir audio con permiso, no el modelo.

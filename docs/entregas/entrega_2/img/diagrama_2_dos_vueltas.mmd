@@ -1,0 +1,40 @@
+%% Diagrama 2: las dos vueltas de la historia del prototipo.
+%% Sale de app/api/cowork.py, app/api/skill_flows.py, app/agent/graph.py, app/agent/library_change.py y app/mcp_server/.
+flowchart LR
+    subgraph v1["<b>Vuelta 1 · Recomendaciones (solo lectura)</b>"]
+        direction TB
+        a1["<b>Oyente</b>: elige discos y dice qué busca"]
+        a2["<b>Router</b>: carga solo recommend_albums"]
+        a3["<b>MCP Resources</b>: fichas, Biblioteca personal<br/>y candidatos con su evidencia"]
+        a4["<b>LLM</b>: elige entre los candidatos y explica"]
+        a5["<b>Validador</b>: controla la salida; una corrección<br/>como máximo y, si no alcanza, Abstención"]
+        a6["<b>Webapp</b>: muestra las Recomendaciones<br/>con su evidencia y sus enlaces"]
+        a1 -->|"POST /cowork/intent"| a2 --> a3 --> a4 --> a5 --> a6
+    end
+    subgraph v2["<b>Vuelta 2 · Cambiar la Biblioteca personal</b>"]
+        direction TB
+        b1["<b>Oyente</b>: elige discos y pide agregarlos"]
+        b2["<b>Router</b>: carga solo add_to_library"]
+        b3["<b>LLM y validador</b>: qué discos y un resumen"]
+        b4["<b>MCP</b>: propose_add_to_library<br/>guarda la Propuesta con su diff"]
+        b5["<b>Agente</b>: interrupt(), el grafo queda en pausa"]
+        b6["<b>Oyente</b>: lee el diff y decide<br/>(POST /cowork/approve)"]
+        b7["<b>MCP</b>: confirm_add_to_library<br/>la Biblioteca cambia<br/>COMMITTED"]
+        b8["<b>MCP</b>: cancel_proposal<br/>la Biblioteca no cambia<br/>CANCELLED_BY_HUMAN"]
+        b1 -->|"POST /cowork/intent"| b2 --> b3 --> b4 --> b5
+        b5 -->|"tarjeta HITL"| b6
+        b6 -->|"aprueba"| b7
+        b6 -->|"cancela"| b8
+    end
+    v1 ==> v2
+
+    classDef persona fill:#e2f0d9,stroke:#4b7a2b,color:#222
+    classDef codigo fill:#eaf1fb,stroke:#1f4e79,color:#222
+    classDef modelo fill:#efe6f7,stroke:#6a3d9a,color:#222
+    classDef mcp fill:#fde7c8,stroke:#b45f06,color:#222
+    class a1,b1,b6 persona
+    class a2,a5,a6,b2,b5 codigo
+    class a4,b3 modelo
+    class a3,b4,b7,b8 mcp
+    style v1 fill:#fafafa,stroke:#999,color:#222
+    style v2 fill:#fafafa,stroke:#999,color:#222
