@@ -18,7 +18,7 @@ from llm_stub import LlmStub
 pytestmark = pytest.mark.usefixtures("mcp_url")
 
 SKILLS_DIR = Path(__file__).parent.parent / "skills"
-SKILL_VERSIONS = {"recommend_albums": "1.2.0", "add_to_library": "1.0.0", "remove_from_library": "1.0.0"}
+SKILL_VERSIONS = {"recommend_albums": "1.3.0", "add_to_library": "1.0.0", "remove_from_library": "1.0.0"}
 INTENT = {
     "selected_ids": ["kind-of-blue-1959"],
     "current_view": "album_detail",

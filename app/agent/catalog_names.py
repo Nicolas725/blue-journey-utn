@@ -14,8 +14,8 @@ from app.seed import SEED_CATALOG_FILE
 
 
 def is_name_control_enabled() -> bool:
-    """Apagado mientras el equipo no lo active: en la medición de #50 causó más Abstenciones que las aceptadas."""
-    return TypeAdapter(bool).validate_python(os.environ.get("NAME_CONTROL_ENABLED") or "false")
+    """Encendido, salvo que `NAME_CONTROL_ENABLED` diga lo contrario."""
+    return TypeAdapter(bool).validate_python(os.environ.get("NAME_CONTROL_ENABLED") or "true")
 
 
 @dataclass

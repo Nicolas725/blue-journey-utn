@@ -201,6 +201,34 @@ def test_the_model_reads_the_strongest_paths_and_the_listener_gets_them_all(api:
     assert "source_url" not in milestones["evidence"][0]
 
 
+def connections_sent(llm: LlmStub, album_id: str) -> list[tuple[str, str]]:
+    """De qué álbum seleccionado sale cada camino de un candidato que leyó el modelo, y de qué tipo es."""
+    [found] = [candidate for candidate in context_sent(llm)["candidates"] if candidate["album_id"] == album_id]
+    return [(path["evidence_path"][0], path["connection_type"]) for path in found["evidence"]]
+
+
+def test_the_model_does_not_read_a_bridge_from_an_album_that_connects_directly(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(picks("blue-train-1957"))
+
+    [recommendation] = ask(api).json()["recommendations"]
+
+    assert connections_sent(llm, "blue-train-1957") == [("kind-of-blue-1959", "shared_musician")] * 2
+    # El Oyente sigue viendo todos los caminos.
+    assert [path["connection_type"] for path in recommendation["evidence"]] == [
+        "shared_musician", "shared_musician", "bridge_musician", "bridge_musician",
+    ]
+
+
+def test_the_model_reads_a_bridge_from_an_album_without_a_direct_connection(api: TestClient, llm: LlmStub) -> None:
+    llm.answers(picks("moanin-1958"))
+
+    ask(api, selected_ids=["milestones-1958", "a-love-supreme-1965"])
+
+    assert {("milestones-1958", "same_style"), ("a-love-supreme-1965", "bridge_musician")} == set(
+        connections_sent(llm, "moanin-1958")
+    )
+
+
 def test_the_heaviest_selection_fits_the_free_quota_of_the_provider(api: TestClient, llm: LlmStub) -> None:
     llm.answers(picks("giant-steps-1960"))
 
@@ -558,15 +586,13 @@ def test_the_limits_themselves_are_valid(api: TestClient, llm: LlmStub) -> None:
 # ---------- Control de nombres ----------
 
 
-@pytest.fixture
-def name_control(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("NAME_CONTROL_ENABLED", "true")
-
-
 ON_BLUE_TRAIN = "Coltrane tocó en Kind of Blue y lideró Blue Train, donde también toca Cannonball Adderley."
 
 
-def test_the_name_control_is_off_unless_it_is_configured(api: TestClient, llm: LlmStub) -> None:
+def test_the_name_control_can_be_turned_off(
+    api: TestClient, llm: LlmStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NAME_CONTROL_ENABLED", "false")
     llm.answers(picks("blue-train-1957", explanation=ON_BLUE_TRAIN))
 
     [recommendation] = ask(api).json()["recommendations"]
@@ -575,7 +601,6 @@ def test_the_name_control_is_off_unless_it_is_configured(api: TestClient, llm: L
     assert len(llm.requests) == 1
 
 
-@pytest.mark.usefixtures("name_control")
 def test_a_musician_the_direct_evidence_does_not_name_is_sent_back_and_can_be_corrected(
     api: TestClient, admin: psycopg.Connection, llm: LlmStub
 ) -> None:
@@ -596,7 +621,6 @@ def test_a_musician_the_direct_evidence_does_not_name_is_sent_back_and_can_be_co
     assert delivered[1] == "RECOMMENDATIONS_DELIVERED"
 
 
-@pytest.mark.usefixtures("name_control")
 def test_after_two_explanations_with_a_name_that_is_not_supported_it_abstains(
     api: TestClient, admin: psycopg.Connection, llm: LlmStub
 ) -> None:
@@ -617,7 +641,6 @@ def test_after_two_explanations_with_a_name_that_is_not_supported_it_abstains(
     assert domain_data(admin) == before
 
 
-@pytest.mark.usefixtures("name_control")
 @pytest.mark.parametrize(
     ("album_id", "explanation", "named"),
     [
@@ -650,7 +673,6 @@ def test_the_error_says_which_name_is_not_supported(
     assert f"names {json.dumps(named)}," in failed[4]["error"]
 
 
-@pytest.mark.usefixtures("name_control")
 @pytest.mark.parametrize(
     ("selected_id", "album_id", "explanation"),
     [
@@ -679,7 +701,6 @@ def test_the_supported_names_are_delivered(
     assert len(llm.requests) == 1
 
 
-@pytest.mark.usefixtures("name_control")
 def test_the_names_of_a_bridge_are_supported_when_nothing_closer_connects_the_albums(
     api: TestClient, admin: psycopg.Connection, llm: LlmStub
 ) -> None:
@@ -695,7 +716,6 @@ def test_the_names_of_a_bridge_are_supported_when_nothing_closer_connects_the_al
     assert len(llm.requests) == 1
 
 
-@pytest.mark.usefixtures("name_control")
 def test_a_bridge_supports_its_names_even_if_another_selected_album_connects_directly(
     api: TestClient, llm: LlmStub
 ) -> None:

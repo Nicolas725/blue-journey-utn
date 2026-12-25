@@ -31,6 +31,16 @@ KEYS = {"openrouter": "OPENROUTER_API_KEY", "huggingface": "HF_TOKEN"}
 BASE_URLS = {"openrouter": "OPENROUTER_BASE_URL", "huggingface": "HF_BASE_URL", "ollama": "OLLAMA_BASE_URL"}
 RATE_LIMIT = {"error": {"message": "Rate limit for org_secreta", "type": "rate_limit_exceeded"}}
 
+# Así contesta Groq si lo que escribió el modelo no cumple el esquema, o se cortó antes de terminar.
+NOT_GENERATED = {
+    "error": {
+        "message": "Failed to validate JSON. Please adjust your prompt. See 'failed_generation' for more details.",
+        "type": "invalid_request_error",
+        "code": "json_validate_failed",
+        "failed_generation": '{"abstention": null, "recommendations": [{"album_id": "a-lo',
+    }
+}
+
 
 @pytest.fixture
 def providers(monkeypatch: pytest.MonkeyPatch, llm: LlmStub) -> Iterator[dict[str, LlmStub]]:
@@ -64,7 +74,19 @@ PICK = {
 }
 
 
-audit_after_skill = partial(database_rows.audit_after_skill, columns="stage, detail")
+def audit_after_skill(admin: psycopg.Connection, *, with_llm_answers: bool = False) -> list[tuple[str, Any]]:
+    """Sin los `diagnostics`, que traen la duración: tienen sus propios tests."""
+    rows = database_rows.audit_after_skill(admin, "stage, detail", with_llm_answers=with_llm_answers)
+    return [(stage, without_diagnostics(detail)) for stage, detail in rows]
+
+
+def without_diagnostics(detail: dict[str, Any]) -> dict[str, Any]:
+    kept = {name: value for name, value in detail.items() if name != "diagnostics"}
+    if "attempts" in kept:
+        kept["attempts"] = [without_diagnostics(attempt) for attempt in kept["attempts"]]
+    return kept
+
+
 full_audit_after_skill = partial(audit_after_skill, with_llm_answers=True)
 
 
@@ -80,6 +102,8 @@ DELIVERED = ("RECOMMENDATIONS_DELIVERED", {"album_ids": ["a-love-supreme-1965"]}
         pytest.param(429, RATE_LIMIT, "rate_limit", id="429"),
         # Así contesta Groq cuando un solo pedido pasa los tokens por minuto de la cuenta.
         pytest.param(413, RATE_LIMIT, "rate_limit", id="413"),
+        # El modelo no logró escribir el formato pedido: otro puede.
+        pytest.param(400, NOT_GENERATED, "generation_failed", id="400 without a valid json"),
         pytest.param(500, {"error": {"message": "boom"}}, "server_error", id="500"),
         pytest.param(503, {"error": {"message": "overloaded"}}, "server_error", id="503"),
         # OpenRouter puede fallar después de haber aceptado el pedido: el error viaja en un 200.
@@ -364,6 +388,173 @@ def test_an_answer_without_token_counts_is_audited_too(
     assert full_audit_after_skill(admin) == [answered("groq", "openai/gpt-oss-120b", None, None), DELIVERED]
 
 
+# ---------- Diagnóstico: cuota y fallas ----------
+
+GROQ_HEADERS = {
+    "x-ratelimit-limit-requests": "1000",
+    "x-ratelimit-remaining-requests": "987",
+    "x-ratelimit-reset-requests": "18m43.2s",
+    "x-ratelimit-limit-tokens": "8000",
+    "x-ratelimit-remaining-tokens": "4321",
+    "x-ratelimit-reset-tokens": "27.592s",
+}
+GROQ_QUOTA = {
+    "requests_per_day_limit": 1000,
+    "requests_per_day_remaining": 987,
+    "requests_per_day_reset_seconds": 1123.2,
+    "tokens_per_minute_limit": 8000,
+    "tokens_per_minute_remaining": 4321,
+    "tokens_per_minute_reset_seconds": 27.592,
+}
+
+
+def diagnostics(admin: psycopg.Connection) -> list[dict[str, Any]]:
+    """Los de cada llamada a un proveedor, en orden y sin la duración, que cambia en cada corrida."""
+    rows = admin.execute(
+        "SELECT detail -> 'diagnostics' FROM audit_log WHERE stage IN ('LLM_ANSWERED', 'LLM_FALLBACK') ORDER BY id"
+    )
+    found = [detail for (detail,) in rows]
+    for detail in found:
+        assert 0 <= detail.pop("duration_ms") < 20_000
+    return found
+
+
+def test_an_answer_says_how_it_ended_and_how_much_quota_is_left(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, caplog: pytest.LogCaptureFixture
+) -> None:
+    llm.answers(PICK, reasoning_tokens=57, headers=GROQ_HEADERS)
+
+    assert ask(api).status_code == 200
+
+    assert diagnostics(admin) == [{"finish_reason": "stop", "reasoning_tokens": 57, **GROQ_QUOTA}]
+    [logged] = [json.loads(line) for line in caplog.messages if '"stage":"LLM_ANSWERED"' in line]
+    assert logged["detail"]["diagnostics"]["requests_per_day_remaining"] == 987
+
+
+@pytest.mark.parametrize(
+    ("status", "limit", "exceeded"),
+    [
+        pytest.param(
+            429,
+            "tokens per day (TPD): Limit 200000, Used 198500, Requested 4900. Please try again in 24m28.8s.",
+            {
+                "exceeded_limit": "tokens_per_day",
+                "exceeded_limit_value": 200000,
+                "exceeded_limit_used": 198500,
+                "exceeded_limit_requested": 4900,
+            },
+            id="tokens per day",
+        ),
+        pytest.param(
+            429,
+            "requests per minute (RPM): Limit 30, Used 30, Requested 1. Please try again in 2s.",
+            {
+                "exceeded_limit": "requests_per_minute",
+                "exceeded_limit_value": 30,
+                "exceeded_limit_used": 30,
+                "exceeded_limit_requested": 1,
+            },
+            id="requests per minute",
+        ),
+        pytest.param(
+            413,
+            "tokens per minute (TPM): Limit 8000, Requested 9100, please reduce your message size.",
+            {
+                "exceeded_limit": "tokens_per_minute",
+                "exceeded_limit_value": 8000,
+                "exceeded_limit_requested": 9100,
+            },
+            id="a single request over the tokens per minute",
+        ),
+        pytest.param(429, "tokens per week (TPW): Limit 5, Used 5, Requested 5.", {}, id="an unknown limit"),
+    ],
+)
+def test_a_rate_limit_says_which_one_was_exceeded(
+    api: TestClient,
+    admin: psycopg.Connection,
+    providers: dict[str, LlmStub],
+    status: int,
+    limit: str,
+    exceeded: dict[str, Any],
+) -> None:
+    message = f"Rate limit reached for model `openai/gpt-oss-20b` in organization `org_secreta` on {limit}"
+    error = {"message": message, "type": "tokens", "code": "rate_limit_exceeded"}
+    providers["groq"].responds(status, {"error": error}, headers=GROQ_HEADERS | {"retry-after": "1468"})
+    providers["openrouter"].answers(PICK)
+
+    assert ask(api).status_code == 200
+
+    said = {"error_code": "rate_limit_exceeded", "error_type": "tokens", "retry_after_seconds": 1468}
+    assert diagnostics(admin)[0] == {**GROQ_QUOTA, **said, **exceeded}
+
+
+@pytest.mark.parametrize(
+    ("message", "reached"),
+    [
+        (NOT_GENERATED["error"]["message"], False),
+        ("Failed to generate JSON: max completion tokens reached before generating a valid document.", True),
+    ],
+)
+def test_a_failed_generation_says_if_it_ran_out_of_output_tokens(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, message: str, reached: bool
+) -> None:
+    llm.responds(400, {"error": NOT_GENERATED["error"] | {"message": message}}, headers=GROQ_HEADERS)
+
+    assert ask(api).status_code == 503
+
+    [(unavailable,)] = admin.execute("SELECT detail FROM audit_log WHERE stage = 'LLM_UNAVAILABLE'").fetchall()
+    [attempt] = unavailable["attempts"]
+    assert (unavailable["reason"], attempt["cause"]) == ("chain_exhausted", "generation_failed")
+    del attempt["diagnostics"]["duration_ms"]
+    assert attempt["diagnostics"] == {
+        "error_code": "json_validate_failed",
+        "error_type": "invalid_request_error",
+        "output_limit_reached": reached,
+        **GROQ_QUOTA,
+    }
+
+
+@pytest.mark.parametrize("value", ["", "muchos", "-1", "1e9", "NaN", "9" * 40, "٣", "2m59.56s y algo", "Wed, 21 Oct"])
+def test_a_strange_header_is_left_out(api: TestClient, admin: psycopg.Connection, llm: LlmStub, value: str) -> None:
+    strange = {name: value.encode().decode("latin-1") for name in [*GROQ_HEADERS, "retry-after"]}
+    llm.answers(PICK, headers=strange, finish_reason=["stop"])
+
+    assert ask(api).status_code == 200
+
+    assert diagnostics(admin) == [{}]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<html>Too many requests</html>",
+        {"error": "rate limit"},
+        {"error": {"message": ["TPD"], "type": 7, "code": {"a": 1}}},
+        {"detail": "slow down"},
+    ],
+)
+def test_a_strange_error_body_still_rotates(
+    api: TestClient, admin: psycopg.Connection, providers: dict[str, LlmStub], body: Any
+) -> None:
+    providers["groq"].responds(429, body)
+    providers["openrouter"].answers(PICK)
+
+    assert ask(api).status_code == 200
+
+    assert diagnostics(admin) == [{}, {"finish_reason": "stop"}]
+
+
+def test_the_periods_of_groq_are_not_assumed_for_another_provider(
+    api: TestClient, admin: psycopg.Connection, providers: dict[str, LlmStub], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FALLBACK_CHAIN", "openrouter")
+    providers["openrouter"].answers(PICK, headers=GROQ_HEADERS | {"retry-after": "2"})
+
+    assert ask(api).status_code == 200
+
+    assert diagnostics(admin) == [{"finish_reason": "stop", "retry_after_seconds": 2}]
+
+
 # ---------- Sin proveedores ----------
 
 
@@ -450,16 +641,27 @@ def test_without_credit_in_the_last_provider_the_chain_is_exhausted(
     assert errors(caplog) == ["groq se quedó sin saldo: contestó HTTP 402"]
 
 
-@pytest.mark.parametrize("status", [400, 401, 403, 404, 422])
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (400, None), (401, None), (403, None), (404, None), (422, None),
+        pytest.param(400, "model_decommissioned", id="400 with another code"),
+        # Solo cuenta en un 400.
+        pytest.param(401, "json_validate_failed", id="401 with the code of a generation failure"),
+        pytest.param(400, ["json_validate_failed"], id="400 with a code that is not text"),
+    ],
+)
 def test_a_configuration_error_is_recorded_and_does_not_rotate(
     api: TestClient,
     admin: psycopg.Connection,
     providers: dict[str, LlmStub],
     caplog: pytest.LogCaptureFixture,
     status: int,
+    code: Any,
 ) -> None:
     before = domain_data(admin)
-    providers["groq"].responds(status, {"error": {"message": "Invalid API Key: stub-key", "type": "invalid_request"}})
+    error = {"message": "Invalid API Key: stub-key", "type": "invalid_request", "code": code}
+    providers["groq"].responds(status, {"error": error})
     providers["openrouter"].answers(PICK)
 
     response = ask(api)
@@ -486,19 +688,24 @@ def test_keys_and_provider_messages_never_leave_the_server(
 ) -> None:
     # Desde DEBUG: tampoco si alguien sube el nivel de los logs.
     caplog.set_level(logging.DEBUG)
+    secrets = ["stub-key", "openrouter-key", "org_secreta", "gsk_secreta", "Frase del proveedor", "lo que escribió"]
 
-    def echoing(key: str) -> dict[str, Any]:
-        return {"error": {"message": f"Invalid API Key: {key} de org_secreta", "type": "invalid_request_error"}}
+    def echoing(key: str, **fields: Any) -> dict[str, Any]:
+        message = f"Frase del proveedor: {key} de org_secreta (TPD): Limit 5"
+        return {"error": {"message": message, "failed_generation": "lo que escribió", **fields}}
 
-    providers["groq"].responds(429, echoing("stub-key"))
-    providers["openrouter"].responds(401, echoing("openrouter-key"))
+    strange = dict.fromkeys([*GROQ_HEADERS, "retry-after"], "org_secreta")
+    providers["groq"].responds(429, echoing("stub-key", type="org_secreta", code="gsk_secreta"), headers=strange)
+    providers["openrouter"].responds(400, echoing("openrouter-key", type="stub-key", code="json_validate_failed"))
+    providers["huggingface"].responds(401, echoing("huggingface-key", type="org_secreta", code="Frase del proveedor"))
 
     response = ask(api)
 
+    assert len(providers["huggingface"].requests) == 1
     audited = str(admin.execute("SELECT * FROM audit_log").fetchall())
     logged = "\n".join(record.getMessage() for record in caplog.records if record.name.startswith("app"))
     for place in [response.text, audited, logged]:
-        assert not [secret for secret in ["stub-key", "openrouter-key", "org_secreta"] if secret in place]
+        assert not [secret for secret in secrets if secret in place]
 
 
 # ---------- El límite de la vuelta ----------
