@@ -171,15 +171,15 @@ El validador determinístico ([ADR 0003](../adr/0003-agente-una-llamada-estructu
 - los `album_id` no se repitan y estén entre los válidos de la skill: los candidatos, o los `selected_ids` que indica el comentario de cada modelo;
 - en `recommend_albums`, no haya más de `max_recommendations`;
 - los textos para el Oyente (`explanation`, `human_summary`, `Abstention.reason`) no estén vacíos, y `explanation` no pase los 400 caracteres;
-- en `recommend_albums`, cada `explanation` nombre solo lo que tiene respaldo (el **control de nombres**, hoy apagado).
+- en `recommend_albums`, cada `explanation` nombre solo lo que tiene respaldo (el **control de nombres**).
 
-**Control de nombres.** Está construido y **apagado por defecto**: se activa con `NAME_CONTROL_ENABLED=true`. En la medición de [#50](https://github.com/Nicolas725/blue-journey-utn/issues/50) causó 2 Abstenciones en 20 pedidos reales, y el equipo acepta hasta 1. Apagado, la regla 3 de `recommend_albums` se le pide al modelo, pero el código no la verifica.
+**Control de nombres.** Está **encendido por defecto** y se apaga con `NAME_CONTROL_ENABLED=false`. Se midió dos veces en [#50](https://github.com/Nicolas725/blue-journey-utn/issues/50) con Groq real. En 20 pedidos causó 2 Abstenciones, porque el modelo recibía caminos puente que el control no acepta. Sin mandarle esos caminos, en 10 pedidos no hubo correcciones ni Abstenciones.
 
 Busca en cada `explanation` los músicos, títulos y sellos del Catálogo semilla y rechaza los que no estén permitidos. Son permitidos los que nombra la evidencia de esa Recomendación, más el título y el artista principal del álbum recomendado y de los seleccionados. Los demás músicos y el sello de la ficha de un álbum seleccionado no alcanzan si la evidencia no los nombra.
 
 - **Cómo reconoce un nombre:** sin distinguir mayúsculas, tildes ni signos. De un músico, el nombre completo o el apellido; si varios comparten apellido, como Jones, alcanza con que uno esté permitido. Busca primero los nombres más largos: «Moanin' in the Moonlight» no cuenta como «Moanin'».
 - **Qué evidencia cuenta:** toda la de la Recomendación, incluso la que el modelo no recibió, salvo los caminos `bridge_musician` de un álbum seleccionado que también tiene una conexión directa. Uno de los que unen Kind of Blue con Blue Train pasa por Cannonball Adderley, que no toca en Blue Train: si contara, la explicación podría ubicarlo ahí. El modelo tampoco recibe esos caminos ([§11](skills-y-mcp.md#cómo-se-arma-la-lista-de-candidatos-que-recibe-el-llm)); el Oyente los sigue viendo en la `evidence` de la respuesta.
 - **Qué dice el error:** qué nombre sobra y en qué Recomendación.
-- **Qué no ve:** una afirmación falsa que usa solo nombres permitidos, los nombres de pila sueltos («Miles»), lo que no está en el Catálogo semilla y las frases sobre cómo suena un disco. Eso queda en manos de las reglas de la `SKILL.md`.
+- **Qué no ve:** una afirmación falsa que usa solo nombres permitidos, un estilo que el disco no tiene, los nombres de pila sueltos («Miles»), lo que no está en el Catálogo semilla y las frases sobre cómo suena un disco. Eso queda en manos de las reglas de la `SKILL.md`.
 
 Si falla, registra `VALIDATION_FAILED` y pide una corrección: el mismo pedido con un campo más, `correction: {rejected_answer, error}`. `rejected_answer` es lo que contestó el modelo, tal cual, y `error` junta todo lo que estuvo mal, en inglés como las `SKILL.md`. Si la corrección también falla, responde con una Abstención `validation_failed`. Nunca hay más de 2 respuestas del modelo por vuelta.

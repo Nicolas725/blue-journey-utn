@@ -78,8 +78,8 @@ services:
       TURN_TIMEOUT_SECONDS: ${TURN_TIMEOUT_SECONDS:-60}
       MAX_OUTPUT_TOKENS: ${MAX_OUTPUT_TOKENS:-1500}
       MAX_CANDIDATES: ${MAX_CANDIDATES:-8}
-      # El control de nombres de las explicaciones (contratos §5). Apagado hasta que el equipo lo active.
-      NAME_CONTROL_ENABLED: ${NAME_CONTROL_ENABLED:-false}
+      # El control de nombres de las explicaciones (contratos §5). Con `false` se apaga.
+      NAME_CONTROL_ENABLED: ${NAME_CONTROL_ENABLED:-true}
       # Con `1` existen `mock429` y `mockslow`, los proveedores que fallan a propósito.
       DEMO_MODE: ${DEMO_MODE:-0}
       # Solo para el seed (`python -m app.seed`). La API nunca la usa.

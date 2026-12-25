@@ -586,15 +586,13 @@ def test_the_limits_themselves_are_valid(api: TestClient, llm: LlmStub) -> None:
 # ---------- Control de nombres ----------
 
 
-@pytest.fixture
-def name_control(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("NAME_CONTROL_ENABLED", "true")
-
-
 ON_BLUE_TRAIN = "Coltrane tocó en Kind of Blue y lideró Blue Train, donde también toca Cannonball Adderley."
 
 
-def test_the_name_control_is_off_unless_it_is_configured(api: TestClient, llm: LlmStub) -> None:
+def test_the_name_control_can_be_turned_off(
+    api: TestClient, llm: LlmStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NAME_CONTROL_ENABLED", "false")
     llm.answers(picks("blue-train-1957", explanation=ON_BLUE_TRAIN))
 
     [recommendation] = ask(api).json()["recommendations"]
@@ -603,7 +601,6 @@ def test_the_name_control_is_off_unless_it_is_configured(api: TestClient, llm: L
     assert len(llm.requests) == 1
 
 
-@pytest.mark.usefixtures("name_control")
 def test_a_musician_the_direct_evidence_does_not_name_is_sent_back_and_can_be_corrected(
     api: TestClient, admin: psycopg.Connection, llm: LlmStub
 ) -> None:
@@ -624,7 +621,6 @@ def test_a_musician_the_direct_evidence_does_not_name_is_sent_back_and_can_be_co
     assert delivered[1] == "RECOMMENDATIONS_DELIVERED"
 
 
-@pytest.mark.usefixtures("name_control")
 def test_after_two_explanations_with_a_name_that_is_not_supported_it_abstains(
     api: TestClient, admin: psycopg.Connection, llm: LlmStub
 ) -> None:
@@ -645,7 +641,6 @@ def test_after_two_explanations_with_a_name_that_is_not_supported_it_abstains(
     assert domain_data(admin) == before
 
 
-@pytest.mark.usefixtures("name_control")
 @pytest.mark.parametrize(
     ("album_id", "explanation", "named"),
     [
@@ -678,7 +673,6 @@ def test_the_error_says_which_name_is_not_supported(
     assert f"names {json.dumps(named)}," in failed[4]["error"]
 
 
-@pytest.mark.usefixtures("name_control")
 @pytest.mark.parametrize(
     ("selected_id", "album_id", "explanation"),
     [
@@ -707,7 +701,6 @@ def test_the_supported_names_are_delivered(
     assert len(llm.requests) == 1
 
 
-@pytest.mark.usefixtures("name_control")
 def test_the_names_of_a_bridge_are_supported_when_nothing_closer_connects_the_albums(
     api: TestClient, admin: psycopg.Connection, llm: LlmStub
 ) -> None:
@@ -723,7 +716,6 @@ def test_the_names_of_a_bridge_are_supported_when_nothing_closer_connects_the_al
     assert len(llm.requests) == 1
 
 
-@pytest.mark.usefixtures("name_control")
 def test_a_bridge_supports_its_names_even_if_another_selected_album_connects_directly(
     api: TestClient, llm: LlmStub
 ) -> None:
