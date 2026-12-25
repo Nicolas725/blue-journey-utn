@@ -762,7 +762,7 @@ def echoing(**fields: Any) -> dict[str, Any]:
     return {"error": {"message": message, "failed_generation": "lo que escribió", **fields}}
 
 
-# Entre las tres vueltas están todas las formas de fallar en las que un proveedor llega a contestar.
+# Entre las tres vueltas están todas las `cause` de un proveedor que llega a contestar.
 @pytest.mark.parametrize(
     ("failures", "status"),
     [
@@ -776,9 +776,9 @@ def echoing(**fields: Any) -> dict[str, Any]:
             id="ends in a configuration error",
         ),
         pytest.param(
-            [(413, echoing()), (402, echoing(code=402)), (500, echoing(code="gsk_secreta"))],
+            [(408, echoing()), (402, echoing(code=402)), (500, echoing(code="gsk_secreta"))],
             200,
-            id="without quota, credit or service",
+            id="too late, without credit or service",
         ),
         pytest.param(
             [
