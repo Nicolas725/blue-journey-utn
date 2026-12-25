@@ -216,7 +216,13 @@ class AuditEvent(BaseModel):
 
 ## 6. Skills y bootstrap
 
-Una **skill** es un archivo `SKILL.md` con las instrucciones de una tarea: cuándo se usa, qué recibe el modelo, qué reglas sigue, qué Tools puede usar y cómo se controla su salida. Tenerlas separadas evita un único prompt gigante.
+Una **skill** es un archivo `SKILL.md` con las instrucciones de una tarea: cuándo se usa, qué recibe el modelo, qué reglas sigue, qué Tools puede usar y cómo se controla su salida. Tenerlas separadas evita un único prompt gigante. El prototipo tiene tres:
+
+| Skill | Para qué sirve | Desde qué pantallas | Palabras que la activan | ¿Cambia datos? |
+| --- | --- | --- | --- | --- |
+| `recommend_albums` | Recomendar discos | Todas | «recomendame», «parecidos», «similar»… | No |
+| `add_to_library` | Agregar a la Biblioteca personal | Catálogo, ficha y Recomendaciones | «agregá», «guardá», «sumá»… | Sí, con aprobación |
+| `remove_from_library` | Quitar de la Biblioteca personal | Biblioteca personal y ficha | «quitá», «sacá», «borrá»… | Sí, con aprobación |
 
 **El router** elige la skill con reglas, sin llamar a un modelo ([contratos §11](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos/skills-y-mcp.md#router)):
 
@@ -225,7 +231,16 @@ Una **skill** es un archivo `SKILL.md` con las instrucciones de una tarea: cuán
 3. Las palabras clave se comparan con el comienzo de cada palabra del pedido, sin tildes ni mayúsculas. Por eso `agreg` coincide con «agregá».
 4. Si coincide una sola skill, se carga. Si no coincide ninguna, o coinciden dos o más, no se carga nada ni se llama al modelo, y el Oyente recibe un mensaje para que lo diga de otra forma.
 
-Las skills y el bootstrap están en inglés; lo que lee el Oyente se pide siempre en español rioplatense. Siguen dos skills completas, tal como están en el repositorio.
+Por ejemplo, el Oyente está en el Catálogo y escribe «agregá los discos seleccionados a mi biblioteca». Desde esa pantalla se pueden usar `recommend_albums` y `add_to_library`. «Agregá» coincide solo con la segunda, así que se carga esa. En §9.2 están los casos que probamos, incluidos dos en los que no se carga ninguna.
+
+**Cómo leer una skill.** Las skills y el bootstrap están en inglés; lo que lee el Oyente se pide siempre en español rioplatense. Siguen dos skills completas, tal como están en el repositorio. Los cuatro elementos que pide la consigna están en estas partes del archivo:
+
+| Qué pide la consigna | Dónde está en el archivo |
+| --- | --- |
+| Disparadores | `triggers`, en el encabezado |
+| Reglas | «Rules» |
+| Tools autorizadas | `allowed_mcp_tools`, en el encabezado. El código rechaza cualquier otra |
+| Criterio de validación | «Validation criteria» |
 
 ### 6.1 `recommend_albums` completa
 
@@ -390,6 +405,8 @@ Selection: `a-love-supreme-1965`, `kind-of-blue-1959`. Library: `kind-of-blue-19
 
 Archivo: [skills/remove_from_library/SKILL.md](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/skills/remove_from_library/SKILL.md)
 
+Tiene la misma estructura que `add_to_library` y también necesita la aprobación del Oyente.
+
 - **Disparadores:** palabras que empiezan con `quit`, `sac`, `borr` o `elimin`, en la Biblioteca personal o en la ficha de un disco.
 - **Reglas:** solo puede quitar discos seleccionados que estén en la Biblioteca personal. Si no hay ninguno, el código responde una Abstención sin llamar al modelo.
 - **Tools autorizadas:** `propose_remove_from_library`, `confirm_remove_from_library` y `cancel_proposal`.
@@ -397,7 +414,7 @@ Archivo: [skills/remove_from_library/SKILL.md](https://github.com/Nicolas725/blu
 
 ### 6.4 Extracto de `AGENT_BOOTSTRAP.md`
 
-El bootstrap es lo primero que lee un asistente de IA que recibe el proyecto: qué es, qué no debe hacer y cómo se instala. Este extracto copia dos partes sin cambios. El [archivo completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/AGENT_BOOTSTRAP.md) suma el mapa de componentes, las skills y las pruebas.
+El bootstrap es lo primero que lee un asistente de IA que recibe el proyecto. Le da cuatro reglas: no instalar nada a ciegas, explicar en tres líneas qué hace el programa y pedir permiso, no exponer claves y no agregar botones ciegos. Después le indica cómo instalarlo. El extracto copia sin cambios esas reglas, los requisitos y los cuatro pasos de instalación. El [archivo completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/AGENT_BOOTSTRAP.md) suma el mapa de componentes, las skills y las pruebas.
 
 ````markdown
 ## Fundamental instruction for the receiving AI (you)
