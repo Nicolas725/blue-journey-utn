@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from proof_4_traceability_fallback import check_fallback_to_openrouter, traceability_and_fallback
+from proof_4_traceability_fallback import check_exhausted_chain, check_fallback_to_openrouter, traceability_and_fallback
 from proof_kit import Output, Proof, StackError
 from proof_kit.proof import CheckFailed
 from proof_kit.report import Report
@@ -18,7 +18,8 @@ KEYS = {"GROQ_API_KEY": "clave-de-groq", "OPENROUTER_API_KEY": "clave-de-openrou
 RECEIVED = {"stage": "INTENT_RECEIVED", "detail": {}}
 FALLBACK = {
     "stage": "LLM_FALLBACK",
-    "detail": {"failed_provider": "groq", "next_provider": "openrouter", "cause": "rate_limit", "status": 429},
+    "detail": {"failed_provider": "groq", "next_provider": "openrouter", "cause": "rate_limit", "status": 429}
+    | {"diagnostics": {"duration_ms": 12, "error_type": "rate_limit_exceeded", "retry_after_seconds": 30}},
 }
 ANSWERED = {
     "stage": "LLM_ANSWERED",
@@ -27,6 +28,7 @@ ANSWERED = {
         "model": "nvidia/nemotron-3.5-super-vl:free",
         "input_tokens": 3114,
         "output_tokens": 220,
+        "diagnostics": {"duration_ms": 2140, "finish_reason": "stop"},
     },
 }
 DELIVERED = {"stage": "RECOMMENDATIONS_DELIVERED", "detail": {"album_ids": ["a-love-supreme-1965"]}}
@@ -35,8 +37,8 @@ DELIVERED = {"stage": "RECOMMENDATIONS_DELIVERED", "detail": {"album_ids": ["a-l
 class StackStandIn:
     """`Stack` sin Docker: anota lo que se recrea y devuelve siempre la misma auditoría."""
 
-    def __init__(self, api_url: str) -> None:
-        self.api_url = api_url
+    def __init__(self, api: HTTPServer) -> None:
+        self.api = api
         self.variables = dict(KEYS)
         self.trail: list[dict[str, Any]] = []
         self.recreated: list[dict[str, str]] = []
@@ -51,14 +53,21 @@ class StackStandIn:
         return self.trail
 
     def url(self, service: str) -> str:
-        return self.api_url
+        return f"http://127.0.0.1:{self.api.server_port}"
+
+
+class RecommendationsApi(HTTPServer):
+    status = 200
+    answer: dict[str, Any] = {"response_type": "recommendations", "trace_id": "6f1c"}
 
 
 class RecommendationsHandler(BaseHTTPRequestHandler):
+    server: RecommendationsApi
+
     def do_POST(self) -> None:
         self.rfile.read(int(self.headers["Content-Length"]))
-        payload = json.dumps({"response_type": "recommendations", "trace_id": "6f1c"}).encode()
-        self.send_response(200)
+        payload = json.dumps(self.server.answer).encode()
+        self.send_response(self.server.status)
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
@@ -68,9 +77,9 @@ class RecommendationsHandler(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def stack() -> Iterator[StackStandIn]:
-    with HTTPServer(("127.0.0.1", 0), RecommendationsHandler) as api:
+    with RecommendationsApi(("127.0.0.1", 0), RecommendationsHandler) as api:
         Thread(target=api.serve_forever, args=(0.01,), daemon=True).start()
-        yield StackStandIn(f"http://127.0.0.1:{api.server_port}")
+        yield StackStandIn(api)
         api.shutdown()
 
 
@@ -131,3 +140,20 @@ def test_it_fails_if_the_audit_does_not_show_that_openrouter_answered(
 
     with pytest.raises(CheckFailed):
         check_fallback_to_openrouter(proof)
+
+
+@pytest.mark.parametrize(("cause", "passes"), [("rate_limit", True), ("timeout", False)])
+def test_the_exhausted_chain_is_compared_without_the_diagnostics(
+    proof: Proof, stack: StackStandIn, cause: str, passes: bool
+) -> None:
+    stack.api.status = 503
+    stack.api.answer = {"detail": {"reason": "llm_unavailable", "trace_id": "6f1c"}}
+    attempt = {"provider": "mock429", "cause": cause, "status": 429, "diagnostics": {"duration_ms": 9}}
+    detail = {"reason": "chain_exhausted", "attempts": [attempt], "without_key": []}
+    stack.trail = [RECEIVED, {"stage": "LLM_UNAVAILABLE", "detail": detail}]
+
+    if passes:
+        check_exhausted_chain(proof)
+    else:
+        with pytest.raises(CheckFailed):
+            check_exhausted_chain(proof)

@@ -112,7 +112,15 @@ def check_rotation(proof: Proof, failed: str, following: str) -> None:
 
 
 def details(trail: list[dict[str, Any]], stage: str) -> list[dict[str, Any]]:
-    return [row["detail"] for row in trail if row["stage"] == stage]
+    return [without_diagnostics(row["detail"]) for row in trail if row["stage"] == stage]
+
+
+def without_diagnostics(detail: dict[str, Any]) -> dict[str, Any]:
+    """El `detail` de un evento, sin la duración, la cuota y lo demás que cambia en cada corrida."""
+    kept = {name: value for name, value in detail.items() if name != "diagnostics"}
+    if "attempts" in kept:
+        kept["attempts"] = [without_diagnostics(attempt) for attempt in kept["attempts"]]
+    return kept
 
 
 def check_exhausted_chain(proof: Proof) -> None:
@@ -145,7 +153,7 @@ def check_time_limit(proof: Proof) -> None:
 def check_last_event(proof: Proof, trace_id: str, stage: str, detail: dict[str, Any]) -> None:
     last = proof.audit_trail(trace_id)[-1]
     proof.check_equal(f"La auditoría cierra la vuelta con `{stage}`", last["stage"], stage)
-    proof.check_equal(f"`{stage}` dice qué pasó", last["detail"], detail)
+    proof.check_equal(f"`{stage}` dice qué pasó", without_diagnostics(last["detail"]), detail)
 
 
 # ---------- Trazabilidad de punta a punta ----------

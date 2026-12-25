@@ -36,10 +36,12 @@ El cliente LLM recorre la `FALLBACK_CHAIN` en orden, sin reintentar con el mismo
 | No se pudo conectar | `connection` | rota |
 | `5xx` | `server_error` | rota |
 | `200` con un objeto `error` (arriba de todo o dentro de la opción, como puede hacer OpenRouter), sin opciones o que no es JSON | `error_in_body` | rota |
+| `400` con `code: json_validate_failed`: el modelo no logró generar el formato pedido | `generation_failed` | rota |
 | `402` (sin saldo) | `no_credit` | rota, y deja una línea `ERROR` |
-| `400`, `401` o cualquier otro `4xx` | `configuration` | **corta** |
+| Cualquier otro `400`, `401` o el resto de los `4xx` | `configuration` | **corta** |
 
 - **Sin saldo.** Es una cuota agotada más, así que la vuelta sigue con el próximo proveedor. Como alguien tiene que cargar saldo, además queda una línea `ERROR` en el log del servidor con el proveedor y el status, también si era el último. Esto cambia lo decidido en [#41](https://github.com/Nicolas725/blue-journey-utn/issues/41), que cortaba la cadena.
+- **Fallo de generación.** El pedido está bien y otro proveedor puede contestarlo. Groq lo informa como un `400`, igual que un pedido mal armado: solo el `code` los distingue.
 - **Error de configuración** (clave inválida, modelo que no existe). No se rota: otro proveedor lo taparía y se repetiría en cada vuelta. El Oyente recibe el mismo `503 llm_unavailable` que con la cadena agotada, porque para él es lo mismo y no lo puede arreglar. La diferencia queda para quien opera: `LLM_UNAVAILABLE` con `reason: "configuration_error"` y una línea `ERROR` en el log del servidor con el proveedor y el status.
 - **Proveedor sin clave.** No participa: se saltea sin llamarlo y no genera `LLM_FALLBACK`. Alcanza con configurar una clave, así que no es un error. Queda en `without_key` si la cadena se agota.
 - **Nombre desconocido en `FALLBACK_CHAIN`, o un Hard Stop que no es un número positivo:** la API no arranca y dice cuál es.
@@ -54,7 +56,7 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 
 - **Fuente de verdad:** la tabla `audit_log`. FastAPI registra sus eventos con la Tool MCP `log_event` y además en el log del servidor, con `trace_id`.
 - **Entrada de `log_event`:** `{trace_id, stage, listener_id, skill, mcp_tool, proposal_id, reviewed_by, detail}`. `id` y `ts` los pone la base. Solo `trace_id` (UUID v4) y `stage` son obligatorios; `stage` es una de las etapas de abajo, salvo `MCP_DISABLED`, y no se aceptan otros campos.
-- **Qué va en `detail`:** lo que no tiene columna propia, como `selected_ids`, `json_patch`, `skill_version`, `human_intent`, `cause`, `reason`, el proveedor LLM con su modelo y sus tokens, y el Hard Stop activado.
+- **Qué va en `detail`:** lo que no tiene columna propia, como `selected_ids`, `json_patch`, `skill_version`, `human_intent`, `cause`, `reason`, el proveedor LLM con su modelo y sus tokens, los `diagnostics` de cada llamada, y el Hard Stop activado.
 - **Exportación:** el script `export_audit_trace.py` vuelca `docs/pruebas/audit_trace.jsonl`, una línea por fila de la tabla entera, en orden cronológico, con los campos que no tienen dato en `null`. `skill_version`, `selected_ids` y `json_patch` salen de `detail`, que conserva el resto. `ts` va en UTC con microsegundos, para que se vea el orden de los eventos de una misma transacción. Corre solo, sin las pruebas, y pasa por el mismo `Output` que ellas:
 
 ```json
@@ -68,9 +70,9 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 | `INTENT_RECEIVED` | FastAPI | `selected_ids`, `current_view`, `human_intent`, `constraints` |
 | `ROUTER_NO_SKILL` | FastAPI | `cause`: `none` \| `ambiguous` |
 | `SKILL_LOADED` | FastAPI | `skill_version` |
-| `LLM_ANSWERED` | FastAPI | `provider`, `model` (el que se le pidió), `input_tokens` y `output_tokens` (`null` si el proveedor no los informa) |
-| `LLM_FALLBACK` | FastAPI | `failed_provider`, `next_provider`, `cause` y `status` (`null` si no hubo respuesta) |
-| `LLM_UNAVAILABLE` | FastAPI | `reason`: `chain_exhausted` \| `configuration_error`; `attempts`: `provider`, `cause` y `status` de cada intento; `without_key`: los que no tenían clave |
+| `LLM_ANSWERED` | FastAPI | `provider`, `model` (el que se le pidió), `input_tokens` y `output_tokens` (`null` si el proveedor no los informa), `diagnostics` |
+| `LLM_FALLBACK` | FastAPI | `failed_provider`, `next_provider`, `cause`, `status` (`null` si no hubo respuesta) y `diagnostics` |
+| `LLM_UNAVAILABLE` | FastAPI | `reason`: `chain_exhausted` \| `configuration_error`; `attempts`: `provider`, `cause`, `status` y `diagnostics` de cada intento; `without_key`: los que no tenían clave |
 | `VALIDATION_FAILED` | FastAPI | `attempt` (1 o 2), `error` |
 | `HARD_STOP` | FastAPI | `limit`: `TURN_TIMEOUT_SECONDS`; `seconds` |
 | `ABSTENTION` | FastAPI | `reason` |
@@ -82,5 +84,27 @@ Los 60 s cuentan desde que el pedido es válido e incluyen todo: lecturas del MC
 | `MCP_DISABLED` | solo el log del servidor | con el MCP apagado, `log_event` no está disponible |
 
 `LLM_ANSWERED` se registra una vez por cada respuesta que entrega un proveedor, con cualquier skill y también en la corrección, antes de validarla. Una vuelta con corrección tiene dos. Un proveedor que falla no genera `LLM_ANSWERED`, sino `LLM_FALLBACK` o `LLM_UNAVAILABLE`.
+
+#### `diagnostics`: qué pasó en cada llamada a un proveedor
+
+Va igual al log del servidor. Salvo `duration_ms`, un campo está solo si el proveedor informó el dato.
+
+| Campo | Qué es |
+|---|---|
+| `duration_ms` | cuánto tardó la llamada |
+| `finish_reason` | cómo terminó la respuesta: `stop`, `length` (llegó al máximo de tokens), `content_filter`, `tool_calls`, `function_call` o `error` |
+| `reasoning_tokens` | los de razonamiento, ya contados en `output_tokens` |
+| `requests_per_day_limit`, `requests_per_day_remaining`, `requests_per_day_reset_seconds` | de los headers `x-ratelimit-*-requests` de Groq, que son **por día** |
+| `tokens_per_minute_limit`, `tokens_per_minute_remaining`, `tokens_per_minute_reset_seconds` | de los headers `x-ratelimit-*-tokens` de Groq, que son **por minuto** |
+| `retry_after_seconds` | del header `retry-after`, si viene en segundos |
+| `error_code`, `error_type` | el `code` y el `type` del error, si son un identificador corto en minúsculas, sin números |
+| `output_limit_reached` | en `generation_failed`: si el mensaje dice que se cortó por llegar al máximo de tokens de salida |
+| `exceeded_limit` | en un `429` o un `413`: `requests_per_minute`, `requests_per_day`, `tokens_per_minute` o `tokens_per_day` |
+| `exceeded_limit_value`, `exceeded_limit_used`, `exceeded_limit_requested` | los números de ese límite, si el mensaje los trae |
+
+- **Qué no se guarda nunca:** el mensaje del proveedor, `failed_generation`, el id de la organización ni una clave. El código busca en ellos los valores de esta tabla y descarta el resto.
+- **Los headers de otros proveedores** no se registran, salvo `retry-after`: con los mismos nombres pueden medir otro período.
+- **Un dato ausente o con otra forma** se omite y no afecta la vuelta.
+- **Groq no informa los tokens que quedan por día.** Qué se puede saber y cómo está en las [notas de desarrollo](../agents/dev-notes.md#llm-real-y-pruebas).
 
 La doble coincidencia del router (`ROUTER_NO_SKILL` con `cause: ambiguous`) va también a `audit_log`. Esto corrige lo que decía el [ADR 0003](../adr/0003-agente-una-llamada-estructurada-router-por-reglas.md), que la mandaba solo al log del servidor.

@@ -77,6 +77,15 @@ Propaga código de salida distinto de cero e informa qué pasos fallaron si cual
 - `openai/gpt-oss-20b` en Groq requiere `options={"reasoning_effort": "low"}` y `output_tokens_parameter="max_completion_tokens"` (`app/agent/providers.py`) porque los tokens de razonamiento comparten el límite de salida (`1.500` tokens por defecto).
 - `openrouter` usa `nvidia/nemotron-3.5-super-vl:free` con `options={"reasoning": {"enabled": False}}`. Los modelos `:free` comparten el cupo de su proveedor de fondo: el 24/12/2026, `google/gemma-4-31b-it:free` y `particle-ai/particle-1:free` contestaron `429` («temporarily rate-limited upstream») con la cuenta sin usar. Antes de cambiar de modelo, mirá en `https://openrouter.ai/api/v1/models` que declare `structured_outputs`, que `reasoning.mandatory` sea `false` y que no tenga `expiration_date`.
 - La cuota gratuita observada en Groq es de ~`8.000` TPM. `tests/test_recommend_albums.py` acota el pedido más pesado a `characters < 6500 * 3` (estimando ~`6.500` tokens de entrada para dejar margen a los `1.500` de salida). Las pruebas separan cada vuelta real un minuto mediante `wait_for_llm_quota()` (`scripts/proof_kit/proof.py`, configurable con `PROOF_LLM_PAUSE_SECONDS`, `60` por defecto).
+- **Cuánta cuota de Groq queda.** Los límites son de la organización, no de la clave ni de la base: también gastan los demás integrantes y los otros worktrees.
+  - **Pedidos por día y tokens por minuto:** los headers de cada respuesta. Quedan en `diagnostics` de `LLM_ANSWERED`, `LLM_FALLBACK` y `LLM_UNAVAILABLE` ([contratos §10](../contratos/errores-y-auditoria.md#etapas-stage)), en `audit_log` y en el log del servidor (`docker compose logs api`).
+  - **Tokens por día:** Groq no dice cuántos quedan. El límite de la cuenta se ve en `https://console.groq.com/settings/limits`. Lo gastado se estima sumando los `LLM_ANSWERED` de las últimas 24 h, que solo cuenta lo registrado en esa base, así que es un mínimo:
+
+    ```bash
+    docker compose exec db psql -U bj_admin -d blue_journey -c "SELECT count(*) AS respuestas, sum((detail->>'input_tokens')::int + (detail->>'output_tokens')::int) AS tokens FROM audit_log WHERE stage = 'LLM_ANSWERED' AND detail->>'provider' = 'groq' AND ts > now() - interval '24 hours'"
+    ```
+
+  - **Cuando se pasa un límite**, `exceeded_limit` dice cuál fue y, si Groq los informa, cuánto se usó y cuánto pedía la llamada. Es el único momento en que se conoce el uso diario real de tokens.
 - Ensayo sin gastar cuota: `FALLBACK_CHAIN=ollama`, `OLLAMA_BASE_URL=http://host.docker.internal:<puerto>/v1` (Ollama no exige clave y `docker-compose.yml` declara `extra_hosts: host.docker.internal:host-gateway` para Linux), `PROOF_LLM_PAUSE_SECONDS=0` y un stub compatible con OpenAI en la máquina host.
 - Si el modelo responde con una **Abstención** (`llm_abstained`) en una prueba con LLM real, la prueba queda `FALLIDA` y se vuelve a correr: el control no se afloja (ver también [`README.md`](../../README.md)).
 - La Prueba 4 corre última (`scripts/run_all_proofs.py`): exporta la auditoría de toda la corrida y busca claves en los 4 reportes.

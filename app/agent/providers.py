@@ -19,6 +19,8 @@ class Provider:
     # Variable con la clave. `None`: no necesita.
     key_variable: str | None = None
     output_tokens_parameter: str = "max_tokens"
+    # `True`: sus headers `x-ratelimit-*` cuentan los pedidos por día y los tokens por minuto.
+    groq_limits: bool = False
     # Los tokens de razonamiento salen del mismo límite que la respuesta: con más esfuerzo, el JSON se corta.
     options: dict[str, Any] | None = None
 
@@ -46,6 +48,7 @@ PROVIDERS = {
             default_model="openai/gpt-oss-20b",
             key_variable="GROQ_API_KEY",
             output_tokens_parameter="max_completion_tokens",
+            groq_limits=True,
             options={"reasoning_effort": "low"},
         ),
         Provider(

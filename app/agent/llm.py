@@ -3,8 +3,9 @@
 import asyncio
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
@@ -12,12 +13,22 @@ from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 from openai.types.shared_params import ResponseFormatJSONSchema
 
 from app.agent.hard_stops import HardStops, hard_stops
+from app.agent.llm_diagnostics import Diagnostics, did_not_generate, failure_from, generation_from, quota_from
 from app.agent.providers import Provider, configured_chain
 from app.contracts.agent_output import AgentOutput
 
 logger = logging.getLogger(__name__)
 
-Cause = Literal["rate_limit", "timeout", "connection", "server_error", "error_in_body", "no_credit", "configuration"]
+Cause = Literal[
+    "rate_limit",
+    "timeout",
+    "connection",
+    "server_error",
+    "error_in_body",
+    "no_credit",
+    "generation_failed",
+    "configuration",
+]
 # `Turn.record`, con la skill ya puesta.
 Record = Callable[..., Awaitable[None]]
 
@@ -29,10 +40,11 @@ class LlmUnavailable(Exception):
 class ProviderFailed(Exception):
     """Nunca lleva el mensaje del proveedor: puede traer datos de la cuenta."""
 
-    def __init__(self, cause: Cause, status: int | None = None) -> None:
+    def __init__(self, cause: Cause, status: int | None = None, diagnostics: Diagnostics | None = None) -> None:
         super().__init__(cause)
         self.cause = cause
         self.status = status
+        self.diagnostics = diagnostics or {}
 
 
 @dataclass(frozen=True)
@@ -41,6 +53,7 @@ class Answer:
     # `None`: el proveedor no los informó.
     input_tokens: int | None
     output_tokens: int | None
+    diagnostics: Diagnostics = field(default_factory=dict)
 
 
 async def ask_llm(
@@ -60,10 +73,19 @@ async def ask_llm(
     ]
     attempts: list[dict[str, Any]] = []
     for provider, following in zip(ready, [*ready[1:], None], strict=False):
+        started = time.monotonic()
         try:
             answer = await call_provider(provider, messages, temperature, output_model, hard_stops())
         except ProviderFailed as failure:
-            attempts.append({"provider": provider.name, "cause": failure.cause, "status": failure.status})
+            diagnostics = {"duration_ms": milliseconds_since(started), **failure.diagnostics}
+            attempts.append(
+                {
+                    "provider": provider.name,
+                    "cause": failure.cause,
+                    "status": failure.status,
+                    "diagnostics": diagnostics,
+                }
+            )
             if failure.cause == "configuration":
                 # Con otro proveedor el error quedaría tapado, y se repetiría en cada vuelta.
                 logger.error("Revisá la configuración de %s: contestó HTTP %s", provider.name, failure.status)
@@ -77,6 +99,7 @@ async def ask_llm(
                     "next_provider": following.name,
                     "cause": failure.cause,
                     "status": failure.status,
+                    "diagnostics": diagnostics,
                 }
                 await record("LLM_FALLBACK", detail=detail)
         else:
@@ -85,6 +108,7 @@ async def ask_llm(
                 "model": provider.model,
                 "input_tokens": answer.input_tokens,
                 "output_tokens": answer.output_tokens,
+                "diagnostics": {"duration_ms": milliseconds_since(started), **answer.diagnostics},
             }
             await record("LLM_ANSWERED", detail=detail)
             return answer.content
@@ -119,25 +143,37 @@ async def call_provider(
                 provider.output_tokens_parameter: limits.max_output_tokens,
                 **(provider.options or {}),
             }
-            completion = await client.chat.completions.create(
+            response = await client.chat.completions.with_raw_response.create(
                 model=provider.model,
                 messages=messages,
                 temperature=temperature,
                 response_format=response_format(output_model),
                 extra_body=extra_body,
             )
+        quota = quota_from(response.headers, groq_limits=provider.groq_limits)
+        completion = response.parse()
     except TimeoutError:
         raise ProviderFailed("timeout") from None
     except APIConnectionError:
         raise ProviderFailed("connection") from None
     except APIStatusError as error:
-        raise ProviderFailed(cause_of(error.status_code), error.status_code) from None
+        status = error.status_code
+        quota = quota_from(error.response.headers, groq_limits=provider.groq_limits)
+        raise ProviderFailed(
+            cause_of(status, error.body), status, {**quota, **failure_from(status, error.body)}
+        ) from None
     except json.JSONDecodeError:
         raise ProviderFailed("error_in_body", 200) from None
-    return answer_of(completion, provider)
+    return answer_of(completion, provider, quota)
 
 
-def cause_of(status: int) -> Cause:
+def milliseconds_since(started: float) -> int:
+    return round((time.monotonic() - started) * 1000)
+
+
+def cause_of(status: int, body: object) -> Cause:
+    if did_not_generate(status, body):
+        return "generation_failed"
     if status in (413, 429):  # Groq contesta 413 si un solo pedido pasa los tokens por minuto de la cuenta.
         return "rate_limit"
     if status == 408:
@@ -147,11 +183,11 @@ def cause_of(status: int) -> Cause:
     return "server_error" if status >= 500 else "configuration"
 
 
-def answer_of(completion: ChatCompletion, provider: Provider) -> Answer:
+def answer_of(completion: ChatCompletion, provider: Provider, quota: Diagnostics) -> Answer:
     """La respuesta y sus tokens. OpenRouter puede contestar `200` con un `error`, arriba de todo o en la opción."""
     choices = getattr(completion, "choices", None)
     if not choices or getattr(completion, "error", None) or getattr(choices[0], "error", None):
-        raise ProviderFailed("error_in_body", 200)
+        raise ProviderFailed("error_in_body", 200, quota)
     usage = completion.usage
     if usage:
         logger.info(
@@ -165,6 +201,7 @@ def answer_of(completion: ChatCompletion, provider: Provider) -> Answer:
         content=choices[0].message.content or "",
         input_tokens=usage.prompt_tokens if usage else None,
         output_tokens=usage.completion_tokens if usage else None,
+        diagnostics={**generation_from(choices[0].finish_reason, usage), **quota},
     )
 
 
