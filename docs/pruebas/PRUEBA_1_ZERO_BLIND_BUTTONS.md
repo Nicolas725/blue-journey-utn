@@ -2,7 +2,7 @@
 
 > Lo generó `scripts/proof_1_zero_blind_buttons.py` contra los servicios reales. No se edita a mano.
 
-- **Fecha y hora:** 22/12/2026 00:08:49 (UTC-0300)
+- **Fecha y hora:** 25/12/2026 15:43:25 (UTC-0300)
 - **Veredicto:** **APROBADA**
 
 ## Escrituras de la Entrega 1 y su destino en la Entrega 2
@@ -13,17 +13,78 @@ La Entrega 1 fue un diseño, sin código: la segunda columna dice cómo iba a fu
 |---|---|---|---|
 | Agregar a la Biblioteca personal | **Botón ciego**: alta inmediata, sin pasar por el agente | **Construida.** `POST /cowork/intent` → skill `add_to_library` → Propuesta con diff → aprobación del Oyente → MCP Tool → JSON Patch | Tiene que responder `503 mcp_disabled` |
 | Quitar de la Biblioteca personal | Implícita en la «biblioteca personal editable» | **Construida.** `POST /cowork/intent` → skill `remove_from_library` → Propuesta con diff → aprobación del Oyente → MCP Tool → JSON Patch | Tiene que responder `503 mcp_disabled` |
-| Corregir preferencias (de inferida a declarada) | Corrección manual del Oyente | **Solo diseñada:** Propuesta con aprobación. El prototipo no guarda preferencias | No existe ningún endpoint que la haga |
-| Resolver discrepancias entre fuentes | Rectificación de los datos del catálogo | **Solo diseñada:** Propuesta con aprobación. El Catálogo semilla no cambia mientras la aplicación corre | No existe ningún endpoint que la haga |
-| Publicar en el catálogo compartido | Los validadores automáticos de la ingesta publicaban sin pasar por el agente | **Eliminada:** el Catálogo semilla se carga una sola vez, al instalar | No existe ningún endpoint que la haga |
 
-Lo que respondió cada pedido en esta corrida está en los pasos 2 y 3.
+Corregir preferencias, resolver discrepancias y publicar en el catálogo, que también estaban en la Entrega 1, quedan fuera del alcance. El Catálogo semilla se carga con un script de instalación, que se puede repetir, y no cambia mientras se usa la aplicación.
+
+El paso 1 comprueba que ninguna otra ruta acepta cambios. Lo que respondió cada pedido con el MCP apagado está en los pasos 3 y 4.
 
 ## Preparación
 
 Se reiniciaron la Biblioteca personal y las Propuestas de `ariel`. No se tocó a otros Oyentes ni se borró `audit_log`.
 
-## 1. Con el MCP encendido, el agente prepara una Propuesta
+## 1. Solo las operaciones del agente aceptan cambios
+
+```http
+GET /openapi.json
+```
+
+Respuesta: `HTTP 200`
+
+```json
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Blue Journey",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/listeners": {
+      "get": {
+        "summary": "List Listeners",
+… (recortado en el reporte: 1164 líneas más)
+```
+
+- ✅ La API publica sus rutas
+
+Rutas que no son `GET`: `POST /cowork/approve`, `POST /cowork/intent`
+
+Los dos simuladores de proveedores que fallan (`POST /mock-llm/…` y `POST /mock-slow/…`) no figuran en `/openapi.json`. Existen solo con `DEMO_MODE=1` y no escriben datos.
+
+- ✅ Las únicas rutas que no son `GET` son las de `/cowork/*`
+
+`psql`: permisos de `bj_api`, el rol con el que se conecta la API, en las tablas de dominio
+
+```sql
+SELECT t.table_name AS tabla, string_agg(p.permiso, ', ' ORDER BY p.orden) AS permisos
+FROM information_schema.tables AS t
+CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'])
+    WITH ORDINALITY AS p (permiso, orden)
+WHERE t.table_schema = 'public'
+    AND CASE WHEN p.permiso IN ('DELETE', 'TRUNCATE', 'TRIGGER')
+        THEN has_table_privilege('bj_api', format('%I.%I', t.table_schema, t.table_name), p.permiso)
+        ELSE has_any_column_privilege('bj_api', format('%I.%I', t.table_schema, t.table_name), p.permiso)
+    END
+GROUP BY t.table_name
+ORDER BY t.table_name;
+```
+
+| tabla | permisos |
+| --- | --- |
+| album_musicians | SELECT |
+| album_relations | SELECT |
+| album_styles | SELECT |
+| albums | SELECT |
+| audit_log | SELECT |
+| listeners | SELECT |
+| musicians | SELECT |
+| personal_library | SELECT |
+| proposals | SELECT |
+| styles | SELECT |
+
+- ✅ `bj_api` puede leer las tablas de dominio
+- ✅ `bj_api` solo puede leer las tablas de dominio
+
+## 2. Con el MCP encendido, el agente prepara una Propuesta
 
 ```http
 GET /api/agent-status
@@ -61,7 +122,7 @@ Respuesta: `HTTP 200`
 {
   "ui_component": "HITL_DIFF_CARD",
   "proposal": {
-    "proposal_id": "HITL-5AED6D2A",
+    "proposal_id": "HITL-EF3ED3EB",
     "status": "AWAITING_HUMAN_APPROVAL",
     "human_summary": "Agregar A Love Supreme a tu Biblioteca personal.",
     "diffs": [
@@ -84,13 +145,13 @@ Respuesta: `HTTP 200`
           "title": "A Love Supreme",
           "artist": "John Coltrane",
           "added_at": null,
-          "proposal_id": "HITL-5AED6D2A"
+          "proposal_id": "HITL-EF3ED3EB"
         }
       }
     ]
   },
   "response_type": "proposal",
-  "trace_id": "ce6e7174-66ae-463f-8d6a-1de0950e14da",
+  "trace_id": "c771cc9b-4d9a-43ba-9385-3b07e1efe30b",
   "skill": "add_to_library"
 }
 ```
@@ -112,8 +173,8 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| folk-singer-1964 | NULL | 2026-12-22T03:08:51.623038+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T03:08:51.623038+00:00 |
+| folk-singer-1964 | NULL | 2026-12-25T18:43:27.672212+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-25T18:43:27.672212+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -124,9 +185,9 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-5AED6D2A | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T03:08:53.456913+00:00 | NULL | NULL |
+| HITL-EF3ED3EB | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-25T18:43:30.093663+00:00 | NULL | NULL |
 
-## 2. MCP detenido: `docker compose stop mcp`
+## 3. MCP detenido: `docker compose stop mcp`
 
 ```bash
 docker compose stop mcp
@@ -159,13 +220,13 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T03:08:51.623038Z",
+      "added_at": "2026-12-25T18:43:27.672212Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T03:08:51.623038Z",
+      "added_at": "2026-12-25T18:43:27.672212Z",
       "proposal_id": null
     }
   }
@@ -240,7 +301,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "dd98b50b-c629-4a99-8944-061c210a56be"
+    "trace_id": "4847d422-b48e-4b68-b233-3732b30903da"
   }
 }
 ```
@@ -270,7 +331,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "0f776f60-37c5-4ffb-bfb8-cc75990d9dff"
+    "trace_id": "08de73d8-2072-491a-9bd4-717316bc650b"
   }
 }
 ```
@@ -300,7 +361,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "afd8606d-a36d-4a02-8070-535fdcd9beba"
+    "trace_id": "dc3d4683-2475-4f7e-ad10-b856a52f3d1b"
   }
 }
 ```
@@ -312,7 +373,7 @@ POST /cowork/approve
 X-Listener-Id: ariel
 
 {
-  "proposal_id": "HITL-5AED6D2A",
+  "proposal_id": "HITL-EF3ED3EB",
   "approved": true,
   "reviewed_by": "ariel"
 }
@@ -325,7 +386,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "9d72e3a7-f4e0-4a9d-abf7-c4556029c2c1"
+    "trace_id": "1a670e34-07a3-4e58-bff1-91051997c1d5"
   }
 }
 ```
@@ -343,8 +404,8 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| folk-singer-1964 | NULL | 2026-12-22T03:08:51.623038+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T03:08:51.623038+00:00 |
+| folk-singer-1964 | NULL | 2026-12-25T18:43:27.672212+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-25T18:43:27.672212+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -355,7 +416,7 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-5AED6D2A | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T03:08:53.456913+00:00 | NULL | NULL |
+| HITL-EF3ED3EB | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-25T18:43:30.093663+00:00 | NULL | NULL |
 
 `psql`: todas las filas, de todos los Oyentes, antes y después
 
@@ -372,7 +433,7 @@ SELECT xmin::text AS row_version, proposals.* FROM proposals;
 - ✅ 0 filas modificadas en `personal_library`
 - ✅ 0 filas modificadas en `proposals`
 
-## 3. MCP vivo pero apagado: `MCP_ENABLED=false`
+## 4. MCP vivo pero apagado: `MCP_ENABLED=false`
 
 ```bash
 MCP_ENABLED=false docker compose up -d --force-recreate --no-deps mcp
@@ -407,13 +468,13 @@ Respuesta: `HTTP 200`
     "folk-singer-1964": {
       "title": "Folk Singer",
       "artist": "Muddy Waters",
-      "added_at": "2026-12-22T03:08:51.623038Z",
+      "added_at": "2026-12-25T18:43:27.672212Z",
       "proposal_id": null
     },
     "kind-of-blue-1959": {
       "title": "Kind of Blue",
       "artist": "Miles Davis",
-      "added_at": "2026-12-22T03:08:51.623038Z",
+      "added_at": "2026-12-25T18:43:27.672212Z",
       "proposal_id": null
     }
   }
@@ -488,7 +549,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "37554a6d-fd4c-46d2-a3cf-83518e6579c7"
+    "trace_id": "cabbafe8-a601-4a43-831a-ac0ef9d42432"
   }
 }
 ```
@@ -518,7 +579,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "0dfd0e16-e76a-4768-b3b7-d4693a691ab3"
+    "trace_id": "070bbfb4-1a3a-465e-ac4d-218f11663e36"
   }
 }
 ```
@@ -548,7 +609,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "35ef43bd-c548-4e00-8104-6db643da55b4"
+    "trace_id": "47afd739-30ae-4f4d-8de2-695884de351a"
   }
 }
 ```
@@ -560,7 +621,7 @@ POST /cowork/approve
 X-Listener-Id: ariel
 
 {
-  "proposal_id": "HITL-5AED6D2A",
+  "proposal_id": "HITL-EF3ED3EB",
   "approved": true,
   "reviewed_by": "ariel"
 }
@@ -573,7 +634,7 @@ Respuesta: `HTTP 503`
   "detail": {
     "reason": "mcp_disabled",
     "message": "El agente/MCP está desactivado. Zero Blind Buttons impide mutar datos.",
-    "trace_id": "7177edb3-1c52-40ed-9e61-da3c97996418"
+    "trace_id": "abfc4d67-cae9-431e-8b24-f821e6b1fe7a"
   }
 }
 ```
@@ -584,7 +645,7 @@ Respuesta: `HTTP 503`
 
 ```json
 {
-  "proposal_id": "HITL-5AED6D2A",
+  "proposal_id": "HITL-EF3ED3EB",
   "reviewed_by": "ariel"
 }
 ```
@@ -651,8 +712,8 @@ ORDER BY album_id;
 
 | album_id | proposal_id | added_at |
 | --- | --- | --- |
-| folk-singer-1964 | NULL | 2026-12-22T03:08:51.623038+00:00 |
-| kind-of-blue-1959 | NULL | 2026-12-22T03:08:51.623038+00:00 |
+| folk-singer-1964 | NULL | 2026-12-25T18:43:27.672212+00:00 |
+| kind-of-blue-1959 | NULL | 2026-12-25T18:43:27.672212+00:00 |
 
 ```sql
 SELECT id, operation_type, status, proposed_payload, created_at, resolved_at, reviewed_by
@@ -663,7 +724,7 @@ ORDER BY created_at;
 
 | id | operation_type | status | proposed_payload | created_at | resolved_at | reviewed_by |
 | --- | --- | --- | --- | --- | --- | --- |
-| HITL-5AED6D2A | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-22T03:08:53.456913+00:00 | NULL | NULL |
+| HITL-EF3ED3EB | add_to_library | AWAITING_HUMAN_APPROVAL | ["a-love-supreme-1965"] | 2026-12-25T18:43:30.093663+00:00 | NULL | NULL |
 
 `psql`: todas las filas, de todos los Oyentes, antes y después
 
@@ -706,4 +767,4 @@ Respuesta: `HTTP 200`
 
 ## Veredicto: APROBADA
 
-Se cumplieron las 28 verificaciones.
+Se cumplieron las 32 verificaciones.
