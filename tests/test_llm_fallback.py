@@ -24,6 +24,7 @@ from app.api import turn
 from app.api.main import app
 from database_rows import domain_data
 from llm_stub import LlmStub, running_llm_stub
+from proof_4_traceability_fallback import without_diagnostics
 
 pytestmark = pytest.mark.usefixtures("mcp_url")
 
@@ -78,13 +79,6 @@ def audit_after_skill(admin: psycopg.Connection, *, with_llm_answers: bool = Fal
     """Sin los `diagnostics`, que traen la duración: tienen sus propios tests."""
     rows = database_rows.audit_after_skill(admin, "stage, detail", with_llm_answers=with_llm_answers)
     return [(stage, without_diagnostics(detail)) for stage, detail in rows]
-
-
-def without_diagnostics(detail: dict[str, Any]) -> dict[str, Any]:
-    kept = {name: value for name, value in detail.items() if name != "diagnostics"}
-    if "attempts" in kept:
-        kept["attempts"] = [without_diagnostics(attempt) for attempt in kept["attempts"]]
-    return kept
 
 
 full_audit_after_skill = partial(audit_after_skill, with_llm_answers=True)
@@ -289,14 +283,20 @@ def test_the_number_of_calls_comes_from_the_environment(
 
 @pytest.mark.parametrize(
     ("variable", "value"),
-    [("FALLBACK_CHAIN", "grok,ollama"), ("TURN_TIMEOUT_SECONDS", "sesenta"), ("MAX_CANDIDATES", "0")],
+    [
+        ("FALLBACK_CHAIN", "grok,ollama"),
+        ("TURN_TIMEOUT_SECONDS", "sesenta"),
+        ("MAX_CANDIDATES", "0"),
+        ("NAME_CONTROL_ENABLED", "quizás"),
+    ],
 )
 def test_an_invalid_setting_stops_the_api_at_startup(
     monkeypatch: pytest.MonkeyPatch, variable: str, value: str
 ) -> None:
     monkeypatch.setenv(variable, value)
 
-    with pytest.raises(ValueError, match=variable if variable == "FALLBACK_CHAIN" else variable.lower()):
+    # El error dice cuál es: un Hard Stop, con el nombre del campo, en minúsculas.
+    with pytest.raises(ValueError, match=f"(?i){variable}"):
         with TestClient(app):
             pass
 
@@ -514,6 +514,68 @@ def test_a_failed_generation_says_if_it_ran_out_of_output_tokens(
     }
 
 
+@pytest.mark.parametrize(
+    "usage",
+    [
+        "org_secreta",
+        {
+            "prompt_tokens": "org_secreta",
+            "completion_tokens": "gsk_secreta",
+            "completion_tokens_details": {"reasoning_tokens": "org_secreta"},
+        },
+    ],
+)
+def test_text_in_the_place_of_the_tokens_or_the_finish_reason_is_left_out(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, caplog: pytest.LogCaptureFixture, usage: Any
+) -> None:
+    choice = {"index": 0, "finish_reason": "gsk_secreta", "message": {"role": "assistant", "content": json.dumps(PICK)}}
+    llm.responds(200, {"choices": [choice], "usage": usage})
+
+    assert ask(api).status_code == 200
+
+    assert full_audit_after_skill(admin) == [answered("groq", "openai/gpt-oss-20b", None, None), DELIVERED]
+    assert diagnostics(admin) == [{}]
+    assert "secreta" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        # Uno que nadie previó: sin él no se sabe por qué Groq rechazó el pedido.
+        ("reasoning_effort_not_supported", True),
+        # El patrón mira la forma, no el significado.
+        ("una_frase_del_proveedor", True),
+        ("x", False),
+        ("a_b", False),
+        ("palabra" * 3, False),
+        ("una_frase_de_mas_de_cinco", False),
+        ("Invalid_request", False),
+        ("invalid request", False),
+        ("invalid-request", False),
+        ("model_v2", False),
+        ("error_\n", False),
+        ("org_secreta", False),
+        ("user_secreta", False),
+        ("project_secreta", False),
+        ("key_secreta", False),
+        ("gsk_secreta", False),
+        ("sk_secreta", False),
+        ("hf_secreta", False),
+    ],
+)
+def test_the_code_and_the_type_of_an_error_are_copied_only_with_the_shape_of_an_identifier(
+    api: TestClient, admin: psycopg.Connection, llm: LlmStub, text: str, kept: bool
+) -> None:
+    llm.responds(400, {"error": {"message": "Bad request", "code": text, "type": text}})
+
+    assert ask(api).status_code == 503
+
+    [(attempt,)] = admin.execute("SELECT detail #> '{attempts,0}' FROM audit_log WHERE stage = 'LLM_UNAVAILABLE'")
+    del attempt["diagnostics"]["duration_ms"]
+    assert attempt["cause"] == "configuration"
+    assert attempt["diagnostics"] == ({"error_code": text, "error_type": text} if kept else {})
+
+
 @pytest.mark.parametrize("value", ["", "muchos", "-1", "1e9", "NaN", "9" * 40, "٣", "2m59.56s y algo", "Wed, 21 Oct"])
 def test_a_strange_header_is_left_out(api: TestClient, admin: psycopg.Connection, llm: LlmStub, value: str) -> None:
     strange = {name: value.encode().decode("latin-1") for name in [*GROQ_HEADERS, "retry-after"]}
@@ -683,29 +745,76 @@ def test_a_configuration_error_is_recorded_and_does_not_rotate(
     assert domain_data(admin) == before
 
 
+SECRETS = [
+    "stub-key",
+    "openrouter-key",
+    "huggingface-key",
+    "org_secreta",
+    "gsk_secreta",
+    "Frase del proveedor",
+    "lo que escribió",
+]
+
+
+def echoing(**fields: Any) -> dict[str, Any]:
+    """Un error que repite todo lo que no puede salir."""
+    message = f"{' '.join(SECRETS)} on tokens per day (TPD): Limit 5"
+    return {"error": {"message": message, "failed_generation": "lo que escribió", **fields}}
+
+
+# Entre las tres vueltas están todas las formas de fallar en las que un proveedor llega a contestar.
+@pytest.mark.parametrize(
+    ("failures", "status"),
+    [
+        pytest.param(
+            [
+                (429, echoing(type="org_secreta", code="gsk_secreta")),
+                (400, echoing(type="openrouter-key", code="json_validate_failed")),
+                (401, echoing(type="org_secreta", code="Frase del proveedor")),
+            ],
+            503,
+            id="ends in a configuration error",
+        ),
+        pytest.param(
+            [(413, echoing()), (402, echoing(code=402)), (500, echoing(code="gsk_secreta"))],
+            200,
+            id="without quota, credit or service",
+        ),
+        pytest.param(
+            [
+                (200, echoing(code=502)),
+                (200, {"choices": [{"finish_reason": "org_secreta", "message": {"content": "{"}, **echoing()}]}),
+                (200, f"<html>{' '.join(SECRETS)}</html>"),
+            ],
+            200,
+            id="a 200 that is not an answer",
+        ),
+    ],
+)
 def test_keys_and_provider_messages_never_leave_the_server(
-    api: TestClient, admin: psycopg.Connection, providers: dict[str, LlmStub], caplog: pytest.LogCaptureFixture
+    api: TestClient,
+    admin: psycopg.Connection,
+    providers: dict[str, LlmStub],
+    caplog: pytest.LogCaptureFixture,
+    failures: list[tuple[int, Any]],
+    status: int,
 ) -> None:
-    # Desde DEBUG: tampoco si alguien sube el nivel de los logs.
+    # Desde DEBUG y con los loggers de todas las librerías, salvo `httpcore`: a ese nivel, que la API no enciende,
+    # escribe los headers de cada respuesta tal como llegan.
     caplog.set_level(logging.DEBUG)
-    secrets = ["stub-key", "openrouter-key", "org_secreta", "gsk_secreta", "Frase del proveedor", "lo que escribió"]
-
-    def echoing(key: str, **fields: Any) -> dict[str, Any]:
-        message = f"Frase del proveedor: {key} de org_secreta (TPD): Limit 5"
-        return {"error": {"message": message, "failed_generation": "lo que escribió", **fields}}
-
     strange = dict.fromkeys([*GROQ_HEADERS, "retry-after"], "org_secreta")
-    providers["groq"].responds(429, echoing("stub-key", type="org_secreta", code="gsk_secreta"), headers=strange)
-    providers["openrouter"].responds(400, echoing("openrouter-key", type="stub-key", code="json_validate_failed"))
-    providers["huggingface"].responds(401, echoing("huggingface-key", type="org_secreta", code="Frase del proveedor"))
+    for name, (failed_with, body) in zip(["groq", "openrouter", "huggingface"], failures, strict=True):
+        providers[name].responds(failed_with, body, headers=strange)
+    providers["ollama"].answers(PICK)
 
     response = ask(api)
 
+    assert response.status_code == status
     assert len(providers["huggingface"].requests) == 1
     audited = str(admin.execute("SELECT * FROM audit_log").fetchall())
-    logged = "\n".join(record.getMessage() for record in caplog.records if record.name.startswith("app"))
+    logged = "\n".join(record.getMessage() for record in caplog.records if not record.name.startswith("httpcore"))
     for place in [response.text, audited, logged]:
-        assert not [secret for secret in secrets if secret in place]
+        assert not [secret for secret in SECRETS if secret in place]
 
 
 # ---------- El límite de la vuelta ----------
@@ -738,10 +847,12 @@ def test_a_turn_that_runs_out_of_time_is_a_clear_error_and_nothing_arrives_later
 def test_the_time_of_the_turn_is_shared_by_every_rotation(
     api: TestClient, admin: psycopg.Connection, providers: dict[str, LlmStub], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "0.7")
-    monkeypatch.setenv("TURN_TIMEOUT_SECONDS", "1.8")
+    # Tres rotaciones llevan al menos 6 s, así que la vuelta termina antes de llegar al cuarto proveedor. Sobran 3,5 s
+    # para que la primera quede registrada, también con la máquina cargada.
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "2")
+    monkeypatch.setenv("TURN_TIMEOUT_SECONDS", "5.5")
     for stub in providers.values():
-        stub.answers(PICK, after_seconds=3)
+        stub.answers(PICK, after_seconds=10)
 
     response = ask(api)
 
@@ -755,10 +866,11 @@ def test_the_time_of_the_turn_is_shared_by_every_rotation(
 def test_the_time_of_the_turn_is_shared_by_the_correction(
     api: TestClient, admin: psycopg.Connection, llm: LlmStub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("TURN_TIMEOUT_SECONDS", "2")
-    # Ninguna pasa sola el límite; las dos juntas sí. La primera es corta, para que entre lo que se audita después.
-    llm.answers(INVENTED, after_seconds=0.5)
-    llm.answers(PICK, after_seconds=1.8)
+    monkeypatch.setenv("TURN_TIMEOUT_SECONDS", "6")
+    # Ninguna pasa sola el límite; las dos juntas sí. A la primera le sobran 4 s, para que lo que se audita después
+    # entre también con la máquina cargada.
+    llm.answers(INVENTED, after_seconds=2)
+    llm.answers(PICK, after_seconds=4.5)
 
     assert ask(api).json()["detail"]["reason"] == "time_limit"
     assert [stage for stage, _ in audit_after_skill(admin)] == ["VALIDATION_FAILED", "HARD_STOP"]
