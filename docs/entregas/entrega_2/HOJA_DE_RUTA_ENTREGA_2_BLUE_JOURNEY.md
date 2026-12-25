@@ -169,11 +169,11 @@ El detalle fino sale de las definiciones de la sección 5 (especialmente [`docs/
 - [x] **`prueba_2`:** dos pedidos (Recomendación y alta) → evidencia del payload con `selected_ids` y de la skill distinta cargada en cada vuelta. Genera `PRUEBA_2_SELECCION_Y_SKILL.md`.
 - [x] **`prueba_3`:** caso **aprobado** (pausa `AWAITING_HUMAN_APPROVAL`, BD intacta en el medio, diff exacto, `COMMITTED` + JSON Patch) y caso **cancelado** (`CANCELLED_BY_HUMAN`, BD intacta). Genera `PRUEBA_3_FRENO_HITL_DIFF.md`.
 - [x] **`prueba_4`:** fragmento real de `audit_trace.jsonl` de punta a punta + failover de `FALLBACK_CHAIN` ante error simulado + verificación anti-leak. Genera `PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md`.
-- [ ] Regenerar la evidencia de las 4 pruebas en una sola corrida sobre el código final ([#62](https://github.com/Nicolas725/blue-journey-utn/issues/62)).
-- [ ] 4 capturas de la webapp real para el informe, en `docs/entregas/entrega_2/img/` ([#62](https://github.com/Nicolas725/blue-journey-utn/issues/62)).
+- [x] Regenerar la evidencia de las 4 pruebas en una sola corrida sobre el código final ([#62](https://github.com/Nicolas725/blue-journey-utn/issues/62)).
+- [x] 4 capturas de la webapp real para el informe, en `docs/entregas/entrega_2/img/` ([#62](https://github.com/Nicolas725/blue-journey-utn/issues/62)).
 
 ### Informe y entrega
-- [ ] Redactar el **Informe Técnico (15–20 carillas, sin anexos)** según la estructura de la [spec](https://github.com/Nicolas725/blue-journey-utn/issues/58): un solo archivo, `docs/entregas/entrega_2/INFORME_ENTREGA_2.md`, con un solo redactor y un revisor distinto ([#63](https://github.com/Nicolas725/blue-journey-utn/issues/63)).
+- [x] Redactar el **Informe Técnico (15–20 carillas, sin anexos)** según la estructura de la [spec](https://github.com/Nicolas725/blue-journey-utn/issues/58): un solo archivo, `docs/entregas/entrega_2/INFORME_ENTREGA_2.md`, con un solo redactor y un revisor distinto ([#63](https://github.com/Nicolas725/blue-journey-utn/issues/63)). Lo redactó un agente y lo revisó otro.
 - [ ] Pasar el informe a un Google Doc, sumar las capturas y los diagramas, y exportarlo a PDF.
 - [ ] Auditoría final del Filtro Gandalf: ningún Botón ciego, ninguna escritura sin aprobación, ningún prompt monolítico, ninguna clave expuesta.
 - [ ] Entrega: **PDF del informe** + **enlace al repositorio**, con el tag `entrega-2` sobre `dev`. **Cada integrante sube la entrega en el campus.**

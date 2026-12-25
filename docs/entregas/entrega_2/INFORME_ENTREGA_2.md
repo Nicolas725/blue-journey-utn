@@ -50,7 +50,9 @@ Los cuatro reportes terminaron en `APROBADA`. Los puntos son los que asigna la c
 
 ## 3. De la Entrega 1 a la Entrega 2
 
-La Entrega 1 fue un diseño, sin código. La Entrega 2 construye una parte de ese diseño y cambia otra. El cambio central es quién puede escribir.
+La Entrega 1 fue un diseño, sin código. La Entrega 2 construye una parte de ese diseño y cambia otra. El cambio central, quién puede escribir, está en la tabla.
+
+**El catálogo también se achicó.** La Entrega 1 apuntaba a 1.000 discos. Con 20 alcanza para recorrer las 4 pruebas, sin depender de servicios musicales externos mientras se usa la aplicación.
 
 | Escritura | En la Entrega 1 | En la Entrega 2 | Con el agente apagado |
 | --- | --- | --- | --- |
@@ -60,8 +62,6 @@ La Entrega 1 fue un diseño, sin código. La Entrega 2 construye una parte de es
 Con esto eliminamos **un Botón ciego**, el alta inmediata, y **una escritura automática**, la ingesta, que iba a publicar discos en el catálogo por su cuenta. La webapp tiene botones para agregar y quitar, pero no escriben: mandan un pedido al agente, igual que el texto libre. Corregir preferencias, resolver discrepancias entre fuentes y publicar en el catálogo, que también estaban en la Entrega 1, quedaron fuera del alcance y no tienen diseño en esta entrega.
 
 La Biblioteca personal solo cambia con una **Propuesta** (un cambio preparado que todavía no se aplicó) que su Oyente aprobó. Hay dos excepciones, y ninguna ocurre al usar la aplicación: la instalación precarga dos discos en la de cada Oyente, *Kind of Blue* y *Folk Singer*, y cada prueba reinicia la Biblioteca del Oyente de prueba, `ariel`.
-
-**El catálogo se achicó.** La Entrega 1 apuntaba a 1.000 discos. Con 20 alcanza para recorrer las 4 pruebas, sin depender de servicios musicales externos mientras se usa la aplicación.
 
 Cinco piezas de la Entrega 1 no se construyeron:
 
@@ -77,16 +77,16 @@ Cinco piezas de la Entrega 1 no se construyeron:
 
 ## 4. Arquitectura Co-Work
 
-El prototipo son cuatro procesos en una misma computadora, más los proveedores de modelos de lenguaje (LLM).
-
-![Diagrama 1: la webapp le habla a la API; la API consulta al modelo y usa el servidor MCP, que es el único que escribe en la base](img/diagrama_1_procesos.png)
-
-***Diagrama 1. Procesos del prototipo.** La línea punteada es de solo lectura. Fuente: [diagrama_1_procesos.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_1_procesos.mmd).*
+El prototipo son cuatro procesos en una misma computadora, más los proveedores de modelos de lenguaje (LLM): tres en la nube y uno, Ollama, que corre en esa misma computadora.
 
 - **Webapp.** Muestra el catálogo, la Biblioteca personal y las Recomendaciones. Lee con `GET /api/*` y, para todo lo demás, llama a `POST /cowork/intent` (pedir) o a `POST /cowork/approve` (decidir).
 - **API y agente.** Elige la skill, arma el contexto, llama al modelo y controla lo que contesta. El agente es un grafo de LangGraph, una biblioteca que organiza los pasos y permite pausarlos.
 - **Servidor MCP.** MCP (*Model Context Protocol*) es un protocolo para que un agente lea datos (**Resources**) y ejecute acciones (**Tools**) con formatos definidos. Es el único proceso que escribe los datos de la aplicación ([ADR 0002](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/adr/0002-mcp-proceso-aparte-unico-escritor.md)).
 - **Base de datos.** PostgreSQL 16, con permisos distintos para cada proceso. La API entra con el rol `bj_api`, que en las tablas de la aplicación solo puede leer; aparte guarda el estado de las pausas en un espacio propio. El MCP entra con `bj_mcp`, que puede escribir. De la auditoría, la aplicación solo puede agregar registros, no modificarlos ni borrarlos ([permisos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/db/init/30-grants.sql)).
+
+![Diagrama 1: la webapp le habla a la API; la API consulta al modelo y usa el servidor MCP, que es el único que escribe en la base](img/diagrama_1_procesos.png)
+
+***Diagrama 1. Procesos del prototipo.** La línea punteada es de solo lectura. Fuente: [diagrama_1_procesos.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_1_procesos.mmd).*
 
 **Qué pasa si se apaga el agente.** Se puede detener el servidor MCP o dejarlo encendido con `MCP_ENABLED=false`. En los dos casos, `/cowork/intent` y `/cowork/approve` responden `503`, también para pedir Recomendaciones: son parte del trabajo del agente, aunque no escriban. El catálogo y la Biblioteca personal se siguen viendo.
 
@@ -379,7 +379,7 @@ HITL (*Human in the Loop*) quiere decir que una persona decide antes de que el c
 1. El modelo devuelve qué discos cambiar y un resumen. No elige la Tool ni escribe el diff: eso lo hace el código.
 2. El validador comprueba que esos discos estén entre los seleccionados y que el cambio corresponda: no se agrega uno que ya está ni se quita uno que no está.
 3. La Tool `propose_add_to_library` o `propose_remove_from_library` calcula el diff y el JSON Patch, y guarda la Propuesta. La Biblioteca personal no se toca.
-4. El grafo llama a `interrupt()`, la función de LangGraph que pausa la ejecución y guarda su estado en la base. La webapp muestra la tarjeta con el diff, que solo se cierra con «Aprobar» o «Cancelar».
+4. El grafo llama a `interrupt()`, la función de LangGraph que pausa la ejecución y guarda su estado en la base. La webapp muestra la tarjeta con el diff, que se cierra con «Aprobar» o «Cancelar». Si al decidir hay un error, sigue abierta, salvo que la Propuesta ya esté resuelta (`proposal_already_resolved`) o no exista (`unknown_proposal`): ahí no queda nada que decidir.
 
 **Fase 2: decidir.** `POST /cowork/approve` reanuda el grafo con la decisión. Si el Oyente aprueba, una Tool `confirm_…` vuelve a controlar todo con la fila bloqueada y aplica el cambio en **una sola transacción**: o se guarda completo, con su auditoría, o no se guarda nada.
 
@@ -413,7 +413,7 @@ HITL (*Human in the Loop*) quiere decir que una persona decide antes de que el c
 
 | Qué contestó el proveedor | Qué hace el agente |
 | --- | --- |
-| Límite de uso (`429` o `413`), más de 20 s, sin conexión, una falla del servicio (`5xx`) o una respuesta que no se puede leer | Sigue con el próximo |
+| Límite de uso (`429` o `413`), más de 20 s o un `408`, sin conexión, una falla del servicio (`5xx`) o una respuesta que no se puede leer | Sigue con el próximo |
 | `400` con el código `json_validate_failed`: el modelo no logró generar el formato | Sigue con el próximo |
 | `402`: cuenta sin saldo | Sigue con el próximo y deja una línea `ERROR` en el log, porque alguien tiene que cargar saldo |
 | Clave inválida, modelo inexistente u otro `4xx` | **Corta** con `503`: otro proveedor taparía el error de configuración |
@@ -428,15 +428,15 @@ HITL (*Human in the Loop*) quiere decir que una persona decide antes de que el c
 
 ReAct tiene sentido cuando no se sabe de antemano qué pasos hacen falta. Aquí sí se sabe. El modelo conserva lo que mejor hace: elegir discos entre los candidatos y explicar por qué.
 
-**Reglas en lugar de un SLM.** La consigna nombra un SLM rápido (un modelo de lenguaje chico) para elegir la skill, y la guía de la cátedra acepta también reglas. Elegimos reglas: un modelo chico es lento en nuestras computadoras sin GPU, Groq ya no ofrece uno gratis, y con tres skills las reglas alcanzan. No cuestan nada, no suman espera y dan siempre la misma respuesta.
+**Reglas en lugar de un SLM.** La consigna nombra un SLM rápido (un modelo de lenguaje chico) para elegir la skill, y la guía de la cátedra acepta también reglas. Elegimos reglas: con tres skills alcanzan, Groq ya no ofrece gratis un modelo chico, y en nuestras computadoras, sin GPU, esperábamos que fuera lento. Eso último sale de la [investigación de proveedores](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/research/proveedores-llm-openai-compatibles.md#4-ollama-en-cpu-laptop-de-16-gb-sin-gpu): no lo medimos. Las reglas no cuestan nada, no suman espera y dan siempre la misma respuesta.
 
 **Un validador en lugar del Critic.** El Critic era un segundo modelo que revisaba al primero. Duplica las llamadas, y su veredicto puede cambiar según el proveedor. Lo reemplaza un control en código que comprueba el formato, que los discos estén entre los permitidos y que cada explicación nombre solo músicos, discos y sellos con respaldo. Si algo falla, el modelo recibe el error y una oportunidad de corregir; si falla de nuevo, el agente se abstiene.
 
-**Qué medimos del control de nombres.** Lo medimos en dos vueltas con Groq real, y el criterio era aceptar hasta 1 Abstención:
+**Qué medimos del control de nombres.** Lo medimos en dos vueltas con Groq real:
 
-- **[Primera vuelta](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-8042247182), 20 pedidos:** 3 necesitaron corrección y 2 terminaron en Abstención. Quedó apagado. La causa: el modelo recibía caminos de músico puente que el control no acepta.
+- **[Primera vuelta](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-8042247182), 20 pedidos, se aceptaba hasta 1 Abstención:** 3 necesitaron corrección y 2 de ellos terminaron en Abstención. Quedó apagado. La causa de las 2 Abstenciones: el modelo recibía caminos de músico puente que el control no acepta. Esos 2 pedidos habían terminado primero en `503`, porque Groq rechazó la corrección con un `400`; los repetimos una vez, y contamos la repetición.
 - **El cambio:** dejamos de mandarle esos caminos. El Oyente los sigue viendo.
-- **[Segunda vuelta](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-8073276090), 10 pedidos:** ninguna corrección y ninguna Abstención. Quedó activado. Los 10 se eligieron entre los difíciles: los 3 que habían necesitado corrección y otros 7 en los que el modelo antes leía esos caminos.
+- **[Segunda vuelta](https://github.com/Nicolas725/blue-journey-utn/issues/50#issuecomment-8073276090), 10 pedidos, se activaba solo con 0 Abstenciones:** ninguna corrección y ninguna Abstención. Quedó activado. Los 10 se eligieron entre los difíciles: los 3 que habían necesitado corrección y otros 7 en los que el modelo antes leía esos caminos.
 
 Son pocos pedidos: alcanzan para el criterio acordado, no para asegurar que no vaya a haber Abstenciones. Tampoco miden si las explicaciones son ciertas (§11).
 
@@ -552,7 +552,7 @@ Se cumplieron las 56 verificaciones. [Reporte completo](https://github.com/Nicol
 | Situación | Qué pasó |
 | --- | --- |
 | Un proveedor simulado responde `429` | Contestó Groq real, con `openai/gpt-oss-20b` |
-| Groq responde `429` (simulado) | Contestó OpenRouter real, con `nvidia/nemotron-3.5-super-vl:free`, en 4,7 s |
+| Groq responde `429` (simulado) | Contestó OpenRouter real, con `nvidia/nemotron-3.5-super-vl:free`. La llamada al modelo tardó 4,7 s |
 | No queda ningún proveedor | `503 llm_unavailable`, sin inventar una respuesta |
 | El proveedor no contesta (límite bajado a 2 s para la prueba) | `503 time_limit` y evento `HARD_STOP` |
 | Búsqueda de claves en los archivos y en las respuestas | Ninguna expuesta |
@@ -564,23 +564,23 @@ Un alta completa deja seis eventos con un solo `trace_id`: `INTENT_RECEIVED` →
 {"ts": "2026-12-25T18:51:50.484495Z", "trace_id": "d09179e7-5dc7-4718-afd0-62dc074c4369", "stage": "MCP_TOOL_COMMITTED", "listener_id": "ariel", "skill": "add_to_library", "skill_version": "1.0.0", "mcp_tool": "confirm_add_to_library", "proposal_id": "HITL-3A254002", "selected_ids": ["a-love-supreme-1965"], "reviewed_by": "ariel", "json_patch": [{"op": "add", "path": "/library/a-love-supreme-1965", "value": {"title": "A Love Supreme", "artist": "John Coltrane", "added_at": "2026-12-25T18:51:50.480996Z", "proposal_id": "HITL-3A254002"}}], "detail": {}}
 ```
 
-Se leen los discos seleccionados, la skill y su versión, la Tool, quién aprobó y qué cambió. En toda la corrida, las Recomendaciones de Groq tardaron alrededor de 1 s y la de OpenRouter, 5,1 s; preparar una Propuesta llevó entre 0,6 y 0,9 s. Son 10 respuestas del modelo: una muestra, no una prueba de rendimiento.
+Se leen los discos seleccionados, la skill y su versión, la Tool, quién aprobó y qué cambió. En toda la corrida, la vuelta completa, desde el pedido hasta la respuesta, tardó alrededor de 1 s en las Recomendaciones de Groq y 5,1 s en la de OpenRouter (4,7 s son de la llamada); preparar una Propuesta llevó entre 0,6 y 0,9 s. Son 10 respuestas: una muestra, no una prueba de rendimiento.
 
 Se cumplieron las 54 verificaciones. [Reporte completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md).
 
 ## 10. Cómo trabajamos con la IA
 
-Usamos asistentes de programación (Claude Code) en todo el proyecto, con un flujo de skills de trabajo que separa pensar, especificar, construir y revisar. Cada paso dejó algo escrito en el repositorio o en sus tickets.
+Usamos asistentes de programación (Claude Code) en todo el proyecto, con un flujo de skills de trabajo que separa pensar, especificar, construir y revisar.
 
 | Paso | Qué hizo la IA | Qué quedó |
 | --- | --- | --- |
 | Mapa (`wayfinder`) | Convirtió «hay que hacer la Entrega 2» en una lista de decisiones pendientes | [Mapa](https://github.com/Nicolas725/blue-journey-utn/issues/2) |
-| Preguntas, investigación y prototipo (`grilling`, `research`, `prototype`) | Preguntó de a un tema, comparó opciones con fuentes y armó tres versiones de la pantalla | [Hoja de ruta](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/HOJA_DE_RUTA_ENTREGA_2_BLUE_JOURNEY.md), [glosario](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/GLOSSARY.md), [ADR](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/adr/0001-backend-python-por-consigna.md) y [contratos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos.md) |
+| Preguntas, investigación y prototipo (`grilling`, `research`, `prototype`) | Preguntó de a un tema, comparó opciones y armó tres versiones de la pantalla | [Hoja de ruta](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/HOJA_DE_RUTA_ENTREGA_2_BLUE_JOURNEY.md), [glosario](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/GLOSSARY.md), [ADR](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/adr/0001-backend-python-por-consigna.md) y [contratos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos.md) |
 | Especificación (`to-spec`) | Juntó lo decidido en un solo documento | [Spec del prototipo](https://github.com/Nicolas725/blue-journey-utn/issues/32) |
 | Tickets (`to-tickets`) | La dividió en 17 partes chicas, con sus dependencias | Tickets [#33](https://github.com/Nicolas725/blue-journey-utn/issues/33) a [#49](https://github.com/Nicolas725/blue-journey-utn/issues/49) |
-| Implementación (`implement-spec`, `tdd`) | Varios subagentes, cada uno en su copia del repositorio, escribieron primero el test y después el código | Rama `dev`, un merge por ticket |
-| Revisión (`code-review`) | Otros agentes revisaron el código contra los estándares y la spec | [Cierre de la spec](https://github.com/Nicolas725/blue-journey-utn/issues/32#issuecomment-7935640074) |
-| Auditoría | Cuatro agentes compararon código, documentos y consigna; un quinto verificó sus 106 hallazgos | [Registro de 54 discrepancias](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/DISCREPANCIAS.md) |
+| Implementación (`implement-spec`, `tdd`) | Varios subagentes, en copias separadas, escribieron el test antes que el código | Rama `dev`, un merge por ticket |
+| Revisión (`code-review`) | Otros agentes compararon el código con los estándares y la spec | [Cierre de la spec](https://github.com/Nicolas725/blue-journey-utn/issues/32#issuecomment-7935640074) |
+| Auditoría | Cuatro agentes buscaron diferencias y un quinto verificó los 106 hallazgos | [Registro de 54 discrepancias](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/DISCREPANCIAS.md) |
 
 **Dónde decidió una persona.** La IA propuso y el equipo resolvió. Algunos momentos en que eso cambió el proyecto:
 
@@ -597,11 +597,12 @@ Usamos asistentes de programación (Claude Code) en todo el proyecto, con un flu
 - **El texto de las explicaciones.** El control de nombres no ve una frase falsa armada con nombres permitidos. En la segunda medición, una explicación ubicó a *Giant Steps* en el jazz modal, otra puso a Elvin Jones en *Maiden Voyage* y otra llamó hard bop a *A Love Supreme*. La evidencia de la corrida final también tiene una frase falsa y otra inexacta sobre *Giant Steps*. A veces queda sin explicar un término técnico a un principiante, o aparece una descripción del sonido sin respaldo.
 - **La identidad.** El Selector de Oyente es una lista de cuatro nombres, sin contraseña. Por eso, un programa de la misma computadora podría escribir hablándole directo al MCP, y la auditoría lo anotaría como aprobado. Lo dedujimos del código; no lo probamos. El login es una línea futura.
 - **La separación de credenciales.** El contenedor de la API recibe también la credencial de administración que usa el script de instalación, aunque la API no la usa.
-- **Algunas fuentes.** Los resúmenes de los discos los redactó un agente de IA a partir de Wikipedia en inglés, y el enlace de la ficha, a MusicBrainz, no los respalda. Los estilos son una clasificación nuestra: el enlace lleva al disco, no prueba el estilo.
+- **Una aprobación sin respuesta.** Si el MCP no responde a una aprobación, el Oyente no sabe si el cambio se guardó y tiene que volver a decidir; nunca se aplica dos veces (§7).
+- **Algunas fuentes.** Las 20 relaciones entre discos salen de Wikipedia (19) y de Guitar Player (1). En dos, *Midnight Blue* → *Folk Singer* e *Idle Moments* → *A Love Supreme*, la fuente conecta a los artistas y no a los discos; la explicación dice solo lo que dice la fuente ([contratos §1](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos/modelo-y-oyentes.md#fuentes-de-los-datos-del-catálogo-semilla)). Los resúmenes de los discos los redactó un agente de IA a partir de Wikipedia en inglés, y el enlace de la ficha, a MusicBrainz, no los respalda. Los estilos son una clasificación nuestra: el enlace lleva al disco, no prueba el estilo.
 
 **Lo que no comprobamos**
 
-- Hugging Face y Ollama no se probaron ([pendiente](https://github.com/Nicolas725/blue-journey-utn/issues/53)). Sin GPU, Ollama puede no llegar a contestar en 20 s.
+- Hugging Face y Ollama no se probaron ([pendiente](https://github.com/Nicolas725/blue-journey-utn/issues/53)). No sabemos si respetan el formato pedido ni cuánto tardan. Sin GPU, Ollama puede no llegar a contestar en los 20 s que tiene cada proveedor.
 - La falta de saldo (`402`) y una corrección contestada por OpenRouter se probaron solo con respuestas simuladas. En la primera medición, Groq rechazó dos correcciones con un `400`; no volvió a pasar, así que no sabemos la causa ni vimos actuar con el servicio real el cambio de proveedor previsto para ese caso.
 - La cuota gratuita de Groq informada en la corrida era de 100 pedidos por día y 8.000 tokens por minuto. Medimos dejando un minuto entre llamadas, así que no sabemos cómo responde con uso seguido.
 
