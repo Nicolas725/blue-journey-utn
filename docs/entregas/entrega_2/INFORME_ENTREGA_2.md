@@ -50,30 +50,44 @@ Los cuatro reportes terminaron en `APROBADA`. Los puntos son los que asigna la c
 
 ## 3. De la Entrega 1 a la Entrega 2
 
-La Entrega 1 fue un diseño, sin código. La Entrega 2 construye una parte de ese diseño y cambia otra. El cambio central, quién puede escribir, está en la tabla.
-
-**El catálogo también se achicó.** La Entrega 1 apuntaba a 1.000 discos. Con 20 alcanza para recorrer las 4 pruebas, sin depender de servicios musicales externos mientras se usa la aplicación.
+En la Entrega 1 diseñamos el sistema, sin escribir código. En la Entrega 2 construimos un prototipo que funciona, con una parte de ese diseño. Lo que más cambió es cómo se modifica la Biblioteca personal: la Entrega 1 preveía un alta directa, y ahora todo cambio pasa por el agente y necesita la aprobación del Oyente.
 
 | Escritura | En la Entrega 1 | En la Entrega 2 | Con el agente apagado |
 | --- | --- | --- | --- |
 | Agregar a la Biblioteca personal | **Botón ciego**: alta inmediata, sin pasar por el agente | Construida: pedido → skill `add_to_library` → Propuesta → aprobación → cambio | `503`, no cambia nada |
 | Quitar de la Biblioteca personal | Implícita en la «biblioteca personal editable» | Construida: el mismo recorrido con `remove_from_library` | `503`, no cambia nada |
 
-Con esto eliminamos **un Botón ciego**, el alta inmediata, y **una escritura automática**, la ingesta, que iba a publicar discos en el catálogo por su cuenta. La webapp tiene botones para agregar y quitar, pero no escriben: mandan un pedido al agente, igual que el texto libre. Corregir preferencias, resolver discrepancias entre fuentes y publicar en el catálogo, que también estaban en la Entrega 1, quedaron fuera del alcance y no tienen diseño en esta entrega.
+Con esto eliminamos **un Botón ciego**, el alta inmediata. La webapp tiene botones para agregar y quitar, pero no escriben: mandan un pedido al agente, igual que el texto libre.
+
+**Qué escrituras no están en la tabla.** La tabla muestra solo las que existen en el prototipo. La Entrega 1 preveía otras tres, que quedaron fuera del alcance y no tienen diseño en esta entrega:
+
+- **Publicar en el catálogo.** Era **una escritura automática**: la ingesta iba a publicar discos por su cuenta, sin pasar por el agente. La eliminamos. Ahora el catálogo es fijo y se carga con el script de instalación.
+- **Corregir preferencias y resolver discrepancias entre fuentes.** El prototipo no guarda preferencias ni versiones contradictorias de un dato, así que no hay nada que corregir o resolver.
 
 La Biblioteca personal solo cambia con una **Propuesta** (un cambio preparado que todavía no se aplicó) que su Oyente aprobó. Hay dos excepciones, y ninguna ocurre al usar la aplicación: la instalación precarga dos discos en la de cada Oyente, *Kind of Blue* y *Folk Singer*, y cada prueba reinicia la Biblioteca del Oyente de prueba, `ariel`.
 
-Cinco piezas de la Entrega 1 no se construyeron:
+**El catálogo también se achicó.** La Entrega 1 apuntaba a 1.000 discos. Con 20 alcanza para recorrer las 4 pruebas, sin depender de servicios musicales externos mientras se usa la aplicación.
 
-| Pieza | Por qué no hizo falta |
-| --- | --- |
-| Capa Analizado (armonía, tempo, improvisación) | Pide partituras, datos musicales anotados o permisos de audio, y ninguna de las 4 pruebas la necesita |
-| Grafo visual de sesiones | El catálogo llega hasta el disco y no guarda cada sesión; las conexiones se explican en cada Recomendación |
-| Comparador de grabaciones | Mismo motivo: no se guarda cada grabación por separado |
-| Caché de contexto | Cada consulta hace una llamada al modelo, dos si hay corrección, con una sola skill: hay poco que reutilizar |
-| Memoria episódica (recordar consultas anteriores) | Cada consulta es independiente; lo que hay que recordar, la Biblioteca personal y las Propuestas, está en la base |
+**Qué piezas no se construyeron.** Las cuatro primeras tienen un reemplazo más simple:
 
-**Dos metas de la Entrega 1 no se cumplen del todo:** «0% de datos inventados» y «100% de afirmaciones con fuente». El código garantiza que los discos recomendados, su evidencia y sus enlaces salgan del Catálogo semilla. No garantiza el texto de la explicación, que lo redacta el modelo (§8 y §11). Tampoco medimos la reducción de tokens del 60%, y la memoria híbrida de la que dependía no se construyó. Lo que sí hace el prototipo es enviar una sola skill por consulta.
+| Pieza de la Entrega 1 | Qué hay en el prototipo | Por qué |
+| --- | --- | --- |
+| Bucle ReAct | Una llamada con salida estructurada (§8) | El recorrido de cada skill es fijo y se conoce de antemano |
+| Critic, un segundo modelo que revisa al primero | Un validador en código (§8) | El Critic duplica las llamadas, y su veredicto puede cambiar según el proveedor |
+| Router con un modelo chico (SLM) | Reglas (§6 y §8) | Con tres skills alcanzan |
+| Búsqueda vectorial | Un recorrido por las relaciones del catálogo (§4) | El parecido entre textos no explica por qué se recomienda un disco |
+| Capa Analizado (armonía, tempo, improvisación) | Nada | Pide partituras, datos musicales anotados o permisos de audio, y ninguna de las 4 pruebas la necesita |
+| Grafo visual de sesiones | Las conexiones se explican en cada Recomendación | El catálogo llega hasta el disco y no guarda cada sesión |
+| Comparador de grabaciones | Nada | El catálogo no guarda cada grabación por separado |
+| Caché de contexto | Nada | Cada consulta hace una llamada al modelo, dos si hay corrección, con una sola skill: hay poco que reutilizar |
+| Memoria episódica (recordar consultas anteriores) | La Biblioteca personal y las Propuestas se guardan en la base | Cada consulta es independiente |
+
+**Qué pasó con las cuatro metas de la Entrega 1:**
+
+- **100% de afirmaciones con fuente: se cumple en parte.** La evidencia de cada Recomendación y sus enlaces salen del Catálogo semilla. El texto de la explicación lo redacta el modelo, y el código no garantiza cada afirmación (§8 y §11).
+- **0% de datos inventados: se cumple en parte.** El código garantiza que los discos recomendados estén en el catálogo, y el agente se abstiene si no puede fundamentar la respuesta. Aun así, una explicación puede incluir una frase falsa (§11).
+- **Conexiones de varios saltos: se cumple en parte.** El prototipo conecta discos por músicos, estilos, sellos y relaciones documentadas, y llega a un segundo salto a través de un músico puente (§4). No llega a grabaciones ni sesiones.
+- **60% menos de tokens: no se midió.** La memoria híbrida de la que dependía no se construyó. Lo que sí hace el prototipo es enviar una sola skill por consulta.
 
 ## 4. Arquitectura Co-Work
 
