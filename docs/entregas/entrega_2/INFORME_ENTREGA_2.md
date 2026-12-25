@@ -31,7 +31,7 @@ Entrega 2 · Informe técnico · Diciembre 2026
 
 ## 1. Resumen del proyecto
 
-Blue Journey ayuda a quien recién se acerca al jazz y al blues a responder dos preguntas: qué escuchar después y por qué. A esa persona la llamamos **Oyente**. El Oyente elige uno o más discos, pide algo con sus palabras y recibe **Recomendaciones**: discos conectados con los que eligió, cada uno con su explicación y sus fuentes. Los que le interesan los suma a su **Biblioteca personal**, la lista privada de discos de cada Oyente.
+Blue Journey ayuda a quien recién se acerca al jazz y al blues a responder dos preguntas: qué escuchar después y por qué. A esa persona la llamamos **Oyente**. El Oyente elige entre uno y cinco discos, pide algo con sus palabras y recibe **Recomendaciones**: discos conectados con los que eligió, cada uno con su explicación y sus fuentes. Si alguno le interesa, le pide al agente que lo agregue a su **Biblioteca personal**, la lista privada de discos de cada Oyente, y aprueba el cambio.
 
 En este informe, **Co-Work** quiere decir que la persona y la IA trabajan sobre el mismo estado: los discos seleccionados, que viajan con cada pedido, y la Biblioteca personal. La IA razona y prepara los cambios; la persona decide. Por eso no hay **Botones ciegos**, que son los controles que modifican datos sin pasar por el agente.
 
