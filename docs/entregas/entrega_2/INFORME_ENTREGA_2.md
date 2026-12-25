@@ -156,11 +156,25 @@ class IntentRequest(BaseModel):
     constraints: Constraints
 ```
 
-`selected_ids` dice sobre qué discos se actúa y `human_intent`, qué se quiere hacer. Una Propuesta nunca toca discos que no estén en `selected_ids`, diga lo que diga el texto. El Oyente viaja en el encabezado `X-Listener-Id`.
+| Campo | Qué dice | Límite |
+| --- | --- | --- |
+| `selected_ids` | Sobre qué discos se actúa | De 1 a 5, sin repetir |
+| `current_view` | En qué pantalla está el Oyente | Catálogo, ficha del disco, Biblioteca personal o Recomendaciones |
+| `human_intent` | Qué quiere hacer, en sus palabras | Hasta 500 caracteres |
+| `constraints` | Cuántas Recomendaciones quiere como máximo | De 1 a 5; en la webapp, el selector empieza en 3 |
 
-**La respuesta** es una de cuatro formas, que se distinguen por `response_type`: `recommendations`, `proposal`, `abstention` o `no_skill`. Una **Abstención** es la respuesta en la que la IA dice que no puede recomendar o proponer algo fundamentado, y por qué.
+Una Propuesta nunca toca discos que no estén en `selected_ids`, diga lo que diga el texto. El Oyente viaja en el encabezado `X-Listener-Id`.
 
-**La Propuesta y su diff.** El diff muestra el valor actual y el propuesto de cada disco. Este es un ejemplo real de la [Prueba 3](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md), sin los campos del sobre:
+**La respuesta** tiene una de cuatro formas, que se distinguen por el campo `response_type`:
+
+- **`recommendations`:** los discos recomendados, cada uno con su explicación y su evidencia.
+- **`proposal`:** un cambio preparado en la Biblioteca personal, que espera la decisión del Oyente.
+- **`abstention`:** una **Abstención**. La IA dice que no puede recomendar o proponer algo fundamentado, y por qué.
+- **`no_skill`:** el router no supo qué skill usar y le pide al Oyente que lo diga de otra forma.
+
+**Lo que escribe el modelo.** También tiene un contrato, más corto que la respuesta final. El modelo solo devuelve qué discos eligió y un texto, o el motivo por el que se abstiene. La evidencia, el diff, el JSON Patch, `proposal_id` y `trace_id` los completa el código.
+
+**La Propuesta** lleva el mismo cambio descrito de dos maneras. El **diff** es para la persona, que lo lee antes de decidir: muestra el valor actual y el propuesto de cada disco. El **JSON Patch** es para los programas, que lo aplican. Este es un ejemplo real de la [Prueba 3](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md). Omitimos los campos que identifican la respuesta, como `response_type` y `trace_id`:
 
 ```json
 {
@@ -176,11 +190,11 @@ class IntentRequest(BaseModel):
 }
 ```
 
-**El JSON Patch** es un formato estándar ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)) para describir solo lo que cambia de un documento. Aquí, el documento es la respuesta de `GET /api/library`. El patch se calcula una vez, al crear la Propuesta: el que se aprueba y el que se aplica son el mismo, salvo `added_at`, la fecha de alta, que recién se conoce al aprobar. La webapp lo usa para actualizar la pantalla.
+**El JSON Patch** es un formato estándar ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)) para describir solo lo que cambia de un documento. Aquí, el documento es la Biblioteca personal, tal como la devuelve `GET /api/library`. Al agregar un disco la operación es `add`, y al quitarlo, `remove`. El patch se calcula una vez, al crear la Propuesta: el que se aprueba y el que se aplica son el mismo, salvo `added_at`, la fecha de alta, que recién se conoce al aprobar. La webapp lo usa para actualizar la pantalla.
 
 **La aprobación** es `{"proposal_id": "HITL-D9C23220", "approved": true, "reviewed_by": "ariel"}`. `approved` tiene que ser un booleano: el texto `"true"` se rechaza.
 
-**El evento de auditoría.** Cada paso agrega una fila a la tabla `audit_log`. Todas las de un mismo pedido llevan el mismo `trace_id`, también las de su aprobación. La base agrega la fecha y la hora ([código](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/app/contracts/audit.py)):
+**El evento de auditoría.** Cada etapa importante de un pedido válido agrega una fila a la tabla `audit_log`. Con el MCP apagado no se puede escribir en la tabla, y el rechazo queda solo en el log del servidor. Todas las filas de un mismo pedido llevan el mismo `trace_id`, también las de su aprobación. La base agrega la fecha y la hora ([código](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/app/contracts/audit.py)):
 
 ```python
 class AuditEvent(BaseModel):
