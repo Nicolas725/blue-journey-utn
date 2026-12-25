@@ -428,7 +428,7 @@ HITL (*Human in the Loop*) quiere decir que una persona decide antes de que el c
 
 ReAct tiene sentido cuando no se sabe de antemano qué pasos hacen falta. Aquí sí se sabe. El modelo conserva lo que mejor hace: elegir discos entre los candidatos y explicar por qué.
 
-**Reglas en lugar de un SLM.** La consigna nombra un SLM rápido (un modelo de lenguaje chico) para elegir la skill, y la guía de la cátedra acepta también reglas. Elegimos reglas: con tres skills alcanzan, Groq ya no ofrece gratis un modelo chico, y en nuestras computadoras, sin GPU, esperábamos que fuera lento. Eso último sale de la [investigación de proveedores](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/research/proveedores-llm-openai-compatibles.md#4-ollama-en-cpu-laptop-de-16-gb-sin-gpu): no lo medimos. Las reglas no cuestan nada, no suman espera y dan siempre la misma respuesta.
+**Reglas en lugar de un SLM.** La consigna nombra un SLM rápido (un modelo de lenguaje chico) para elegir la skill, y la guía de la cátedra acepta también reglas. Elegimos reglas: con tres skills alcanzan, y Groq ya no ofrece gratis un modelo chico. Además, las reglas no cuestan nada, no suman espera y dan siempre la misma respuesta.
 
 **Un validador en lugar del Critic.** El Critic era un segundo modelo que revisaba al primero. Duplica las llamadas, y su veredicto puede cambiar según el proveedor. Lo reemplaza un control en código que comprueba el formato, que los discos estén entre los permitidos y que cada explicación nombre solo músicos, discos y sellos con respaldo. Si algo falla, el modelo recibe el error y una oportunidad de corregir; si falla de nuevo, el agente se abstiene.
 
@@ -580,7 +580,7 @@ Usamos asistentes de programación (Claude Code) en todo el proyecto, con un flu
 | Tickets (`to-tickets`) | La dividió en 17 partes chicas, con sus dependencias | Tickets [#33](https://github.com/Nicolas725/blue-journey-utn/issues/33) a [#49](https://github.com/Nicolas725/blue-journey-utn/issues/49) |
 | Implementación (`implement-spec`, `tdd`) | Varios subagentes, en copias separadas, escribieron el test antes que el código | Rama `dev`, un merge por ticket |
 | Revisión (`code-review`) | Otros agentes compararon el código con los estándares y la spec | [Cierre de la spec](https://github.com/Nicolas725/blue-journey-utn/issues/32#issuecomment-7935640074) |
-| Auditoría | Cuatro agentes buscaron diferencias y un quinto verificó los 106 hallazgos | [Registro de 54 discrepancias](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/DISCREPANCIAS.md) |
+| Auditoría | Cuatro agentes buscaron diferencias entre consigna, documentos y código, y un quinto verificó los 106 hallazgos | [Registro de 54 discrepancias](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/DISCREPANCIAS.md) |
 
 **Dónde decidió una persona.** La IA propuso y el equipo resolvió. Algunos momentos en que eso cambió el proyecto:
 
