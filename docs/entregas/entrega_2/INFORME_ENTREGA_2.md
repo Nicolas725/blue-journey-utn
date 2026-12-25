@@ -91,26 +91,52 @@ La Biblioteca personal solo cambia con una **Propuesta** (un cambio preparado qu
 
 ## 4. Arquitectura Co-Work
 
-El prototipo son cuatro procesos en una misma computadora, más los proveedores de modelos de lenguaje (LLM): tres en la nube y uno, Ollama, que corre en esa misma computadora.
+El prototipo son cuatro procesos en una misma computadora, más los proveedores de modelos de lenguaje (LLM): tres en la nube y uno, Ollama, en esa misma computadora. Probamos Groq y OpenRouter; Hugging Face y Ollama están configurados, pero sin probar.
 
 - **Webapp.** Muestra el catálogo, la Biblioteca personal y las Recomendaciones. Lee con `GET /api/*` y, para todo lo demás, llama a `POST /cowork/intent` (pedir) o a `POST /cowork/approve` (decidir).
 - **API y agente.** Elige la skill, arma el contexto, llama al modelo y controla lo que contesta. El agente es un grafo de LangGraph, una biblioteca que organiza los pasos y permite pausarlos.
 - **Servidor MCP.** MCP (*Model Context Protocol*) es un protocolo para que un agente lea datos (**Resources**) y ejecute acciones (**Tools**) con formatos definidos. Es el único proceso que escribe los datos de la aplicación ([ADR 0002](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/adr/0002-mcp-proceso-aparte-unico-escritor.md)).
-- **Base de datos.** PostgreSQL 16, con permisos distintos para cada proceso. La API entra con el rol `bj_api`, que en las tablas de la aplicación solo puede leer; aparte guarda el estado de las pausas en un espacio propio. El MCP entra con `bj_mcp`, que puede escribir. De la auditoría, la aplicación solo puede agregar registros, no modificarlos ni borrarlos ([permisos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/db/init/30-grants.sql)).
+- **Base de datos.** PostgreSQL 16, con permisos distintos para cada proceso. La API entra con el rol `bj_api`, que en las tablas de la aplicación solo puede leer; aparte guarda el estado de las pausas en un espacio propio. El MCP entra con `bj_mcp`, que puede escribir. El contenedor de la API recibe además la credencial de administración, aunque la API no la usa (§11). De la auditoría, la aplicación solo puede agregar registros, no modificarlos ni borrarlos ([permisos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/db/init/30-grants.sql)).
+
+**Estado compartido.** Es lo que el Oyente y el agente ven en común: la selección, que la webapp manda con cada pedido, y la Biblioteca personal, que el agente lee por MCP.
 
 ![Diagrama 1: la webapp le habla a la API; la API consulta al modelo y usa el servidor MCP, que es el único que escribe en la base](img/diagrama_1_procesos.png)
 
-***Diagrama 1. Procesos del prototipo.** La línea punteada es de solo lectura. Fuente: [diagrama_1_procesos.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_1_procesos.mmd).*
+***Diagrama 1. Procesos del prototipo.** La línea punteada es de solo lectura sobre las tablas de la aplicación; el estado de las pausas, que la API guarda aparte, no está dibujado. Fuente: [diagrama_1_procesos.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_1_procesos.mmd).*
 
 **Qué pasa si se apaga el agente.** Se puede detener el servidor MCP o dejarlo encendido con `MCP_ENABLED=false`. En los dos casos, `/cowork/intent` y `/cowork/approve` responden `503`, también para pedir Recomendaciones: son parte del trabajo del agente, aunque no escriban. El catálogo y la Biblioteca personal se siguen viendo.
 
-**De dónde salen las Recomendaciones.** Antes de llamar al modelo, el código busca en la base los discos conectados con la selección. Usamos una versión liviana de KAG (*Knowledge-Augmented Generation*): recorrer relaciones guardadas, en lugar de buscar textos parecidos. Hay cinco tipos de conexión: relación documentada, músico en común, mismo estilo, mismo sello y músico puente, que une dos discos a través de un tercero. Compartir productor no cuenta. Un camino de dos saltos que existe en el catálogo es *Kind of Blue* → John Coltrane → *A Love Supreme* → McCoy Tyner → *The Real McCoy*. Lo comprueba [un test](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/tests/test_mcp_resources.py); no es una Recomendación que hayamos registrado en la evidencia. El modelo recibe hasta 8 candidatos y elige entre ellos.
+**De dónde salen las Recomendaciones.** El código busca los discos posibles y el modelo elige entre ellos. Así el modelo no depende de lo que recuerda sobre jazz: trabaja con una lista corta, en la que cada disco llega con el motivo que lo conecta con la selección.
+
+Ese motivo es una **conexión** guardada en el catálogo. Hay cinco tipos. Estos ejemplos parten de *Kind of Blue*:
+
+| Conexión | Qué une a los dos discos | Ejemplo desde *Kind of Blue* |
+| --- | --- | --- |
+| Relación documentada | Una fuente cuenta el vínculo | *Milestones*: su tema principal fue la primera composición modal de Miles Davis, la idea que desarrolló en *Kind of Blue* |
+| Músico en común | Alguien tocó en los dos | *Somethin' Else*: Miles Davis |
+| Mismo estilo | Comparten un estilo | *Maiden Voyage*: jazz modal |
+| Mismo sello | Los editó la misma discográfica | *Mingus Ah Um*: Columbia |
+| Músico puente | No comparten músicos, pero hay un tercer disco en el medio | *Moanin'*: Miles Davis tocó en *Kind of Blue* y en *Somethin' Else*; Art Blakey tocó en *Somethin' Else* y en *Moanin'* |
+
+Las cuatro primeras son conexiones directas, de **un salto**. El músico puente necesita **dos saltos**: de *Kind of Blue* a *Somethin' Else*, y de ahí a *Moanin'*. Compartir solo el productor no cuenta: Alfred Lion produjo ocho discos del catálogo, todos de Blue Note, y a esos ya los une el sello.
+
+Con esas conexiones, cada pedido sigue cinco pasos:
+
+1. **Buscar.** El código le pide al servidor MCP todos los discos conectados con cada disco seleccionado.
+2. **Descartar.** Saca los discos que el Oyente seleccionó y los que ya tiene en su Biblioteca personal. Si no queda ninguno, el agente se abstiene sin llamar al modelo.
+3. **Ordenar y recortar.** Quedan 8 candidatos como máximo. Primero van los que se conectan con más de un disco seleccionado. Los demás lugares se reparten por turno entre los discos seleccionados, y en cada uno las conexiones directas van antes que los puentes.
+4. **Elegir y explicar.** El modelo recibe los candidatos con sus conexiones, el pedido del Oyente y su nivel. Elige los que mejor responden al pedido y explica por qué.
+5. **Controlar y mostrar.** El validador revisa la respuesta (§8). Después, el código le agrega a cada Recomendación su evidencia y sus enlaces, que el modelo nunca escribe.
+
+El orden del paso 3 importa: *Kind of Blue* tiene 12 conexiones directas en el catálogo. Si el Oyente selecciona solo ese disco y su Biblioteca personal está vacía, los 8 lugares se completan antes de llegar a *Moanin'*. La búsqueda de puentes está comprobada con [un test](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/tests/test_mcp_resources.py), pero la evidencia de §9 no incluye ninguna Recomendación por músico puente.
+
+Esta forma de buscar es una versión liviana de KAG (*Knowledge-Augmented Generation*): recorre relaciones guardadas, en lugar de buscar textos parecidos. Por eso cada Recomendación puede mostrar el camino que la justifica.
 
 **El recorrido completo** tiene dos vueltas: en la primera el Oyente recibe Recomendaciones y en la segunda cambia su Biblioteca personal.
 
 <img src="img/diagrama_2_dos_vueltas.png" alt="Diagrama 2: en la vuelta 1 el Oyente recibe Recomendaciones; en la vuelta 2 el agente prepara una Propuesta, se detiene y espera que el Oyente la apruebe o la cancele" width="540">
 
-***Diagrama 2. El flujo en dos vueltas.** Quitar un disco sigue el mismo camino que agregarlo, con sus propias Tools. Fuente: [diagrama_2_dos_vueltas.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_2_dos_vueltas.mmd).*
+***Diagrama 2. El flujo en dos vueltas.** La vuelta 1 no cambia la Biblioteca personal; las dos vueltas dejan registros en la auditoría. Quitar un disco sigue el mismo camino que agregarlo, con sus propias Tools. Fuente: [diagrama_2_dos_vueltas.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_2_dos_vueltas.mmd).*
 
 ## 5. Contratos
 
