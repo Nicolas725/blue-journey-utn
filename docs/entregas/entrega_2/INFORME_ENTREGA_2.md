@@ -27,7 +27,7 @@ Entrega 2 · Informe técnico · Diciembre 2026
 | Modelos de lenguaje | Groq (`openai/gpt-oss-20b`) y OpenRouter (`nvidia/nemotron-3.5-super-vl:free`), los dos probados con el servicio real. Hugging Face y Ollama están configurados y sin probar. |
 | Repositorio | [github.com/Nicolas725/blue-journey-utn](https://github.com/Nicolas725/blue-journey-utn) (privado) · rama `dev` · tag `entrega-2` |
 | Commit entregado | **⚠ COMPLETAR POR EL EQUIPO: hash del commit con el tag `entrega-2`** |
-| Resumen ejecutivo | Quien recién se acerca al jazz y al blues no siempre sabe qué escuchar después ni por qué. Blue Journey lo ayuda con un agente de IA que recomienda discos a partir de los que la persona selecciona y explica cada conexión con evidencia. También prepara los cambios de la Biblioteca personal, pero antes de aplicarlos muestra el cambio exacto y espera una aprobación. Cada paso del agente queda registrado y, si el agente se apaga, la aplicación queda en solo lectura. Las 4 pruebas obligatorias quedaron aprobadas en una misma corrida, el 25/12/2026. |
+| Resumen ejecutivo | Quien recién se acerca al jazz y al blues no siempre sabe qué escuchar después ni por qué. Blue Journey lo ayuda con un agente de IA que recomienda discos a partir de los que la persona selecciona y explica cada conexión con evidencia. También prepara los cambios de la Biblioteca personal, pero antes de aplicarlos muestra el cambio exacto y espera una aprobación. Las etapas importantes de cada pedido quedan registradas y, si el agente se apaga, la aplicación queda en solo lectura. Las 4 pruebas obligatorias quedaron aprobadas en una misma corrida, el 25/12/2026. |
 
 ## 1. Resumen del proyecto
 
@@ -35,7 +35,7 @@ Blue Journey ayuda a quien recién se acerca al jazz y al blues a responder dos 
 
 En este informe, **Co-Work** quiere decir que la persona y la IA trabajan sobre el mismo estado: los discos seleccionados, que viajan con cada pedido, y la Biblioteca personal. La IA razona y prepara los cambios; la persona decide. Por eso no hay **Botones ciegos**, es decir, controles que modifican datos sin pasar por el agente.
 
-El prototipo trabaja sobre el **Catálogo semilla**: 20 discos reales, 107 músicos y 20 relaciones documentadas entre discos ([datos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/db/seed/seed_catalog.json)). Se carga con un script de instalación, que se puede repetir, y no cambia mientras se usa la aplicación.
+El prototipo trabaja sobre el **Catálogo semilla**: 20 discos reales, 107 músicos y productores y 20 relaciones documentadas entre discos ([datos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/db/seed/seed_catalog.json)). Se carga con un script de instalación, que se puede repetir, y no cambia mientras se usa la aplicación.
 
 ## 2. Matriz de cumplimiento
 
@@ -450,7 +450,7 @@ HITL (*Human in the Loop*) quiere decir que una persona decide antes de que el c
 1. El modelo devuelve qué discos cambiar y un resumen. No elige la Tool ni escribe el diff: eso lo hace el código.
 2. El validador comprueba que esos discos estén entre los seleccionados y que el cambio corresponda: no se agrega uno que ya está ni se quita uno que no está.
 3. La Tool `propose_add_to_library` o `propose_remove_from_library` calcula el diff y el JSON Patch, y guarda la Propuesta. La Biblioteca personal no se toca.
-4. El grafo llama a `interrupt()`, la función de LangGraph que pausa la ejecución y guarda su estado en la base. La webapp muestra una tarjeta con cada disco, cómo está ahora y cómo quedaría (captura 3, en §9.3). Solo se cierra con «Aprobar» o «Cancelar».
+4. El grafo llama a `interrupt()`, la función de LangGraph que pausa la ejecución y guarda su estado en la base. La webapp muestra una tarjeta con cada disco, cómo está ahora y cómo quedaría (captura 3, en §9.3). Ni la tecla Esc ni un clic afuera la cierran. Si se cambia de Oyente, la tarjeta se descarta y la Propuesta queda pendiente (§11).
 
 **Qué Tool espera la aprobación.** `propose_…` se llama antes de la decisión, pero solo guarda la Propuesta. La Tool que cambia la Biblioteca personal es `confirm_…`, y el agente la llama únicamente si el Oyente aprueba.
 
@@ -715,7 +715,7 @@ Usamos asistentes de programación en todo el proyecto. Lucas y Juan Manuel trab
 | Preguntas, investigación y prototipo (`grilling`, `research`, `prototype`) | Preguntó de a un tema, comparó opciones y armó tres versiones de la pantalla | [Hoja de ruta](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/HOJA_DE_RUTA_ENTREGA_2_BLUE_JOURNEY.md), [glosario](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/GLOSSARY.md), [ADR](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/adr/0001-backend-python-por-consigna.md) y [contratos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos.md) |
 | Especificación (`to-spec`) | Juntó lo decidido en un solo documento | [Spec del prototipo](https://github.com/Nicolas725/blue-journey-utn/issues/32) |
 | Tickets (`to-tickets`) | La dividió en 17 partes chicas, con sus dependencias | Tickets [#33](https://github.com/Nicolas725/blue-journey-utn/issues/33) a [#49](https://github.com/Nicolas725/blue-journey-utn/issues/49) |
-| Implementación (`implement-spec`, `tdd`) | Varios subagentes, en copias separadas del repo, construyeron los tickets y escribieron los tests. Al cerrar la spec pasaban 410 de backend y 89 de la webapp | Rama `dev`, un merge por ticket |
+| Implementación (`implement-spec`, `tdd`) | Varios subagentes, en copias separadas del repo, construyeron los tickets y escribieron los tests. Al cerrar la spec pasaban 410 de backend y 89 de la webapp (después sumamos más: §9) | Rama `dev`, un merge por ticket |
 | Revisión (`code-review`) | Otros agentes compararon el código con los estándares y la spec | [Cierre de la spec](https://github.com/Nicolas725/blue-journey-utn/issues/32#issuecomment-7935640074) |
 | Auditoría | Cuatro agentes buscaron diferencias entre consigna, documentos y código, y un quinto verificó los 106 hallazgos: 49 repetían o completaban a otro y 3 se descartaron | [Registro de 54 discrepancias](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/DISCREPANCIAS.md) |
 
@@ -741,7 +741,7 @@ También controlamos este informe más de una vez. Lo escribió un agente, otro 
 **Lo que el prototipo no garantiza**
 
 - **El texto de las explicaciones.** El control de nombres revisa a quién se nombra, no lo que se dice: no ve una frase falsa armada con nombres permitidos.
-  - **En la segunda medición (10 pedidos):** una explicación ubicó a *Giant Steps* en el jazz modal, otra puso a Elvin Jones en *Maiden Voyage* y otra llamó hard bop a *A Love Supreme*.
+  - **En la segunda medición (10 pedidos, §8):** una explicación ubicó a *Giant Steps* en el jazz modal, otra puso a Elvin Jones en *Maiden Voyage* y otra llamó hard bop a *A Love Supreme*.
   - **En la evidencia de la corrida final:** la Prueba 2 repite el error de *Giant Steps*. La Prueba 4 dice que sus sesiones fueron en mayo de 1959, cuando la fuente habla solo de las principales.
   - **Otras fallas:** a veces queda sin explicar un término técnico a un principiante, o aparece una descripción del sonido sin respaldo.
 - **La identidad.** El Selector de Oyente es una lista de cuatro nombres, sin contraseña. Por eso, un programa de la misma computadora podría escribir hablándole directo al MCP, y la auditoría lo anotaría como aprobado. Lo dedujimos del código; no lo probamos.
