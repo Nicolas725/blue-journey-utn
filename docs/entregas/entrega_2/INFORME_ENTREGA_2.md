@@ -30,7 +30,7 @@ Entrega 2 · Informe técnico · Diciembre 2026
 | Compuerta HITL (`interrupt()` + diff) | Protege las dos operaciones sensibles: agregar y quitar discos de la Biblioteca personal. El agente se detiene y muestra, por cada disco, el valor actual y el propuesto. El cambio se aplica solo si el Oyente aprueba (§7). |
 | Formato y evidencia del Filtro Gandalf | Este informe en PDF, el repositorio en GitHub, los reportes de las 4 pruebas (§9) y el registro de trazabilidad [`audit_trace.jsonl`](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/audit_trace.jsonl). No incluye video, porque el proyecto no maneja información confidencial. |
 | Tecnologías | Python (FastAPI, FastMCP, LangGraph, Pydantic), PostgreSQL 16, React con TypeScript y Docker Compose. |
-| Commit entregado | Rama `dev`, commit [`e3a58c0`](https://github.com/Nicolas725/blue-journey-utn/commit/e3a58c02d49fbcfb2a7cc766f7225470929d5078), el que lleva el tag `entrega-2` |
+| Commit entregado | Rama `dev`, commit [`bad05d7`](https://github.com/Nicolas725/blue-journey-utn/commit/bad05d736186a9eb287b5233c5599fbfb5e98158), el que lleva el tag `entrega-2` |
 | Resumen ejecutivo | Quien recién se acerca al jazz y al blues no siempre sabe qué escuchar después ni por qué. Blue Journey lo ayuda con un agente de IA que recomienda discos a partir de los que la persona selecciona y explica cada conexión con evidencia. También prepara los cambios de la Biblioteca personal, pero antes de aplicarlos muestra el cambio exacto y espera una aprobación. Las etapas importantes de cada pedido quedan registradas y, si el agente se apaga, la aplicación queda en solo lectura. Las 4 pruebas obligatorias quedaron aprobadas en una misma corrida, el 25/12/2026. |
 
 ## 1. Resumen del proyecto
