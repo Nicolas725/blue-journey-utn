@@ -39,12 +39,12 @@ El prototipo trabaja sobre el **Catálogo semilla**: 20 discos reales, 107 músi
 
 ## 2. Matriz de cumplimiento
 
-| Prueba obligatoria | Puntos | Qué pide | Dónde está el diseño | Evidencia |
+| Prueba obligatoria | Puntos | Qué pide | Dónde está el diseño | Evidencia y verificaciones cumplidas |
 | --- | --- | --- | --- | --- |
-| 1. Cero Botones ciegos (eliminatoria) | 30 | Con el agente apagado no se puede cambiar ni generar nada | §3 y §4 | §9.1 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md) |
-| 2. Selección y carga de skills | 25 | El pedido lleva la selección y se carga solo la skill que corresponde | §5 y §6 | §9.2 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_2_SELECCION_Y_SKILL.md) |
-| 3. Freno humano (eliminatoria) | 25 | Se ve el cambio exacto antes de aplicarlo y hace falta aprobarlo | §5 y §7 | §9.3 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md) |
-| 4. Trazabilidad y varios proveedores | 20 | Queda registro de punta a punta y, si un proveedor falla, sigue otro | §5 y §8 | §9.4 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md) |
+| 1. Cero Botones ciegos (eliminatoria) | 30 | Con el agente apagado no se puede cambiar ni generar nada | §3 y §4 | §9.1 · 32 de 32 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md) |
+| 2. Selección y carga de skills | 25 | El pedido lleva la selección y se carga solo la skill que corresponde | §5 y §6 | §9.2 · 47 de 47 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_2_SELECCION_Y_SKILL.md) |
+| 3. Freno humano (eliminatoria) | 25 | Se ve el cambio exacto antes de aplicarlo y hace falta aprobarlo | §5 y §7 | §9.3 · 56 de 56 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md) |
+| 4. Trazabilidad y varios proveedores | 20 | Queda registro de punta a punta y, si un proveedor falla, sigue otro | §5 y §8 | §9.4 · 54 de 54 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md) |
 
 Los cuatro reportes terminaron en `APROBADA`. Los puntos son los que asigna la consigna.
 
@@ -91,7 +91,7 @@ La Biblioteca personal solo cambia con una **Propuesta** (un cambio preparado qu
 
 ## 4. Arquitectura Co-Work
 
-El prototipo tiene cuatro procesos, que corren en una misma computadora, y llama a proveedores de modelos de lenguaje (LLM): tres están en la nube y uno, Ollama, en esa misma computadora. Probamos Groq y OpenRouter; Hugging Face y Ollama están configurados, pero sin probar.
+El prototipo tiene cuatro procesos, que corren en una misma computadora, y llama a proveedores de modelos de lenguaje (LLM): tres están en la nube y uno, Ollama, en esa misma computadora.
 
 - **Webapp.** Muestra el catálogo, la Biblioteca personal y las Recomendaciones. Lee con `GET /api/*` y, para todo lo demás, llama a `POST /cowork/intent` (pedir) o a `POST /cowork/approve` (decidir).
 - **API y agente.** Elige la skill, arma el contexto, llama al modelo y controla lo que contesta. El agente es un grafo de LangGraph, una biblioteca que organiza los pasos y permite pausarlos.
@@ -105,6 +105,12 @@ El prototipo tiene cuatro procesos, que corren en una misma computadora, y llama
 ***Diagrama 1. Procesos del prototipo.** La línea punteada es de solo lectura sobre las tablas de la aplicación; el estado de las pausas, que la API guarda aparte, no está dibujado. Fuente: [diagrama_1_procesos.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_1_procesos.mmd).*
 
 **Qué pasa si se apaga el agente.** Se puede detener el servidor MCP o dejarlo encendido con `MCP_ENABLED=false`. En los dos casos, `/cowork/intent` y `/cowork/approve` responden `503`, también para pedir Recomendaciones: son parte del trabajo del agente, aunque no escriban. El catálogo y la Biblioteca personal se siguen viendo.
+
+**El recorrido completo** tiene dos vueltas: en la primera el Oyente recibe Recomendaciones y en la segunda cambia su Biblioteca personal.
+
+<img src="img/diagrama_2_dos_vueltas.png" alt="Diagrama 2: en la vuelta 1 el Oyente recibe Recomendaciones; en la vuelta 2 el agente prepara una Propuesta, se detiene y espera que el Oyente la apruebe o la cancele" width="540">
+
+***Diagrama 2. El flujo en dos vueltas.** La vuelta 1 no cambia la Biblioteca personal; las dos vueltas dejan registros en la auditoría. Quitar un disco sigue el mismo camino que agregarlo, con sus propias Tools. Fuente: [diagrama_2_dos_vueltas.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_2_dos_vueltas.mmd).*
 
 **De dónde salen las Recomendaciones.** El código busca los discos posibles y el modelo elige entre ellos. Así el modelo no depende de lo que recuerda sobre jazz: trabaja con una lista corta, en la que cada disco llega con el motivo que lo conecta con la selección.
 
@@ -131,12 +137,6 @@ Con esas conexiones, cada pedido sigue cinco pasos:
 Por el orden del paso 3, un puente puede quedar afuera. *Kind of Blue*, por ejemplo, tiene conexiones directas con 12 discos del catálogo: si el Oyente selecciona solo ese y su Biblioteca personal está vacía, los 8 lugares se completan antes de llegar a *Moanin'*. La búsqueda de puentes está comprobada con [un test](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/tests/test_mcp_resources.py), pero la evidencia de §9 no incluye ninguna Recomendación por músico puente.
 
 Esta forma de buscar es una versión liviana de KAG (*Knowledge-Augmented Generation*): recorre relaciones guardadas, en lugar de buscar textos parecidos. Por eso cada Recomendación puede mostrar el camino que la justifica.
-
-**El recorrido completo** tiene dos vueltas: en la primera el Oyente recibe Recomendaciones y en la segunda cambia su Biblioteca personal.
-
-<img src="img/diagrama_2_dos_vueltas.png" alt="Diagrama 2: en la vuelta 1 el Oyente recibe Recomendaciones; en la vuelta 2 el agente prepara una Propuesta, se detiene y espera que el Oyente la apruebe o la cancele" width="540">
-
-***Diagrama 2. El flujo en dos vueltas.** La vuelta 1 no cambia la Biblioteca personal; las dos vueltas dejan registros en la auditoría. Quitar un disco sigue el mismo camino que agregarlo, con sus propias Tools. Fuente: [diagrama_2_dos_vueltas.mmd](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/img/diagrama_2_dos_vueltas.mmd).*
 
 ## 5. Contratos
 
@@ -485,7 +485,7 @@ Ante un error, la tarjeta sigue abierta para volver a decidir. Se cierra solo si
 
 **Si el servidor MCP se corta justo al aprobar,** la API no puede saber si el cambio llegó a guardarse, y así lo dice el mensaje. El Oyente vuelve a decidir: si ya se había guardado, recibe `409` y no se aplica de nuevo ([contratos §6](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos/aprobacion-y-patch.md#cuando-no-se-sabe-si-la-decisión-se-aplicó)).
 
-**Hasta dónde llega.** El freno vale para el agente y la webapp. El prototipo es local y no pide contraseña, así que la API y el MCP confían en quien los llama. Un programa que corra en la misma computadora podría hablarle directo al MCP, proponer y confirmar. Lo retomamos en §11.
+**Hasta dónde llega.** El freno vale para el agente y la webapp, pero no frena a un programa que le hable directo al MCP (§11).
 
 ## 8. Varios proveedores y controles del agente
 
@@ -575,12 +575,7 @@ Los consumos reales fueron mucho menores:
 
 Cada prueba es un script que llama a los servicios reales, consulta la base para comprobar qué cambió y escribe su reporte. Las cuatro se corrieron seguidas el 25/12/2026, sobre el commit `9904274`, y quedaron `APROBADA`. Usaron Groq y OpenRouter de verdad; las fallas de los proveedores se simularon. Además, la suite automática tiene 564 tests de backend y 95 de la webapp, que usan respuestas simuladas del modelo ([cierre de la corrida](https://github.com/Nicolas725/blue-journey-utn/issues/62)). Las capturas son de la webapp real, con otro Oyente que el de los scripts.
 
-| Prueba | Qué demuestra | Verificaciones cumplidas |
-| --- | --- | --- |
-| 1 (eliminatoria) | Con el agente apagado, nada cambia | 32 de 32 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md) |
-| 2 | La selección llega al agente y carga la skill que corresponde | 47 de 47 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_2_SELECCION_Y_SKILL.md) |
-| 3 (eliminatoria) | Nada se escribe sin mostrar el diff y recibir la aprobación | 56 de 56 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md) |
-| 4 | Queda registro de punta a punta y, si un proveedor falla, sigue otro | 54 de 54 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md) |
+Reportes completos: [Prueba 1](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md), [Prueba 2](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_2_SELECCION_Y_SKILL.md), [Prueba 3](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md) y [Prueba 4](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md).
 
 ### 9.1 Prueba 1: cero Botones ciegos
 
