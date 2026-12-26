@@ -740,11 +740,22 @@ Este informe siguió la misma idea: lo escribió un agente, otro que no particip
 
 **Lo que el prototipo no garantiza**
 
-- **El texto de las explicaciones.** El control de nombres no ve una frase falsa armada con nombres permitidos. En la segunda medición, una explicación ubicó a *Giant Steps* en el jazz modal, otra puso a Elvin Jones en *Maiden Voyage* y otra llamó hard bop a *A Love Supreme*. La evidencia de la corrida final también tiene una frase falsa y otra inexacta sobre *Giant Steps*. A veces queda sin explicar un término técnico a un principiante, o aparece una descripción del sonido sin respaldo.
-- **La identidad.** El Selector de Oyente es una lista de cuatro nombres, sin contraseña. Por eso, un programa de la misma computadora podría escribir hablándole directo al MCP, y la auditoría lo anotaría como aprobado. Lo dedujimos del código; no lo probamos. El login es una línea futura.
-- **La separación de credenciales.** El contenedor de la API recibe también la credencial de administración que usa el script de instalación, aunque la API no la usa.
+- **El texto de las explicaciones.** El control de nombres revisa a quién se nombra, no lo que se dice: no ve una frase falsa armada con nombres permitidos.
+  - **En la segunda medición (10 pedidos):** una explicación ubicó a *Giant Steps* en el jazz modal, otra puso a Elvin Jones en *Maiden Voyage* y otra llamó hard bop a *A Love Supreme*.
+  - **En la evidencia de la corrida final:** la Prueba 2 repite el error de *Giant Steps*. La Prueba 4 dice que sus sesiones fueron en mayo de 1959, cuando la fuente habla solo de las principales.
+  - **Otras fallas:** a veces queda sin explicar un término técnico a un principiante, o aparece una descripción del sonido sin respaldo.
+- **La identidad.** El Selector de Oyente es una lista de cuatro nombres, sin contraseña. Por eso, un programa de la misma computadora podría escribir hablándole directo al MCP, y la auditoría lo anotaría como aprobado. Lo dedujimos del código; no lo probamos.
+- **La separación de credenciales.** El contenedor de la API recibe también la credencial de administración que usa el script de instalación, aunque la API no la usa. La separación de permisos protege de un error de la API, no de un código que lea esa credencial.
 - **Una aprobación sin respuesta.** Si el MCP no responde a una aprobación, el Oyente no sabe si el cambio se guardó y tiene que volver a decidir; nunca se aplica dos veces (§7).
-- **Algunas fuentes.** Las 20 relaciones entre discos salen de Wikipedia (19) y de Guitar Player (1). En dos, *Midnight Blue* → *Folk Singer* e *Idle Moments* → *A Love Supreme*, la fuente conecta a los artistas y no a los discos; la explicación dice solo lo que dice la fuente ([contratos §1](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos/modelo-y-oyentes.md#fuentes-de-los-datos-del-catálogo-semilla)). Los resúmenes de los discos los redactó un agente de IA a partir de Wikipedia en inglés, y el enlace de la ficha, a MusicBrainz, no los respalda. Los estilos son una clasificación nuestra: el enlace lleva al disco, no prueba el estilo.
+- **Las Propuestas sin decidir.** Una Propuesta que nadie aprueba ni cancela queda pendiente y no vence. Si la Biblioteca personal cambió y el cambio ya no se puede aplicar, aprobarla da `409` y no escribe nada. Falta definir si debe vencer ([pendiente](https://github.com/Nicolas725/blue-journey-utn/issues/77)).
+- **Algunas fuentes.** El detalle está en los [contratos §1](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos/modelo-y-oyentes.md#fuentes-de-los-datos-del-catálogo-semilla) y, para el año y el título, en el [registro de discrepancias](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/DISCREPANCIAS.md) (D-34). Esto es lo que no garantizan:
+
+| Dato | De dónde sale | Qué no garantiza |
+| --- | --- | --- |
+| Relaciones entre discos (20) | Wikipedia (19) y Guitar Player (1) | En dos, *Midnight Blue* → *Folk Singer* e *Idle Moments* → *A Love Supreme*, la fuente conecta a los artistas y no a los discos. La explicación guardada en el catálogo dice solo eso |
+| Resúmenes de los discos | Un agente de IA, a partir de Wikipedia en inglés | El enlace de la ficha, a MusicBrainz, respalda los datos del disco y no el resumen |
+| Estilos | Clasificación nuestra | El enlace lleva al disco, no prueba el estilo |
+| Año y título | La lista de 20 discos que definió el equipo | En cuatro, MusicBrainz da otro año: *Blue Train*, *Speak No Evil*, *Idle Moments* e *I Left My Blues in San Francisco*. En el último también cambia el título |
 
 **Lo que no comprobamos**
 
@@ -754,5 +765,6 @@ Este informe siguió la misma idea: lo escribió un agente, otro que no particip
 
 **Líneas futuras, no construidas**
 
+- **Un login.** Reemplazaría al Selector de Oyente. Para cerrar también el acceso directo, el MCP tendría que comprobar quién lo llama.
 - **Un modelo chico propio.** Con más skills, un SLM podría reemplazar las reglas del router. Se podría ajustar con LoRA, una técnica que entrena solo una parte pequeña del modelo con ejemplos propios.
 - **Caracterizar la música a escala.** Para recomendar por clima o por sonido en un catálogo grande, analizaríamos el audio de discos digitalizados por el equipo, siempre que tuviéramos derecho a usarlos así. Los datos obtenidos se guardarían en tablas, por disco y con el método usado, para poder citarlos como evidencia. Hay herramientas para probar: [Essentia](https://essentia.upf.edu/licensing_information.html) (licencia AGPLv3, con modelos CC BY-NC-SA 4.0, de uso no comercial) y [CLAP para música](https://huggingface.co/laion/larger_clap_music) (Apache-2.0), licencias consultadas el 25/12/2026. El límite sería conseguir audio con permiso, no el modelo.
