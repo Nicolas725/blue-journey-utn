@@ -18,15 +18,19 @@ Entrega 2 · Informe técnico · Diciembre 2026
 
 | **Campo de Ficha Técnica** | **Especificación del Equipo** |
 | --- | --- |
-| Nombre del proyecto | Blue Journey: aplicación web donde una persona explora discos de jazz y blues, le pide Recomendaciones a un agente de IA y arma su Biblioteca personal. |
-| Integrantes y roles | Lucas Gabriel Vallejos: Negocio · Nicolás Collovati: Datos · Juan Manuel Alvares: Arquitectura y Lógica. |
-| Área / dominio | Cultura y descubrimiento musical: recomendación explicable de discos de jazz y blues. |
-| Organización destinataria | Proyecto académico (UTN FRBA), pensado para oyentes principiantes e intermedios. |
-| Qué se entrega | Este informe y un prototipo que funciona de punta a punta en una computadora local, con sus pruebas y su evidencia. |
+| Nombre del proyecto (continuidad de la Entrega 1) | Blue Journey: aplicación web donde una persona explora discos de jazz y blues, le pide Recomendaciones a un agente de IA y arma su Biblioteca personal. Es el mismo proyecto de la Entrega 1. Repositorio: [github.com/Nicolas725/blue-journey-utn](https://github.com/Nicolas725/blue-journey-utn). |
+| Integrantes y roles agénticos | Lucas Gabriel Vallejos: Negocio y Motor IA · Nicolás Collovati: Datos y pruebas · Juan Manuel Alvares: Arquitectura y Lógica (Diseño Lógico, Puente UI, Skills, FastMCP y HITL). Son los roles del diseño; el código lo escribieron agentes de IA, sin reparto por persona (§10). |
+| Área / dominio y organización destinataria | Cultura y descubrimiento musical: recomendación explicable de discos de jazz y blues. Proyecto académico (UTN FRBA), pensado para oyentes principiantes e intermedios. |
+| Alcance entregado (lógico + programa) | Diseño lógico completo: diagramas, contratos, skills, bootstrap y freno humano (§3 a §8). Programa: un prototipo que funciona de punta a punta en una computadora local, con sus pruebas y su evidencia (§9). |
+| Método de trabajo con la IA asistente | Claude Code y Antigravity, con un flujo de skills que separa pensar, especificar, construir y revisar. La IA propone y nosotros decidimos (§10). `AGENT_BOOTSTRAP.md` le da las reglas al asistente que recibe el proyecto (§6.4). |
+| Motor de razonamiento multi-proveedor | Principal: Groq (`openai/gpt-oss-20b`). Primer respaldo: OpenRouter (`nvidia/nemotron-3.5-super-vl:free`). Los dos están probados con el servicio real. Hugging Face y Ollama están configurados y sin probar. El orden y las claves se definen en `.env`. La skill se elige con reglas, en lugar de un SLM Router (§8). |
+| Arquitectura Zero Blind Buttons (UI ↔ agente) | Eliminamos un Botón ciego, el alta inmediata en la Biblioteca personal (§3). Ahora la webapp manda `{selected_ids, current_view, human_intent, constraints}` al agente, y cada cambio aprobado vuelve como JSON Patch (§5). |
+| Skills progresivas (`SKILL.md`) | Tres: `recommend_albums`, `add_to_library` y `remove_from_library`. Se activan por la pantalla y las palabras del pedido, como «recomendame», «agregá» o «quitá», y se carga solo la que corresponde. Cada una trae sus reglas, sus Tools autorizadas y su criterio de validación (§6). |
+| Servidor FastMCP y capa física | 3 Resources, que leen de PostgreSQL la ficha de un disco, sus conexiones y la Biblioteca personal. 6 Tools tipadas con Pydantic: proponer y confirmar un alta, proponer y confirmar una baja, cancelar una Propuesta y registrar un evento. No usa sensores, OCR ni impresoras. |
+| Compuerta HITL (`interrupt()` + diff) | Protege las dos operaciones sensibles: agregar y quitar discos de la Biblioteca personal. El agente se detiene y muestra, por cada disco, el valor actual y el propuesto. El cambio se aplica solo si el Oyente aprueba (§7). |
+| Formato y evidencia del Filtro Gandalf | Este informe en PDF, el repositorio en GitHub, los reportes de las 4 pruebas (§9) y el registro de trazabilidad [`audit_trace.jsonl`](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/audit_trace.jsonl). No incluye video, porque el proyecto no maneja información confidencial. |
 | Tecnologías | Python (FastAPI, FastMCP, LangGraph, Pydantic), PostgreSQL 16, React con TypeScript y Docker Compose. |
-| Modelos de lenguaje | Groq (`openai/gpt-oss-20b`) y OpenRouter (`nvidia/nemotron-3.5-super-vl:free`), los dos probados con el servicio real. Hugging Face y Ollama están configurados y sin probar. |
-| Repositorio | [github.com/Nicolas725/blue-journey-utn](https://github.com/Nicolas725/blue-journey-utn) (privado) · rama `dev` · tag `entrega-2` |
-| Commit entregado | [`e3a58c0`](https://github.com/Nicolas725/blue-journey-utn/commit/e3a58c02d49fbcfb2a7cc766f7225470929d5078), el que lleva el tag `entrega-2` |
+| Commit entregado | Rama `dev`, commit [`e3a58c0`](https://github.com/Nicolas725/blue-journey-utn/commit/e3a58c02d49fbcfb2a7cc766f7225470929d5078), el que lleva el tag `entrega-2` |
 | Resumen ejecutivo | Quien recién se acerca al jazz y al blues no siempre sabe qué escuchar después ni por qué. Blue Journey lo ayuda con un agente de IA que recomienda discos a partir de los que la persona selecciona y explica cada conexión con evidencia. También prepara los cambios de la Biblioteca personal, pero antes de aplicarlos muestra el cambio exacto y espera una aprobación. Las etapas importantes de cada pedido quedan registradas y, si el agente se apaga, la aplicación queda en solo lectura. Las 4 pruebas obligatorias quedaron aprobadas en una misma corrida, el 25/12/2026. |
 
 ## 1. Resumen del proyecto
