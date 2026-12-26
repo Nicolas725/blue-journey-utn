@@ -575,17 +575,33 @@ Los consumos reales fueron mucho menores:
 
 Cada prueba es un script que llama a los servicios reales, consulta la base para comprobar qué cambió y escribe su reporte. Las cuatro se corrieron seguidas el 25/12/2026, sobre el commit `9904274`, y quedaron `APROBADA`. Usaron Groq y OpenRouter de verdad; las fallas de los proveedores se simularon. Además, la suite automática tiene 564 tests de backend y 95 de la webapp, que usan respuestas simuladas del modelo ([cierre de la corrida](https://github.com/Nicolas725/blue-journey-utn/issues/62)). Las capturas son de la webapp real, con otro Oyente que el de los scripts.
 
+| Prueba | Qué demuestra | Verificaciones cumplidas |
+| --- | --- | --- |
+| 1 (eliminatoria) | Con el agente apagado, nada cambia | 32 de 32 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md) |
+| 2 | La selección llega al agente y carga la skill que corresponde | 47 de 47 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_2_SELECCION_Y_SKILL.md) |
+| 3 (eliminatoria) | Nada se escribe sin mostrar el diff y recibir la aprobación | 56 de 56 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md) |
+| 4 | Queda registro de punta a punta y, si un proveedor falla, sigue otro | 54 de 54 · [reporte](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md) |
+
 ### 9.1 Prueba 1: cero Botones ciegos
 
-El script lee la lista de rutas que publica la API y encuentra solo dos que no son de lectura: `POST /cowork/intent` y `POST /cowork/approve`. Una ruta oculta no aparecería en esa lista. Eso lo comprueba [la suite](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/tests/test_proof_1.py): las únicas ocultas que aceptan pedidos son dos simuladores de proveedores, que existen solo en modo de demostración y no escriben datos. El script también confirma que `bj_api` solo puede leer las 10 tablas de la aplicación. Después, con una Propuesta pendiente, apaga el agente de las dos formas:
+El script comprueba tres cosas:
+
+1. **Por dónde se puede escribir.** De las rutas que publica la API, solo dos no son de lectura: `POST /cowork/intent` y `POST /cowork/approve`.
+2. **Con qué permisos.** `bj_api`, el rol con el que la API se conecta a la base, solo puede leer las 10 tablas de la aplicación.
+3. **Qué pasa con el agente apagado.** Con una Propuesta pendiente, lo apaga de las dos formas que muestra la tabla.
+
+Una ruta oculta no aparecería entre las que publica la API. Eso lo comprueba [la suite](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/tests/test_proof_1.py): las únicas ocultas que aceptan pedidos son dos simuladores de proveedores, que existen solo en modo de demostración y no escriben datos.
 
 | Pedido con el agente apagado | `docker compose stop mcp` | `MCP_ENABLED=false` |
 | --- | --- | --- |
 | Pedir Recomendaciones, agregar o quitar | `503 mcp_disabled` | `503 mcp_disabled` |
 | Aprobar la Propuesta pendiente | `503 mcp_disabled` | `503 mcp_disabled` |
 | Llamar a una Tool directo en el MCP | No aplica: está detenido | Rechazada |
+| Agregar o quitar sin pasar por el agente (`POST` y `DELETE` en `/api/library`) | No se probó | `405` o `404`: esas rutas no existen |
 | Leer el catálogo y la Biblioteca personal | `200` | `200` |
 | Filas modificadas en Bibliotecas y Propuestas | 0 | 0 |
+
+Esto contesta la API al pedir Recomendaciones con el MCP detenido:
 
 ```json
 { "detail": { "reason": "mcp_disabled",
@@ -596,8 +612,6 @@ El script lee la lista de rutas que publica la API y encuentra solo dos que no s
 <img src="img/1_agente_apagado_503.png" alt="Captura de la webapp con el agente apagado: avisa que no se puede cambiar nada" width="440">
 
 ***Captura 1.** Con el agente apagado, el pedido no se cumple y el catálogo se sigue viendo. La webapp muestra el aviso; el código `503` está en el reporte.*
-
-Se cumplieron las 32 verificaciones. [Reporte completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md).
 
 ### 9.2 Prueba 2: selección y carga de skills
 
@@ -616,7 +630,9 @@ El pedido sale con la selección, sin copiar ni pegar:
 | «hola, ¿cómo andás?» | Ninguna: `no_skill`, causa `none` |
 | «recomendame y agregá a mi biblioteca» | Ninguna: `no_skill`, causa `ambiguous` |
 
-Los Resources responden según el disco seleccionado: *Kind of Blue* trae 37 caminos hacia otros discos y *Folk Singer*, 11. Una de las tres Recomendaciones del primer pedido, con uno de los tres caminos de su evidencia:
+Los MCP Resources devuelven solo las conexiones de los discos seleccionados: 37 para *Kind of Blue* y 11 para *Folk Singer*. Varias pueden llevar al mismo disco.
+
+Una de las tres Recomendaciones del primer pedido, con una de las tres conexiones de su evidencia:
 
 ```json
 { "album_id": "a-love-supreme-1965",
@@ -627,11 +643,11 @@ Los Resources responden según el disco seleccionado: *Kind of Blue* trae 37 cam
                  "source_url": "https://musicbrainz.org/release-group/77cf47ba-58cd-3f3d-a5f9-79bf89860421" }] }
 ```
 
+Otra de las tres Recomendaciones, la de *Giant Steps*, tiene una frase falsa: dice que sigue la línea del jazz modal, y el Catálogo semilla lo clasifica como hard bop (§11).
+
 <img src="img/2_seleccion_y_recomendaciones.png" alt="Captura de la webapp con la selección, el pedido y la primera Recomendación con su evidencia" width="440">
 
-***Captura 2.** El pedido con el disco seleccionado y la primera de las tres Recomendaciones con su evidencia.*
-
-Se cumplieron las 47 verificaciones. [Reporte completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_2_SELECCION_Y_SKILL.md).
+***Captura 2.** El pedido con el disco seleccionado y la primera de las tres Recomendaciones con su evidencia. El panel muestra 0/5 porque la webapp vacía la selección al entregar las Recomendaciones.*
 
 ### 9.3 Prueba 3: freno humano con diff exacto
 
@@ -654,8 +670,6 @@ El script también aplica el JSON Patch sobre la Biblioteca anterior y comprueba
 
 ***Captura 4.** Después de aprobar, el disco aparece en Mi Biblioteca marcado como «Nuevo».*
 
-Se cumplieron las 56 verificaciones. [Reporte completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md).
-
 ### 9.4 Prueba 4: trazabilidad y varios proveedores
 
 | Situación | Qué pasó |
@@ -666,16 +680,30 @@ Se cumplieron las 56 verificaciones. [Reporte completo](https://github.com/Nicol
 | El proveedor no contesta (límite bajado a 2 s para la prueba) | `503 time_limit` y evento `HARD_STOP` |
 | Búsqueda de claves en los archivos y en las respuestas | Ninguna expuesta |
 
-Un alta completa deja seis eventos con un solo `trace_id`: `INTENT_RECEIVED` → `SKILL_LOADED` → `LLM_ANSWERED` → `HITL_PROPOSAL_CREATED` → `HITL_APPROVED` → `MCP_TOOL_COMMITTED`. Estas son la primera y la última línea en [`audit_trace.jsonl`](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/audit_trace.jsonl):
+Un alta completa deja seis eventos con un solo `trace_id`:
+
+| Qué pide la consigna | Evento | Qué deja anotado |
+| --- | --- | --- |
+| Selección humana | `INTENT_RECEIVED` | Discos seleccionados, vista y pedido |
+| Skill cargada | `SKILL_LOADED` | `add_to_library`, versión 1.0.0 |
+| (agregado nuestro) | `LLM_ANSWERED` | Proveedor, modelo y tokens |
+| MCP Tool | `HITL_PROPOSAL_CREATED` | `propose_add_to_library`, la Propuesta y su JSON Patch |
+| Aprobación HITL | `HITL_APPROVED` | Quién aprobó: `ariel` |
+| Estado persistido | `MCP_TOOL_COMMITTED` | `confirm_add_to_library` y el JSON Patch aplicado |
+
+Esta es la última línea de [`audit_trace.jsonl`](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/audit_trace.jsonl), la del cambio aplicado:
 
 ```json
-{"ts": "2026-12-25T18:51:49.626249Z", "trace_id": "d09179e7-5dc7-4718-afd0-62dc074c4369", "stage": "INTENT_RECEIVED", "listener_id": "ariel", "skill": null, "skill_version": null, "mcp_tool": null, "proposal_id": null, "selected_ids": ["a-love-supreme-1965"], "reviewed_by": null, "json_patch": null, "detail": {"constraints": {"max_recommendations": 5}, "current_view": "catalog", "human_intent": "agregá los discos seleccionados a mi biblioteca"}}
 {"ts": "2026-12-25T18:51:50.484495Z", "trace_id": "d09179e7-5dc7-4718-afd0-62dc074c4369", "stage": "MCP_TOOL_COMMITTED", "listener_id": "ariel", "skill": "add_to_library", "skill_version": "1.0.0", "mcp_tool": "confirm_add_to_library", "proposal_id": "HITL-3A254002", "selected_ids": ["a-love-supreme-1965"], "reviewed_by": "ariel", "json_patch": [{"op": "add", "path": "/library/a-love-supreme-1965", "value": {"title": "A Love Supreme", "artist": "John Coltrane", "added_at": "2026-12-25T18:51:50.480996Z", "proposal_id": "HITL-3A254002"}}], "detail": {}}
 ```
 
-Se leen los discos seleccionados, la skill y su versión, la Tool, quién aprobó y qué cambió. En toda la corrida, la vuelta completa, desde el pedido hasta la respuesta, tardó alrededor de 1 s en las Recomendaciones de Groq y 5,1 s en la de OpenRouter (4,7 s son de la llamada); preparar una Propuesta llevó entre 0,6 y 0,9 s. Son 10 respuestas: una muestra, no una prueba de rendimiento.
+**Cuánto tardó cada respuesta, según la auditoría:**
 
-Se cumplieron las 54 verificaciones. [Reporte completo](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md).
+- Recomendaciones con Groq (2): 1,0 y 1,2 s.
+- Recomendaciones con OpenRouter (1): 5,1 s, de los que 4,7 s son de la llamada al modelo.
+- Propuestas con Groq (7): entre 0,6 y 0,9 s.
+
+Son 10 respuestas: una muestra, no una prueba de rendimiento.
 
 ## 10. Cómo trabajamos con la IA
 
