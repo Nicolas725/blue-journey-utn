@@ -26,7 +26,7 @@ Entrega 2 · Informe técnico · Diciembre 2026
 | Tecnologías | Python (FastAPI, FastMCP, LangGraph, Pydantic), PostgreSQL 16, React con TypeScript y Docker Compose. |
 | Modelos de lenguaje | Groq (`openai/gpt-oss-20b`) y OpenRouter (`nvidia/nemotron-3.5-super-vl:free`), los dos probados con el servicio real. Hugging Face y Ollama están configurados y sin probar. |
 | Repositorio | [github.com/Nicolas725/blue-journey-utn](https://github.com/Nicolas725/blue-journey-utn) (privado) · rama `dev` · tag `entrega-2` |
-| Commit entregado | [`4b4d3c2`](https://github.com/Nicolas725/blue-journey-utn/commit/4b4d3c2ff94f03325460b56ade5d42cd66a3b538), el que lleva el tag `entrega-2` |
+| Commit entregado | El que lleva el tag `entrega-2` |
 | Resumen ejecutivo | Quien recién se acerca al jazz y al blues no siempre sabe qué escuchar después ni por qué. Blue Journey lo ayuda con un agente de IA que recomienda discos a partir de los que la persona selecciona y explica cada conexión con evidencia. También prepara los cambios de la Biblioteca personal, pero antes de aplicarlos muestra el cambio exacto y espera una aprobación. Las etapas importantes de cada pedido quedan registradas y, si el agente se apaga, la aplicación queda en solo lectura. Las 4 pruebas obligatorias quedaron aprobadas en una misma corrida, el 25/12/2026. |
 
 ## 1. Resumen del proyecto
@@ -498,7 +498,14 @@ Ante un error, la tarjeta sigue abierta para volver a decidir. Se cierra solo si
 | 3 | Hugging Face | `openai/gpt-oss-20b:cheapest` | No |
 | 4 | Ollama, en la propia computadora | `qwen3:4b` | No |
 
-Groq va primero porque es gratuito, respeta el formato pedido y está probado. Si a un proveedor le falta la clave, el agente lo saltea. Todos reciben el mismo prompt, piden el mismo formato y pasan por el mismo validador; que un modelo respete ese formato depende de cada uno.
+**Por qué ese orden** ([investigación](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/research/proveedores-llm-openai-compatibles.md)):
+
+- **Groq** va primero porque es gratuito, respeta el formato pedido y está probado.
+- **OpenRouter** es el primer respaldo: también tiene modelos gratuitos y lo probamos.
+- **Hugging Face** va después de los gratuitos porque se paga por uso.
+- **Ollama** no tiene límite de pedidos, pero va último: sin GPU, puede no llegar a contestar en los 20 s que tiene cada proveedor. La guía de la cátedra lo pone primero en su ejemplo.
+
+Si a un proveedor le falta la clave, el agente lo saltea. Todos reciben el mismo prompt, piden el mismo formato y pasan por el mismo validador; que un modelo respete ese formato depende de cada uno.
 
 | Qué contestó el proveedor | Qué hace el agente |
 | --- | --- |
@@ -515,7 +522,7 @@ Groq va primero porque es gratuito, respeta el formato pedido y está probado. S
 | Quién decide el recorrido | El modelo; puede repetirse o no terminar | El código: es fijo para cada skill |
 | Dependencia del proveedor | De cómo maneja las Tools cada uno | De que respete un formato JSON |
 
-ReAct tiene sentido cuando no se sabe de antemano qué pasos hacen falta, y aquí sí se sabe. Al modelo le queda elegir discos entre los candidatos y explicar por qué.
+ReAct tiene sentido cuando no se sabe de antemano qué pasos hacen falta. En Blue Journey ya los conocemos: para recomendar son los cinco pasos de §4, y para cambiar la Biblioteca personal, las dos fases de §7. El modelo no decide ese recorrido: elige los discos y redacta la explicación o el resumen del cambio.
 
 **Reglas en lugar de un SLM.** La consigna nombra un SLM rápido (un modelo de lenguaje chico) para elegir la skill, y la guía de la cátedra acepta también reglas. Elegimos reglas: con tres skills alcanzan, y Groq ya no ofrece gratis un modelo chico. Además, las reglas no cuestan nada, no suman espera y dan siempre la misma respuesta.
 
@@ -573,7 +580,7 @@ Los consumos reales fueron mucho menores:
 
 ## 9. Evidencia de las 4 pruebas
 
-Cada prueba es un script que llama a los servicios reales, consulta la base para comprobar qué cambió y escribe su reporte. Las cuatro se corrieron seguidas el 25/12/2026, sobre el commit `9904274`, y quedaron `APROBADA`. Usaron Groq y OpenRouter de verdad; las fallas de los proveedores se simularon. Además, la suite automática tiene 564 tests de backend y 95 de la webapp, que usan respuestas simuladas del modelo ([cierre de la corrida](https://github.com/Nicolas725/blue-journey-utn/issues/62)). Las capturas son de la webapp real, con otro Oyente que el de los scripts.
+Cada prueba es un script que llama a los servicios reales, consulta la base para comprobar qué cambió y escribe su reporte. Las cuatro se corrieron seguidas el 25/12/2026, sobre el commit `9904274`, y quedaron `APROBADA`. Usaron los servicios reales de Groq y OpenRouter; las fallas de los proveedores se simularon. Además, la suite automática tiene 564 tests de backend y 95 de la webapp, que usan respuestas simuladas del modelo ([cierre de la corrida](https://github.com/Nicolas725/blue-journey-utn/issues/62)). Las capturas son de la webapp real, con otro Oyente que el de los scripts.
 
 Reportes completos: [Prueba 1](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_1_ZERO_BLIND_BUTTONS.md), [Prueba 2](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_2_SELECCION_Y_SKILL.md), [Prueba 3](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_3_FRENO_HITL_DIFF.md) y [Prueba 4](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/pruebas/PRUEBA_4_TRAZABILIDAD_Y_MULTI_IA.md).
 
@@ -702,7 +709,7 @@ Son solo 10 respuestas, así que no alcanzan para medir el rendimiento.
 
 ## 10. Cómo trabajamos con la IA
 
-Usamos asistentes de programación en todo el proyecto. Lucas y Juan Manuel trabajaron con Claude Code, y Nicolás, con Antigravity. El trabajo siguió un flujo de skills que separa pensar, especificar, construir y revisar. Son [las skills de Matt Pocock](https://github.com/mattpocock/skills), instrucciones para el asistente que programa; no son las tres `SKILL.md` de §6, que usa el agente de Blue Journey.
+Los tres usamos asistentes de programación en todo el proyecto: Claude Code (Lucas y Juan Manuel) y Antigravity (Nicolás). Seguimos un flujo de skills que separa pensar, especificar, construir y revisar. Son [las skills de Matt Pocock](https://github.com/mattpocock/skills), instrucciones para el asistente que programa; no son las tres `SKILL.md` de §6, que usa el agente de Blue Journey.
 
 | Paso | Qué hizo la IA | Qué quedó |
 | --- | --- | --- |
@@ -718,18 +725,18 @@ Usamos asistentes de programación en todo el proyecto. Lucas y Juan Manuel trab
 
 - **Un solo vocabulario:** el del glosario, en el código, los tests y los documentos.
 - **Nada sin respaldo:** en la auditoría y en este informe, cada afirmación técnica tiene que apoyarse en un archivo, una decisión o la evidencia.
-- **La IA no desempata:** si dos fuentes se contradicen, lo anota y recomienda; decide el equipo.
+- **La IA no desempata:** si dos fuentes se contradicen, lo anota y recomienda; decidimos nosotros.
 - **La evidencia no se edita a mano:** solo la escriben los scripts de las pruebas.
 
-**Dónde decidió una persona.** La IA propuso y el equipo resolvió. Tres decisiones que cambiaron el proyecto:
+**Dónde decidimos nosotros.** La IA propuso y nosotros resolvimos. Tres decisiones que cambiaron el proyecto:
 
-- Los cambios que pedía la auditoría no empezaron hasta que el equipo decidió las 54 discrepancias, una por una ([decisión](https://github.com/Nicolas725/blue-journey-utn/issues/60)). No siempre aceptó la recomendación. Por ejemplo, la IA proponía que quedarse sin saldo en un proveedor siguiera cortando la cadena, y el equipo prefirió pasar al siguiente.
-- De las tres versiones de la webapp, una persona eligió la del panel lateral y pidió cinco ajustes ([decisión](https://github.com/Nicolas725/blue-journey-utn/issues/13)).
-- El control de nombres quedó apagado cuando la primera medición no cumplió el criterio acordado: 2 Abstenciones en 20 pedidos, y se aceptaba 1. El equipo eligió qué cambiar y pidió medir de nuevo. Con 0 en 10, se activó (§8).
+- Los cambios que pedía la auditoría no empezaron hasta que decidimos las 54 discrepancias, una por una ([decisión](https://github.com/Nicolas725/blue-journey-utn/issues/60)). No siempre aceptamos la recomendación. Por ejemplo, la IA proponía que quedarse sin saldo en un proveedor siguiera cortando la cadena, y preferimos pasar al siguiente.
+- De las tres versiones de la webapp, uno de nosotros eligió la del panel lateral y pidió cinco ajustes ([decisión](https://github.com/Nicolas725/blue-journey-utn/issues/13)).
+- El control de nombres quedó apagado cuando la primera medición no cumplió el criterio acordado: 2 Abstenciones en 20 pedidos, y se aceptaba 1. Elegimos qué cambiar y pedimos medir de nuevo. Con 0 en 10, se activó (§8).
 
 **Qué aprendimos.** Un test puede pasar sin comprobar lo que dice su nombre. Lo vimos en la revisión: la Prueba 4 buscaba claves expuestas en la auditoría después de taparlas, así que no podía fallar. Desde entonces, todo control de seguridad necesita un test que plante la falla y la detecte ([estándares](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/CODING_STANDARDS.md)).
 
-También controlamos este informe más de una vez. Lo escribió un agente, otro que no participó lo devolvió dos veces con correcciones, y después el equipo lo revisó sección por sección, con ayuda de un agente. En esa última revisión todavía apareció una cita equivocada de `audit_trace.jsonl`, ya corregida.
+También controlamos este informe más de una vez. Lo escribió un agente, otro que no participó lo devolvió dos veces con correcciones, y después lo revisamos sección por sección, con ayuda de un agente. En esa última revisión todavía apareció una cita equivocada de `audit_trace.jsonl`, ya corregida.
 
 ## 11. Limitaciones y líneas futuras
 
@@ -750,7 +757,7 @@ También controlamos este informe más de una vez. Lo escribió un agente, otro 
 | Relaciones entre discos (20) | Wikipedia (19) y Guitar Player (1) | En dos, *Midnight Blue* → *Folk Singer* e *Idle Moments* → *A Love Supreme*, la fuente conecta a los artistas y no a los discos. La explicación guardada en el catálogo dice solo eso |
 | Resúmenes de los discos | Un agente de IA, a partir de Wikipedia en inglés | El enlace de la ficha, a MusicBrainz, respalda los datos del disco y no el resumen |
 | Estilos | Clasificación nuestra | El enlace lleva al disco, no prueba el estilo |
-| Año y título | La lista de 20 discos que definió el equipo | En cuatro, MusicBrainz da otro año: *Blue Train*, *Speak No Evil*, *Idle Moments* e *I Left My Blues in San Francisco*. En el último también cambia el título |
+| Año y título | La lista de 20 discos que definimos | En cuatro, MusicBrainz da otro año: *Blue Train*, *Speak No Evil*, *Idle Moments* e *I Left My Blues in San Francisco*. En el último también cambia el título |
 
 **Lo que no comprobamos**
 
@@ -763,4 +770,4 @@ También controlamos este informe más de una vez. Lo escribió un agente, otro 
 
 - **Un login.** Reemplazaría al Selector de Oyente. Para cerrar también el acceso directo, el MCP tendría que comprobar quién lo llama.
 - **Un modelo chico propio.** Con más skills, un SLM podría reemplazar las reglas del router. Se podría ajustar con LoRA, una técnica que entrena solo una parte pequeña del modelo con ejemplos propios.
-- **Caracterizar la música a escala.** Para recomendar por clima o por sonido en un catálogo grande, analizaríamos el audio de discos digitalizados por el equipo, siempre que tuviéramos derecho a usarlos así. Los datos obtenidos se guardarían en tablas, por disco y con el método usado, para poder citarlos como evidencia. Hay herramientas para probar: [Essentia](https://essentia.upf.edu/licensing_information.html) (licencia AGPLv3, con modelos CC BY-NC-SA 4.0, de uso no comercial) y [CLAP para música](https://huggingface.co/laion/larger_clap_music) (Apache-2.0), licencias consultadas el 25/12/2026. El límite sería conseguir audio con permiso, no el modelo.
+- **Caracterizar la música a escala.** Para recomendar por clima o por sonido en un catálogo grande, analizaríamos el audio de discos que digitalizáramos nosotros, siempre que tuviéramos derecho a usarlos así. Los datos obtenidos se guardarían en tablas, por disco y con el método usado, para poder citarlos como evidencia. Hay herramientas para probar: [Essentia](https://essentia.upf.edu/licensing_information.html) (licencia AGPLv3, con modelos CC BY-NC-SA 4.0, de uso no comercial) y [CLAP para música](https://huggingface.co/laion/larger_clap_music) (Apache-2.0), licencias consultadas el 25/12/2026. El límite sería conseguir audio con permiso, no el modelo.
