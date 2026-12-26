@@ -707,7 +707,7 @@ Son 10 respuestas: una muestra, no una prueba de rendimiento.
 
 ## 10. Cómo trabajamos con la IA
 
-Usamos asistentes de programación (Claude Code) en todo el proyecto, con un flujo de skills de trabajo que separa pensar, especificar, construir y revisar.
+Usamos asistentes de programación en todo el proyecto: Lucas y Juan Manuel, Claude Code; Nicolás, Antigravity. El trabajo siguió un flujo de skills que separa pensar, especificar, construir y revisar. Son [las skills de Matt Pocock](https://github.com/mattpocock/skills), instrucciones para el asistente que programa; no son las tres `SKILL.md` de §6, que usa el agente de Blue Journey.
 
 | Paso | Qué hizo la IA | Qué quedó |
 | --- | --- | --- |
@@ -715,17 +715,26 @@ Usamos asistentes de programación (Claude Code) en todo el proyecto, con un flu
 | Preguntas, investigación y prototipo (`grilling`, `research`, `prototype`) | Preguntó de a un tema, comparó opciones y armó tres versiones de la pantalla | [Hoja de ruta](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/HOJA_DE_RUTA_ENTREGA_2_BLUE_JOURNEY.md), [glosario](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/GLOSSARY.md), [ADR](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/adr/0001-backend-python-por-consigna.md) y [contratos](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/contratos.md) |
 | Especificación (`to-spec`) | Juntó lo decidido en un solo documento | [Spec del prototipo](https://github.com/Nicolas725/blue-journey-utn/issues/32) |
 | Tickets (`to-tickets`) | La dividió en 17 partes chicas, con sus dependencias | Tickets [#33](https://github.com/Nicolas725/blue-journey-utn/issues/33) a [#49](https://github.com/Nicolas725/blue-journey-utn/issues/49) |
-| Implementación (`implement-spec`, `tdd`) | Varios subagentes, en copias separadas, escribieron el test antes que el código | Rama `dev`, un merge por ticket |
+| Implementación (`implement-spec`, `tdd`) | Varios subagentes, en copias separadas del repo, construyeron los tickets y escribieron los tests. Al cerrar la spec pasaban 410 de backend y 89 de la webapp | Rama `dev`, un merge por ticket |
 | Revisión (`code-review`) | Otros agentes compararon el código con los estándares y la spec | [Cierre de la spec](https://github.com/Nicolas725/blue-journey-utn/issues/32#issuecomment-7935640074) |
-| Auditoría | Cuatro agentes buscaron diferencias entre consigna, documentos y código, y un quinto verificó los 106 hallazgos | [Registro de 54 discrepancias](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/DISCREPANCIAS.md) |
+| Auditoría | Cuatro agentes buscaron diferencias entre consigna, documentos y código, y un quinto verificó los 106 hallazgos: 49 repetían o completaban a otro y 3 se descartaron | [Registro de 54 discrepancias](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/docs/entregas/entrega_2/DISCREPANCIAS.md) |
+
+**Qué reglas seguían los agentes.** Están escritas en el repo y en la [spec de la auditoría](https://github.com/Nicolas725/blue-journey-utn/issues/58), para no repetirlas en cada pedido:
+
+- **Un solo vocabulario:** el del glosario, en el código, los tests y los documentos.
+- **Nada sin respaldo:** en la auditoría y en este informe, cada afirmación técnica tiene que apoyarse en un archivo, una decisión o la evidencia.
+- **La IA no desempata:** si dos fuentes se contradicen, lo anota y recomienda; decide el equipo.
+- **La evidencia no se edita a mano:** solo la escriben los scripts de las pruebas.
 
 **Dónde decidió una persona.** La IA propuso y el equipo resolvió. Algunos momentos en que eso cambió el proyecto:
 
-- La auditoría se detuvo hasta que el equipo decidió las 54 discrepancias, una por una ([decisión](https://github.com/Nicolas725/blue-journey-utn/issues/60)). No siempre aceptó la recomendación: quedarse sin saldo en un proveedor iba a seguir cortando la cadena, y el equipo prefirió pasar al siguiente.
+- Los cambios que pedía la auditoría no empezaron hasta que el equipo decidió las 54 discrepancias, una por una ([decisión](https://github.com/Nicolas725/blue-journey-utn/issues/60)). No siempre aceptó la recomendación: quedarse sin saldo en un proveedor iba a seguir cortando la cadena, y el equipo prefirió pasar al siguiente.
 - De las tres versiones de la webapp, una persona eligió la del panel lateral y pidió cinco ajustes ([decisión](https://github.com/Nicolas725/blue-journey-utn/issues/13)).
-- El control de nombres quedó apagado cuando la medición no cumplió el criterio acordado. El equipo eligió qué cambiar y pidió medir de nuevo.
+- El control de nombres quedó apagado cuando la primera medición no cumplió el criterio acordado: 2 Abstenciones en 20 pedidos, y se aceptaba 1. El equipo eligió qué cambiar y pidió medir de nuevo. Con 0 en 10, se activó (§8).
 
-**Qué aprendimos.** Un test puede pasar y no comprobar lo que dice su nombre. En la revisión, el control que buscaba claves en la auditoría miraba después de taparlas, así que no podía fallar. Desde entonces, todo control de seguridad necesita un test que plante la falla y la detecte ([estándares](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/CODING_STANDARDS.md)). Este informe siguió la misma idea: lo escribió un agente y lo revisa otro que no participó de la redacción.
+**Qué aprendimos.** Un test puede pasar y no comprobar lo que dice su nombre. En la revisión, el control que buscaba claves en la auditoría miraba después de taparlas, así que no podía fallar. Desde entonces, todo control de seguridad necesita un test que plante la falla y la detecte ([estándares](https://github.com/Nicolas725/blue-journey-utn/blob/entrega-2/CODING_STANDARDS.md)).
+
+Este informe siguió la misma idea: lo escribió un agente, otro que no participó lo devolvió dos veces con correcciones, y después el equipo lo revisó sección por sección, con ayuda de un agente. En esa última revisión todavía apareció una cita equivocada de `audit_trace.jsonl`, ya corregida.
 
 ## 11. Limitaciones y líneas futuras
 
